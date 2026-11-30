@@ -11,11 +11,18 @@ import { notificationRoutes } from "./notification.routes";
 import { securityRoutes } from "./security.routes";
 import { uploadRoutes } from "./uploads.routes";
 import { userRoutes } from "./users.routes";
+import { customerOrdersRoutes } from "./customer-orders.routes";
+import { wpAccountRoutes } from "./wp-account.routes";
+import { customerFeedbackStaffRoutes } from "./customer-feedback.routes";
 
 /** Thêm module mới: controller -> service -> repository, rồi mount ở đây. */
 export function registerRoutes(app: Express, container: AppContainer) {
   const api = Router();
+  // The caller is authenticated with a short-lived HMAC from Speegowp, not an OMS staff session.
+  api.use("/customer/orders", customerOrdersRoutes(container));
   api.use(container.csrf.protect);
+  api.use("/wp-accounts",wpAccountRoutes(container));
+  api.use("/customer-feedback/contracts", customerFeedbackStaffRoutes(container));
   api.use("/health", healthRoutes(container.healthController));
   api.use("/security", securityRoutes(container.securityController));
   api.use("/auth", authRoutes(container));

@@ -47,6 +47,19 @@ test("service chặn tạo hợp đồng khi thiếu báo giá", async () => {
   assert.equal(created, 1);
 });
 
+test("in hợp đồng lấy được báo giá Logistics khi không có Sourcing", async () => {
+  const logistics = quote({ id: "logistics-quote", customerKind: "LOGISTICS", logisticsSheet: null });
+  const service = new CrmService({
+    findQuote: async (_lane: string, desk: string, id: string) => {
+      if (desk === "logistics" && id === logistics.id) return logistics;
+      return null;
+    },
+  } as unknown as CrmRepository);
+  const found = await service.contractSource("vn", "logistics-quote", "sale-vn");
+  assert.equal(found.id, "logistics-quote");
+  await assert.rejects(service.contractSource("vn", "missing", "sale-vn"), /Không tìm thấy báo giá/);
+});
+
 test("chỉ đổi phần ảnh hưởng tới cước mới tính là đơn đổi", () => {
   assert.equal(orderShippingChanged(null, order), false);
   assert.equal(orderShippingChanged(order, { ...order, lines: order.lines.map((line) => ({ ...line, pricePerSet: 99 })) }), false);

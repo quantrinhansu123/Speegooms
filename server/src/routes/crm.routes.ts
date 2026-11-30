@@ -1,5 +1,6 @@
 import { exchangeRate } from "../services/exchange-rate.service";
 import express, { Router } from "express";
+import { z } from "zod";
 import { accountingContractSchema, convertMessageSchema, createContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema } from "@speego/shared";
 import { asyncHandler } from "../lib/async-handler";
 import { requireAnyPermission, requirePermission } from "../middlewares/authorize";
@@ -50,6 +51,8 @@ export function crmRoutes(container: AppContainer) {
   router.patch("/contracts/:id/ops", requirePermission("contract.ops"), validate({ body: opsContractSchema }), asyncHandler(crm.updateOpsContract));
   router.patch("/contracts/:id/accounting", requirePermission("contract.accounting"), validate({ body: accountingContractSchema }), asyncHandler(crm.updateAccountingContract));
   router.patch("/contracts/:id/commercial", requirePermission("contract.create"), validate({ body: saleContractPaymentSchema }), asyncHandler(crm.updateCommercialContract));
+  router.get("/contracts/:id/documents", requirePermission("contract.read"), asyncHandler(crm.listContractDocuments));
+  router.post("/contracts/:id/documents", requireAnyPermission(["contract.create", "contract.ops"]), validate({ body: z.object({ name: z.string().trim().min(1).max(180), mimeType: z.string().trim().min(1).max(120), size: z.number().int().positive().max(10_000_000), url: z.string().url().max(2048), publicId: z.string().trim().min(1).max(512), resourceType: z.enum(["image", "raw"]), creatorGroup: z.enum(["sale", "ops"]) }) }), asyncHandler(crm.createContractDocument));
   router.post("/contracts/:id/resend", requirePermission("contract.resend"), asyncHandler(crm.resendContract));
   router.delete("/contracts/:id", requirePermission("contract.delete"), asyncHandler(crm.deleteContract));
   router.get("/import/:kind/template", asyncHandler(crm.importTemplate));

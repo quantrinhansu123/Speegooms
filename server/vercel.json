@@ -1,5 +1,23 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
-  "buildCommand": "pnpm run build"
+  "buildCommand": "pnpm run build",
+  "functions": {
+    "api/wp-account-queue.ts": {
+      "maxDuration": 30,
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "wp-customer-account",
+          "retryAfterSeconds": 60
+        }
+      ]
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/wp-accounts/dispatch-outbox",
+      "schedule": "0 8 * * *"
+    }
+  ]
 }

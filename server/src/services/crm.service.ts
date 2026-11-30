@@ -35,6 +35,9 @@ import {
 } from "../search/crm-list-search";
 import type {
   CrmRepository,
+  CustomerOrderRecord,
+  ContractDocumentInput,
+  ContractDocumentRecord,
   MessageRecord,
   PotentialRecord,
   ContractRecord,
@@ -47,6 +50,7 @@ import type { PostgresAssignmentRepository } from "../adapters/postgres/chia-don
 import type { NotificationService } from "./notification.service";
 import type { CrmImportService, ImportResult } from "./crm-import.service";
 import type { ImportKind } from "./crm-import-sheets";
+import type { WpAccountService } from "./wp-account.service";
 
 export interface QuoteTracking {
   potential: PotentialRecord | null;
@@ -62,6 +66,7 @@ export class CrmService {
     private readonly notifications: NotificationService | null = null,
     private readonly imports: CrmImportService | null = null,
     private readonly assignment: Pick<PostgresAssignmentRepository, "assign" | "assignees"> | null = null,
+    private readonly wpAccounts: Pick<WpAccountService, "dispatchContract"> | null = null,
   ) {}
 
   /**
@@ -437,6 +442,10 @@ export class CrmService {
     return this.ready().listContracts(lane, sentOnly, view, search);
   }
 
+  listCustomerOrdersByPhone(phone: string): Promise<CustomerOrderRecord[]> {
+    return this.ready().listCustomerOrdersByPhone(phone);
+  }
+
   /** Hồ sơ một khách: tiềm năng, báo giá và hợp đồng liên kết — Sale xem đủ; bàn ops lọc theo ACL. */
   async getQuoteTracking(lane: CrmLane, potentialId: string, role: Role): Promise<QuoteTracking> {
     const potentialIds = [potentialId];
@@ -494,6 +503,8 @@ export class CrmService {
     if (problems.length > 0) throw new AppError(409, "CONFLICT", contractQuoteMessage(problems));
     const result = await this.ready().createContract(lane, quoteId, input);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo giá");
+    // The contract/outbox have committed. Queue publication is fast; WP work runs in its Vercel consumer.
+    await this.wpAccounts?.dispatchContract(result.id).catch(() => undefined);
     if (actor) await this.notifications?.notifyContractCreated(actor, lane, result.code, result.id);
     return result;
   }
@@ -534,6 +545,18 @@ export class CrmService {
   async deleteContract(lane: CrmLane, id: string): Promise<void> {
     const result = await this.ready().deleteContract(lane, id);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
+  }
+
+  async listContractDocuments(lane: CrmLane, id: string): Promise<ContractDocumentRecord[]> {
+    const result = await this.ready().listContractDocuments(lane, id);
+    if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
+    return result;
+  }
+
+  async createContractDocument(lane: CrmLane, id: string, input: ContractDocumentInput, creatorId: string): Promise<ContractDocumentRecord> {
+    const result = await this.ready().createContractDocument(lane, id, input, creatorId);
+    if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
+    return result;
   }
 
   private ready(): CrmRepository {

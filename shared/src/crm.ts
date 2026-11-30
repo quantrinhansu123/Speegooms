@@ -558,16 +558,19 @@ export const opsStatusSchema = z.enum(opsStatusOptions);
 function orderedContractDays(
   value: {
     chinaWarehouseOn: string;
-    containerOn: string;
+    shipDepartedOn: string;
     arrivalOn: string;
+    customsClearedOn: string;
     deliveryOn: string;
+    containerOn: string;
   },
   ctx: z.RefinementCtx,
 ) {
-  const steps: Array<{ key: "chinaWarehouseOn" | "containerOn" | "arrivalOn" | "deliveryOn"; label: string; value: string }> = [
+  const steps: Array<{ key: "chinaWarehouseOn" | "shipDepartedOn" | "arrivalOn" | "customsClearedOn" | "deliveryOn"; label: string; value: string }> = [
     { key: "chinaWarehouseOn", label: "Ngày nhập kho TQ", value: value.chinaWarehouseOn },
-    { key: "containerOn", label: "Ngày xuất container", value: value.containerOn },
+    { key: "shipDepartedOn", label: "Ngày tàu rời cảng", value: value.shipDepartedOn },
     { key: "arrivalOn", label: "Ngày cập cảng đến", value: value.arrivalOn },
+    { key: "customsClearedOn", label: "Ngày thông quan", value: value.customsClearedOn },
     { key: "deliveryOn", label: "Ngày giao hàng dự kiến", value: value.deliveryOn },
   ];
   let previous: { label: string; value: string } | null = null;
@@ -585,20 +588,19 @@ function orderedContractDays(
   }
 }
 
-const requiredDay = z
-  .string()
-  .trim()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Nhập ngày giao hàng dự kiến");
-
 export const opsContractSchema = z.object({
   opsStatus: z.union([z.literal(""), opsStatusSchema]),
   tracking: text(200),
+  trackingInternational: text(200).default(""),
+  trackingDomestic: text(200).default(""),
   note1: text(2000),
   note2: text(2000),
   chinaWarehouseOn: day,
   containerOn: day,
+  shipDepartedOn: day.default(""),
   arrivalOn: day,
-  deliveryOn: requiredDay,
+  customsClearedOn: day.default(""),
+  deliveryOn: day.default(""),
   send: z.boolean().optional(),
 }).superRefine(orderedContractDays);
 

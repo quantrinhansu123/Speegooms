@@ -22,7 +22,11 @@ export function createApp(env: Env, container: AppContainer, app: Express = expr
   app.use(createCors(env));
   app.use(globalRateLimit);
   app.use(cookieParser());
-  app.use(express.json({ limit: "2mb", strict: true }));
+  app.use(express.json({ limit: "2mb", strict: true, verify(req, _res, body) {
+    if (req.url?.split("?")[0].replace(/\/$/, "") === "/api/customer/orders") {
+      (req as typeof req & { customerSignedBody?: string }).customerSignedBody = body.toString("utf8");
+    }
+  } }));
   app.use(express.urlencoded({ extended: false, limit: "2mb" }));
   app.use(hpp());
   app.use(xssClean);

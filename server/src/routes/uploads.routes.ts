@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
 import { CLOUDINARY_IMAGE_MAX_CHARS, DATA_IMAGE } from "../adapters/cloudinary/rules";
 import { asyncHandler } from "../lib/async-handler";
@@ -22,5 +22,6 @@ export function uploadRoutes(container: AppContainer) {
     validate({ body: uploadImageSchema }),
     asyncHandler(container.uploadController.createImage),
   );
+  router.post("/document", express.raw({ type: "application/octet-stream", limit: "10mb" }), asyncHandler(container.uploadController.createDocument));
   return router;
 }
