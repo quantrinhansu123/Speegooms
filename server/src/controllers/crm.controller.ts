@@ -76,14 +76,6 @@ function deskOf(req: Request): QuoteDesk {
 export class CrmController {
   constructor(private readonly crm: CrmService) {}
 
-  customerOrdersByPhone = async (req: Request, res: Response) => {
-    const rawPhone = req.body?.phone;
-    const phone = typeof rawPhone === "string" ? rawPhone.replace(/\D/g, "") : "";
-    if (phone.length < 8 || phone.length > 15) throw new AppError(400, "VALIDATION_ERROR", "Số điện thoại không hợp lệ");
-    res.setHeader("Cache-Control", "no-store, private");
-    res.status(200).json({ orders: await this.crm.listCustomerOrdersByPhone(phone) });
-  };
-
   listSales = async (req: Request, res: Response) => {
     res.json({ sales: await this.crm.listSales(laneOf(req)) });
   };
@@ -236,24 +228,6 @@ export class CrmController {
 
   updateCommercialContract = async (req: Request, res: Response) => {
     res.status(200).json({ contract: await this.crm.updateCommercialContract(laneOf(req), one(req.params.id), req.body) });
-  };
-
-  listContractDocuments = async (req: Request, res: Response) => {
-    res.status(200).json({ documents: await this.crm.listContractDocuments(laneOf(req), one(req.params.id)) });
-  };
-
-  createContractDocument = async (req: Request, res: Response) => {
-    const role = req.user?.role;
-    if (!role || !req.user) throw new AppError(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại");
-    const canSale = can(role, "contract.create");
-    const canOps = can(role, "contract.ops");
-    const requested = req.body.creatorGroup;
-    const creatorGroup = role === "admin" ? (requested === "sale" ? "sale" : "ops") : canSale ? "sale" : "ops";
-    if (!((creatorGroup === "sale" && canSale) || (creatorGroup === "ops" && canOps))) {
-      throw new AppError(403, "FORBIDDEN", "Bạn không có quyền thêm tài liệu cho bên này");
-    }
-    const input = { ...req.body, creatorGroup };
-    res.status(201).json({ document: await this.crm.createContractDocument(laneOf(req), one(req.params.id), input, req.user.id) });
   };
 
   resendContract = async (req: Request, res: Response) => {

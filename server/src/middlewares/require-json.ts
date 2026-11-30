@@ -18,10 +18,6 @@ export function requireJson(req: Request, _res: Response, next: NextFunction) {
     return;
   }
   const mime = type.split(";")[0]?.trim().toLowerCase();
-  if (method === "POST" && mime === "application/octet-stream" && req.originalUrl.split("?")[0] === "/api/uploads/document") {
-    next();
-    return;
-  }
   const spreadsheet = mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" || mime === "application/octet-stream";
   if (spreadsheet && req.originalUrl.includes("/api/crm/import/")) {
     next();

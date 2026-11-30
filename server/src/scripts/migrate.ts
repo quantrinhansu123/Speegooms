@@ -74,10 +74,6 @@ const files = [
   "048_ledger_currency.sql",
   "048_chia_don.sql",
   "049_de_xuat_gop_y.sql",
-  "050_hop_dong_tracking_milestones.sql",
-  "051_customer_feedback.sql",
-  "052_wp_customer_accounts.sql",
-  "053_hop_dong_tai_lieu.sql",
 ];
 
 await client.connect();

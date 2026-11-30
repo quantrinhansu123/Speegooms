@@ -1,9 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { WpAccountPanel } from "./wp-account-panel";
-import { CustomerFeedbackTab } from "./customer-feedback-tab";
-import { ContractDocumentsPanel } from "./contract-documents-panel";
 import { Eye, FileText, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { accountingContractSchema, contractPaymentFlags, contractVndSummary, defaultQuoteBank, industryCategoryOptions, quoteNotesSchema, quoteOrderSchema, receivedLineInMain, vndRateOf, opsContractSchema, opsStatusOptions, paymentsInMain, quoteCurrencies, remainderAfterPayments, saleContractPaymentSchema, sumByCurrency, totalsInMain, type ContractAmounts, type CrmLane, type IndustryCategory, type MoneyAmount, type QuoteCurrency } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -80,16 +77,11 @@ export type ContractRecord = {
   signedOn: string | null;
   opsStatus: string;
   tracking: string;
-  trackingInternational: string;
-  trackingDomestic: string;
   note1: string;
   note2: string;
   chinaWarehouseOn: string | null;
   containerOn: string | null;
-  shipDepartedOn: string | null;
-  inTransitOn: string | null;
   arrivalOn: string | null;
-  customsClearedOn: string | null;
   deliveryOn: string | null;
   sentToAccountingAt: string | null;
   sentToOpsAt: string | null;
@@ -875,15 +867,12 @@ function ContractDialog({
 }) {
   const [payments, setPayments] = useState<PaymentDraft[]>(() => paymentDraftsFrom(contract));
   const [opsStatus, setOpsStatus] = useState(contract.opsStatus);
-  const [trackingInternational, setTrackingInternational] = useState(contract.trackingInternational || contract.tracking);
-  const [trackingDomestic, setTrackingDomestic] = useState(contract.trackingDomestic);
+  const [tracking, setTracking] = useState(contract.tracking);
   const [note1, setNote1] = useState(contract.note1);
   const [note2, setNote2] = useState(contract.note2);
   const [chinaWarehouseOn, setChinaWarehouseOn] = useState(contract.chinaWarehouseOn ?? "");
   const [containerOn, setContainerOn] = useState(contract.containerOn ?? "");
-  const [shipDepartedOn, setShipDepartedOn] = useState(contract.shipDepartedOn ?? "");
   const [arrivalOn, setArrivalOn] = useState(contract.arrivalOn ?? "");
-  const [customsClearedOn, setCustomsClearedOn] = useState(contract.customsClearedOn ?? "");
   const [deliveryOn, setDeliveryOn] = useState(contract.deliveryOn ?? "");
   const [confirmations, setConfirmations] = useState<ConfirmationDraft[]>(() => confirmationDraftsFrom(contract));
   const [accountingStatus, setAccountingStatus] = useState(contract.accountingStatus ?? "");
@@ -1003,8 +992,7 @@ function ContractDialog({
 
   const saveOps = async (resendAfter: boolean) => {
     const parsed = opsContractSchema.safeParse({
-      opsStatus, tracking: trackingInternational, trackingInternational, trackingDomestic, note1, note2,
-      chinaWarehouseOn, containerOn, shipDepartedOn, arrivalOn, customsClearedOn, deliveryOn,
+      opsStatus, tracking, note1, note2, chinaWarehouseOn, containerOn, arrivalOn, deliveryOn,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Thông tin vận hành chưa đúng");
@@ -1142,7 +1130,6 @@ function ContractDialog({
               ["thanh-toan", "Thanh toán"],
               ["van-hanh", "Vận hành"],
               ["ke-toan", "Kế toán"],
-                ["phan-hoi", "Phản hồi khách hàng"],
             ] as const).map(([value, label]) => (
               <TabsTrigger
                 key={value}
@@ -1155,7 +1142,6 @@ function ContractDialog({
           </TabsList>
 
           <TabsContent value="hop-dong" className="mt-3 min-h-0 max-h-[min(68vh,720px)] space-y-4 overflow-y-auto pr-1">
-            <WpAccountPanel contractId={contract.id} canManage={canSale || canOps} />
             <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
               <h3 className="font-medium sm:col-span-2">Thông tin hợp đồng</h3>
               <p className="sm:col-span-2"><span className="text-muted-foreground">Báo giá: </span>{contract.quoteCode || "—"}</p>
@@ -1375,7 +1361,6 @@ function ContractDialog({
                 )}
               </section>
             )}
-            <ContractDocumentsPanel contractId={contract.id} lane={contract.lane} creatorGroup="sale" canAdd={canSale} />
           </TabsContent>
 
           <TabsContent value="van-hanh" className="mt-3 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
@@ -1391,11 +1376,8 @@ function ContractDialog({
                   ))}
                 </NativeSelect>
               </Field>
-              <Field label="Mã tracking quốc tế" htmlFor="ops-tracking-international">
-                <Input id="ops-tracking-international" value={trackingInternational} disabled={!canOps} onChange={(event) => setTrackingInternational(event.target.value)} />
-              </Field>
-              <Field label="Mã tracking nội địa" htmlFor="ops-tracking-domestic">
-                <Input id="ops-tracking-domestic" value={trackingDomestic} disabled={!canOps} onChange={(event) => setTrackingDomestic(event.target.value)} />
+              <Field label="Tracking" htmlFor="ops-tracking">
+                <Input id="ops-tracking" value={tracking} disabled={!canOps} onChange={(event) => setTracking(event.target.value)} />
               </Field>
               <Field label="Note 1" htmlFor="ops-note-1" className="sm:col-span-2">
                 <Textarea id="ops-note-1" value={note1} disabled={!canOps} onChange={(event) => setNote1(event.target.value)} />
@@ -1409,21 +1391,11 @@ function ContractDialog({
               <Field label="Ngày xuất container" htmlFor="ops-container">
                 <Input id="ops-container" type="date" value={containerOn} disabled={!canOps} onChange={(event) => setContainerOn(event.target.value)} />
               </Field>
-              <Field label="Ngày tàu rời cảng" htmlFor="ops-ship-departed">
-                <Input id="ops-ship-departed" type="date" value={shipDepartedOn} disabled={!canOps} onChange={(event) => setShipDepartedOn(event.target.value)} />
-              </Field>
               <Field label="Ngày cập cảng đến" htmlFor="ops-arrival">
                 <Input id="ops-arrival" type="date" value={arrivalOn} disabled={!canOps} onChange={(event) => setArrivalOn(event.target.value)} />
               </Field>
-              <Field label="Ngày thông quan" htmlFor="ops-customs-cleared">
-                <Input id="ops-customs-cleared" type="date" value={customsClearedOn} disabled={!canOps} onChange={(event) => setCustomsClearedOn(event.target.value)} />
-              </Field>
-              <Field label="Ngày bắt đầu vận chuyển" htmlFor="ops-in-transit">
-                <Input id="ops-in-transit" type="date" value={contract.inTransitOn ?? ""} readOnly disabled aria-describedby="ops-in-transit-help" />
-                <span id="ops-in-transit-help" className="text-xs text-muted-foreground">Tự ghi nhận khi trạng thái được chuyển sang “Đang vận chuyển”.</span>
-              </Field>
-              <Field label="Ngày giao hàng dự kiến" htmlFor="ops-delivery">
-                <Input id="ops-delivery" type="date" value={deliveryOn} disabled={!canOps} onChange={(event) => setDeliveryOn(event.target.value)} />
+              <Field label="Ngày giao hàng dự kiến" htmlFor="ops-delivery" required={canOps}>
+                <Input id="ops-delivery" type="date" value={deliveryOn} disabled={!canOps} required={canOps} onChange={(event) => setDeliveryOn(event.target.value)} />
               </Field>
               {canOps && (
                 <div className="flex gap-2 sm:col-span-2">
@@ -1432,12 +1404,8 @@ function ContractDialog({
                 </div>
               )}
             </section>
-            <ContractDocumentsPanel contractId={contract.id} lane={contract.lane} creatorGroup="ops" canAdd={canOps} />
           </TabsContent>
 
-          <TabsContent value="phan-hoi" className="mt-3 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
-            <CustomerFeedbackTab contractId={contract.id} canReply={canOps} />
-          </TabsContent>
           <TabsContent value="ke-toan" className="mt-3 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
             <section className="space-y-3 rounded-xl border p-4">
               {!contract.sentToAccountingAt && <p className="text-sm text-muted-foreground">Vận hành chưa gửi hợp đồng này.</p>}

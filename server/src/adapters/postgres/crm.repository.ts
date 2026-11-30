@@ -40,8 +40,6 @@ import {
   type UpdateQuoteOutcomeInput,
 } from "@speego/shared";
 import type pg from "pg";
-import { v2 as cloudinary } from "cloudinary";
-import { ensureCloudinary, type CloudinaryConfig } from "../cloudinary/upload";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import { COMBINED_HANDED_OFF_SQL, isLogisticsHandedOff, LOGISTICS_SHEET_UNSEEDED_SQL, mergeHandoffSql } from "./logistics-handoff";
@@ -57,8 +55,6 @@ import { crmActor } from "../../lib/crm-actor";
 import { preserveQuotePrices } from "../../services/quote-edit-policy";
 import type {
   ContractRecord,
-  ContractDocumentInput,
-  ContractDocumentRecord,
   ContractView,
   CrmRepository,
   MessageRecord,
@@ -819,16 +815,11 @@ type ContractRow = {
   signed_on: Date | string | null;
   ops_status: string | null;
   tracking: string | null;
-  tracking_international: string | null;
-  tracking_domestic: string | null;
   note_1: string | null;
   note_2: string | null;
   china_warehouse_on: Date | string | null;
   container_on: Date | string | null;
-  ship_departed_on: Date | string | null;
-  in_transit_on: Date | string | null;
   arrival_on: Date | string | null;
-  customs_cleared_on: Date | string | null;
   delivery_on: Date | string | null;
   sent_to_accounting_at: Date | string | null;
   sent_to_ops_at: Date | string | null;
@@ -862,16 +853,11 @@ const commercialSnapshotSql = `jsonb_build_object(
 
 const opsSnapshotSql = `coalesce(ban_gui_van_hanh, '{}'::jsonb) || jsonb_build_object(
   'tracking', coalesce(tracking, ''),
-  'trackingInternational', coalesce(tracking, ''),
-  'trackingDomestic', coalesce(tracking_noi_dia, ''),
   'note1', coalesce(ghi_chu_1, ''),
   'note2', coalesce(ghi_chu_2, ''),
   'chinaWarehouseOn', to_char(ngay_nhap_kho_tq, 'YYYY-MM-DD'),
   'containerOn', to_char(ngay_xuat_container, 'YYYY-MM-DD'),
-  'shipDepartedOn', to_char(ngay_roi_cang, 'YYYY-MM-DD'),
-  'inTransitOn', to_char(ngay_bat_dau_van_chuyen, 'YYYY-MM-DD'),
   'arrivalOn', to_char(ngay_cap_cang, 'YYYY-MM-DD'),
-  'customsClearedOn', to_char(ngay_thong_quan, 'YYYY-MM-DD'),
   'deliveryOn', to_char(ngay_giao_du_kien, 'YYYY-MM-DD'),
   'opsStatus', coalesce(trang_thai_van_hanh, '')
 )`;
@@ -905,16 +891,11 @@ const accountingSnapshotSql = `jsonb_build_object(
   ), '[]'::jsonb)),
   'opsStatus', coalesce(trang_thai_van_hanh, ''),
   'tracking', coalesce(ban_gui_ke_toan->>'tracking', ''),
-  'trackingInternational', coalesce(ban_gui_ke_toan->>'trackingInternational', ban_gui_ke_toan->>'tracking', ''),
-  'trackingDomestic', coalesce(ban_gui_ke_toan->>'trackingDomestic', ''),
   'note1', coalesce(ban_gui_ke_toan->>'note1', ''),
   'note2', coalesce(ban_gui_ke_toan->>'note2', ''),
   'chinaWarehouseOn', ban_gui_ke_toan->>'chinaWarehouseOn',
   'containerOn', ban_gui_ke_toan->>'containerOn',
-  'shipDepartedOn', ban_gui_ke_toan->>'shipDepartedOn',
-  'inTransitOn', ban_gui_ke_toan->>'inTransitOn',
   'arrivalOn', ban_gui_ke_toan->>'arrivalOn',
-  'customsClearedOn', ban_gui_ke_toan->>'customsClearedOn',
   'deliveryOn', ban_gui_ke_toan->>'deliveryOn'
 )`;
 
@@ -934,13 +915,9 @@ function contractSelect(lane: CrmLane): string {
          h.tong_gia_tri as total_value, h.so_tien_thanh_toan as paid_amount, h.so_tien_con_lai as balance,
          coalesce(pays.payments, '[]'::jsonb) as payments,
          h.ngay_ky::text as signed_on, h.trang_thai_van_hanh as ops_status, h.tracking,
-         h.tracking as tracking_international, h.tracking_noi_dia as tracking_domestic,
          h.ghi_chu_1 as note_1, h.ghi_chu_2 as note_2,
          h.ngay_nhap_kho_tq::text as china_warehouse_on, h.ngay_xuat_container::text as container_on,
-         h.ngay_roi_cang::text as ship_departed_on,
-         h.ngay_bat_dau_van_chuyen::text as in_transit_on,
          h.ngay_cap_cang::text as arrival_on, h.ngay_giao_du_kien::text as delivery_on,
-         h.ngay_thong_quan::text as customs_cleared_on,
          h.gui_ke_toan_luc as sent_to_accounting_at, h.gui_van_hanh_luc as sent_to_ops_at,
          h.gui_xac_nhan_luc as confirmed_back_at, h.so_tien_xac_nhan as confirmed_amount,
          h.trang_thai_ke_toan::text as accounting_status,
@@ -1075,16 +1052,11 @@ function toContract(row: ContractRow): ContractRecord {
     signedOn: dayText(row.signed_on),
     opsStatus: row.ops_status ?? "",
     tracking: row.tracking ?? "",
-    trackingInternational: row.tracking_international || row.tracking || "",
-    trackingDomestic: row.tracking_domestic ?? "",
     note1: row.note_1 ?? "",
     note2: row.note_2 ?? "",
     chinaWarehouseOn: dayText(row.china_warehouse_on),
     containerOn: dayText(row.container_on),
-    shipDepartedOn: dayText(row.ship_departed_on),
-    inTransitOn: dayText(row.in_transit_on),
     arrivalOn: dayText(row.arrival_on),
-    customsClearedOn: dayText(row.customs_cleared_on),
     deliveryOn: dayText(row.delivery_on),
     sentToAccountingAt: row.sent_to_accounting_at ? stamp(row.sent_to_accounting_at) : null,
     sentToOpsAt: row.sent_to_ops_at ? stamp(row.sent_to_ops_at) : null,
@@ -1178,16 +1150,11 @@ function applyOpsDetails(base: ContractRecord, source: Record<string, unknown> |
   return {
     ...base,
     tracking: snapText(source, "tracking"),
-    trackingInternational: snapText(source, "trackingInternational") || snapText(source, "tracking"),
-    trackingDomestic: snapText(source, "trackingDomestic"),
     note1: snapText(source, "note1"),
     note2: snapText(source, "note2"),
     chinaWarehouseOn: snapNullableText(source, "chinaWarehouseOn"),
     containerOn: snapNullableText(source, "containerOn"),
-    shipDepartedOn: snapNullableText(source, "shipDepartedOn"),
-    inTransitOn: snapNullableText(source, "inTransitOn") ?? base.inTransitOn,
     arrivalOn: snapNullableText(source, "arrivalOn"),
-    customsClearedOn: snapNullableText(source, "customsClearedOn"),
     deliveryOn: snapNullableText(source, "deliveryOn"),
   };
 }
@@ -1357,19 +1324,7 @@ function raise(cause: unknown): never {
 
 export class PostgresCrmRepository implements CrmRepository {
   private readonly connection = new AsyncLocalStorage<pg.PoolClient>();
-  constructor(private readonly pool: pg.Pool, private readonly cloudinaryConfig?: CloudinaryConfig) {}
-
-  private documentUrl(publicId: string, name: string, resourceType: "image" | "raw"): string {
-    if (!this.cloudinaryConfig) throw new AppError(503, "UPLOAD_UNAVAILABLE", "Cloudinary chưa được cấu hình để cấp quyền xem tài liệu");
-    ensureCloudinary(this.cloudinaryConfig);
-    const format = name.split(".").pop()?.toLowerCase() ?? "pdf";
-    return cloudinary.utils.private_download_url(publicId, format, {
-      resource_type: resourceType,
-      type: "private",
-      expires_at: Math.floor(Date.now() / 1000) + 6 * 60 * 60,
-      attachment: false,
-    });
-  }
+  constructor(private readonly pool: pg.Pool) {}
 
   async listSales(lane: CrmLane) {
     return (await this.query<{ id: string; name: string }>("select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where vai_tro = $1 order by ho_ten", [lane === "vn" ? "sale-vn" : "sale-global"])).rows;
@@ -2124,121 +2079,6 @@ export class PostgresCrmRepository implements CrmRepository {
     return contracts;
   }
 
-  async listContractDocuments(lane: CrmLane, id: string): Promise<ContractDocumentRecord[] | "missing"> {
-    const table = await this.query<{ available: boolean }>(`select to_regclass('crm.hop_dong_tai_lieu') is not null as available`);
-    if (!table.rows[0]?.available) throw new AppError(503, "MIGRATION_REQUIRED", "Kho tài liệu hợp đồng chưa được cài đặt (cần migration 053)");
-    const exists = await this.query<{ exists: boolean }>(`select exists(select 1 from crm.hop_dong where id = $1::uuid and tuyen = $2) as exists`, [id, lane]);
-    if (!exists.rows[0]?.exists) return "missing";
-    const result = await this.query<{
-      id: string; name: string; mime_type: string; size: string | number; url: string; public_id: string; resource_type: "image" | "raw";
-      creator_id: string | null; creator_group: "sale" | "ops"; created_at: string;
-    }>(`select d.id::text, d.ten_file as name, d.mime_type, d.dung_luong as size, d.url, d.public_id,
-      d.nguoi_tao as creator_id, d.nhom_tao as creator_group, d.resource_type, d.tao_luc::text as created_at
-       from crm.hop_dong_tai_lieu d join crm.hop_dong h on h.id = d.ma_hop_dong
-       where d.ma_hop_dong = $1::uuid and h.tuyen = $2
-       order by d.tao_luc desc, d.id desc limit 100`, [id, lane]);
-    return result.rows.map((row) => ({ id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.size), url: this.documentUrl(row.public_id, row.name, row.resource_type), publicId: row.public_id, resourceType: row.resource_type, creatorId: row.creator_id, creatorGroup: row.creator_group, createdAt: row.created_at }));
-  }
-
-  async createContractDocument(lane: CrmLane, id: string, input: ContractDocumentInput, creatorId: string): Promise<ContractDocumentRecord | "missing"> {
-    const result = await this.query<{
-      id: string; name: string; mime_type: string; size: string | number; url: string; public_id: string; resource_type: "image" | "raw";
-      creator_id: string | null; creator_group: "sale" | "ops"; created_at: string;
-    }>(`insert into crm.hop_dong_tai_lieu (ma_hop_dong, ten_file, mime_type, dung_luong, url, public_id, resource_type, nguoi_tao, nhom_tao)
-       select h.id, $3, $4, $5, $6, $7, $8, $9, $10 from crm.hop_dong h where h.id = $1::uuid and h.tuyen = $2
-       returning id::text, ten_file as name, mime_type, dung_luong as size, url, public_id,
-                 nguoi_tao as creator_id, nhom_tao as creator_group, resource_type, tao_luc::text as created_at`,
-    [id, lane, input.name, input.mimeType, input.size, input.url, input.publicId, input.resourceType, creatorId, input.creatorGroup]);
-    const row = result.rows[0];
-    if (!row) return "missing";
-    return { id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.size), url: this.documentUrl(row.public_id, row.name, row.resource_type), publicId: row.public_id, resourceType: row.resource_type, creatorId: row.creator_id, creatorGroup: row.creator_group, createdAt: row.created_at };
-  }
-
-  async listCustomerOrdersByPhone(phone: string) {
-    const docsTable = await this.query<{ available: boolean }>(`select to_regclass('crm.hop_dong_tai_lieu') is not null as available`);
-    const documentsSelect = docsTable.rows[0]?.available
-      ? `coalesce((select jsonb_agg(jsonb_build_object('id', d.id::text, 'name', d.ten_file, 'mimeType', d.mime_type, 'size', d.dung_luong, 'publicId', d.public_id, 'resourceType', d.resource_type, 'createdAt', d.tao_luc) order by d.tao_luc desc)
-                   from crm.hop_dong_tai_lieu d where d.ma_hop_dong = h.id), '[]'::jsonb) as documents`
-      : `'[]'::jsonb as documents`;
-    const results = await Promise.all((Object.keys(quoteTables) as CrmLane[]).map(async (lane) => {
-      const tables = quoteTables[lane];
-      const result = await this.query<{
-        contract_id: string;
-        signed_on: string | null;
-        quantity: string | null;
-        order_id: string;
-        created_at: string;
-        destination: string | null;
-        product: string | null;
-        status: string | null;
-        tracking: string | null;
-        tracking_international: string | null;
-        tracking_domestic: string | null;
-        china_warehouse_on: string | null;
-        ship_departed_on: string | null;
-        in_transit_on: string | null;
-        arrival_on: string | null;
-        customs_cleared_on: string | null;
-        expected_delivery: string | null;
-        documents: unknown;
-      }>(
-        `select distinct h.id::text as contract_id, h.ngay_ky::text as signed_on, h.so_luong::text as quantity,
-                h.ma_hien_thi as order_id, h.tao_luc::text as created_at,
-                h.van_chuyen_den as destination, h.san_pham as product,
-                nullif(h.trang_thai_van_hanh::text, '') as status, h.tracking,
-                nullif(h.tracking, '') as tracking_international,
-                nullif(h.tracking_noi_dia, '') as tracking_domestic,
-                h.ngay_nhap_kho_tq::text as china_warehouse_on,
-                h.ngay_roi_cang::text as ship_departed_on,
-                h.ngay_bat_dau_van_chuyen::text as in_transit_on,
-                h.ngay_cap_cang::text as arrival_on,
-                h.ngay_thong_quan::text as customs_cleared_on,
-                h.ngay_giao_du_kien::text as expected_delivery,
-                ${documentsSelect}
-         from crm.hop_dong h
-         join (
-           select q.id as quote_id, l.so_dien_thoai_chuan as phone
-           from ${tables.sourcing} q
-           join ${tables.potential} l on l.id = q.ma_khach_hang_tiem_nang
-           union all
-           select q.id as quote_id, l.so_dien_thoai_chuan as phone
-           from ${tables.logistics} q
-           join ${tables.potential} l on l.id = q.ma_khach_hang_tiem_nang
-         ) customer_quote on customer_quote.quote_id = h.ma_bao_gia
-         where h.tuyen = $1
-           and customer_quote.phone = app.normalize_phone($2)
-           and h.gui_van_hanh_luc is not null
-         order by created_at desc
-         limit 100`,
-        [lane, phone],
-      );
-      return result.rows.map((row) => ({
-        contractId: row.contract_id,
-        signedOn: row.signed_on,
-        quantity: row.quantity,
-        orderId: row.order_id,
-        createdAt: row.created_at,
-        destination: row.destination,
-        product: row.product,
-        status: row.status,
-        tracking: row.tracking,
-        trackingInternational: row.tracking_international,
-        trackingDomestic: row.tracking_domestic,
-        chinaWarehouseOn: row.china_warehouse_on,
-        shipDepartedOn: row.ship_departed_on,
-        inTransitOn: row.in_transit_on,
-        arrivalOn: row.arrival_on,
-        customsClearedOn: row.customs_cleared_on,
-        expectedDelivery: row.expected_delivery,
-        documents: (Array.isArray(row.documents) ? row.documents : []).map((item) => {
-          const doc = item as { id: string; name: string; mimeType: string; size: number; publicId: string; resourceType: "image" | "raw"; createdAt: string };
-          return { id: doc.id, name: doc.name, mimeType: doc.mimeType, size: Number(doc.size), url: this.documentUrl(doc.publicId, doc.name, doc.resourceType), createdAt: doc.createdAt };
-        }),
-      }));
-    }));
-    return results.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100);
-  }
-
   async createContract(lane: CrmLane, quoteId: string, input: CreateContractInput): Promise<ContractRecord | "missing"> {
     // Handler checks must roll back the contract too if ownership changes while saving.
     if (crmActor.getStore() && !this.connection.getStore()) return this.transaction(() => this.createContract(lane, quoteId, input));
@@ -2356,36 +2196,25 @@ export class PostgresCrmRepository implements CrmRepository {
   async updateOpsContract(lane: CrmLane, id: string, input: OpsContractInput) {
     const updated = await this.query(
       `update crm.hop_dong set
-         ngay_bat_dau_van_chuyen = case
-           when $3 = 'Đang vận chuyển' and trang_thai_van_hanh is distinct from $3
-             then coalesce(ngay_bat_dau_van_chuyen, (now() at time zone 'Asia/Ho_Chi_Minh')::date)
-           else ngay_bat_dau_van_chuyen
-         end,
          trang_thai_van_hanh = $3,
-         tracking = nullif($4, ''),
-         tracking_noi_dia = nullif($5, ''),
-         ghi_chu_1 = $6,
-         ghi_chu_2 = $7,
-         ngay_nhap_kho_tq = $8::date,
-         ngay_xuat_container = $9::date,
-         ngay_roi_cang = $10::date,
-         ngay_cap_cang = $11::date,
-         ngay_thong_quan = $12::date,
-         ngay_giao_du_kien = $13::date
+         tracking = $4,
+         ghi_chu_1 = $5,
+         ghi_chu_2 = $6,
+         ngay_nhap_kho_tq = $7::date,
+         ngay_xuat_container = $8::date,
+         ngay_cap_cang = $9::date,
+         ngay_giao_du_kien = $10::date
        where id = $1::uuid and tuyen = $2`,
       [
         id,
         lane,
         blank(input.opsStatus),
-        blank(input.trackingInternational || input.tracking),
-        blank(input.trackingDomestic),
+        blank(input.tracking),
         blank(input.note1),
         blank(input.note2),
         input.chinaWarehouseOn || null,
         input.containerOn || null,
-        input.shipDepartedOn || null,
         input.arrivalOn || null,
-        input.customsClearedOn || null,
         input.deliveryOn || null,
       ],
     );

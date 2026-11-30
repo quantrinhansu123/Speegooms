@@ -1,8 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { WpAccountService } from "../services/wp-account.service";
-import { WpAccountRepository } from "../repositories/wp-account.repository";
-import { CustomerFeedbackRepository } from "../repositories/customer-feedback.repository";
-import { CustomerFeedbackService } from "../services/customer-feedback.service";
 import type { RequestHandler } from "express";
 import type { Env } from "../config/env";
 import { cloudinaryConfigFromParts, ensureCloudinary } from "../adapters/cloudinary/upload";
@@ -43,8 +39,6 @@ import { UserAdminService } from "../services/user-admin.service";
  * Controller và service không tự new repository.
  */
 export interface AppContainer {
-  wpAccounts: WpAccountService;
-  customerFeedback: CustomerFeedbackService;
   env: Env;
   authController: AuthController;
   healthController: HealthController;
@@ -70,6 +64,10 @@ export async function createContainer(env: Env): Promise<AppContainer> {
   const cookies = createSessionCookies(env);
   const csrf = createCsrfGuard(env);
   const pool = env.DB_PROVIDER === "postgres" ? getPostgresPool(env) : null;
+  const crm = pool ? new PostgresCrmRepository(pool) : null;
+  const assignment = pool ? new PostgresAssignmentRepository(pool) : null;
+  const notifications = pool ? new PostgresNotificationRepository(pool) : null;
+  const notificationService = new NotificationService(notifications);
   const cloudinary = cloudinaryConfigFromParts({
     cloudName: env.CLOUDINARY_CLOUD_NAME,
     apiKey: env.CLOUDINARY_API_KEY,
@@ -77,22 +75,19 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     uploadFolder: env.CLOUDINARY_UPLOAD_FOLDER,
   });
   if (cloudinary) ensureCloudinary(cloudinary);
-  const crm = pool ? new PostgresCrmRepository(pool, cloudinary) : null;
-  const assignment = pool ? new PostgresAssignmentRepository(pool) : null;
-  const notifications = pool ? new PostgresNotificationRepository(pool) : null;
-  const notificationService = new NotificationService(notifications);
-  const wpAccounts = new WpAccountService(pool ? new WpAccountRepository(pool) : null, env);
-  const crmService = new CrmService(crm, notificationService,
-    crm && pool ? new CrmImportService(crm, new PostgresCrmImportStore(pool)) : null, assignment, wpAccounts);
+
   return {
     env,
-    wpAccounts,
-    customerFeedback: new CustomerFeedbackService(pool ? new CustomerFeedbackRepository(pool) : null, crmService, notificationService),
     authController: new AuthController(auth, cookies),
     healthController: new HealthController(new HealthService(repositories.users)),
     securityController: new SecurityController(csrf.issue),
     userAdminController: new UserAdminController(new UserAdminService(repositories.users)),
-    crmController: new CrmController(crmService),
+    crmController: new CrmController(new CrmService(
+      crm,
+      notificationService,
+      crm && pool ? new CrmImportService(crm, new PostgresCrmImportStore(pool)) : null,
+      assignment,
+    )),
     assignmentController: new AssignmentController(assignment),
     dataLanhController: new DataLanhController(pool ? new PostgresDataLanhRepository(pool) : null, notificationService),
     deXuatController: new DeXuatController(pool ? new PostgresDeXuatRepository(pool) : null, notificationService),
