@@ -1,15 +1,14 @@
 import { defaultQuoteBank, quoteLineImages, type QuoteBank, type QuoteLine, type QuoteNotes, type QuoteOrder } from "./crm";
-import { quoteMoneyValue, quotePaymentSummary, resolvedFreightCurrency } from "./quote-amounts";
+import { activeLogisticsFees, quoteMoneyValue, quotePaymentSummary, resolvedFreightCurrency } from "./quote-amounts";
 import { formatQuoteNumber, quoteAttrKeyEn, quoteCompanyLabels, quoteDisplayUnit, quotePrintText, quoteValidityText, shippingNoteText, shippingNoteTitle, type QuoteLang, type QuotePrintText } from "./quote-print-text";
 
 /** Thông tin pháp nhân in ở đầu thư. Giá trị dùng chung cho mọi ngôn ngữ. */
 export const quoteCompany = {
-  name: "CÔNG TY TNHH SPEEGO LOGISTICS",
+  name: "SPEEGO LOGISTICS CORPORATION",
   values: [
-    "Tầng 24, Leadvisors Tower, 643 Phạm Văn Đồng, Phường Nghĩa Đô, HN",
-    "01 Đường số 4, KDC Cityland Park Hills, phường Gò Vấp, HCM",
     "7303 Breen Dr, Houston, TX 77086, US",
-    "079.673.8695",
+    "01 Đường số 4, KDC Cityland Park Hills, phường Gò Vấp, HCM",
+    "1800-550-1496",
     "sales@speegologistic.com",
   ],
 } as const;
@@ -64,6 +63,8 @@ export interface QuoteSheetLine {
 }
 
 export interface QuoteSheetFee {
+  rate?: number | null;
+  weightKg?: number | null;
   label: string;
   /** Chuỗi gốc người nhập. */
   text: string;
@@ -101,7 +102,7 @@ export interface QuoteSheetModel {
   /** Bảng cước vận chuyển in cho khách. */
   freight: QuoteSheetFreight;
   deposit: string[];
-  bank: { title: string; rows: [string, string][] };
+  bank: { title: string; rows: [string, string][]; sections?: { title: string; rows: [string, string][] }[] };
   payment: { rows: [string, string][]; error: string } | null;
   /** Bản tiếng Anh: các ô tự điền đã có tiếng Việt nhưng chưa có tiếng Anh (để trống trên bản in). */
   missing: string[];
@@ -110,7 +111,7 @@ export interface QuoteSheetModel {
 export interface QuoteSheetFreight {
   rate: number | null;
   cbmRate: number | null;
-  basis: "kg" | "cbm" | "both" | "lump";
+  basis: "kg" | "cbm" | "both" | "item" | "lump";
   currency: string;
   chargeableKg: number | null;
   chargeableCbm: number | null;
@@ -180,6 +181,7 @@ const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
 export function quoteFreightTotal(freight: QuoteNotes["freight"], chargeableKg: number | null, chargeableCbm: number | null): number | null {
   // Trọn gói: không tính từ cân hay CBM, tiền cước do người báo giá nhập.
+  if (freight.basis === "item") return 0;
   if (freight.basis === "lump") return null;
   const kg = freight.basis !== "cbm" && freight.rate != null && chargeableKg != null ? freight.rate * chargeableKg : null;
   const cbm = freight.basis !== "kg" && freight.cbmRate != null && chargeableCbm != null ? freight.cbmRate * chargeableCbm : null;
@@ -210,7 +212,7 @@ function freightOf(notes: QuoteNotes, metrics: QuoteSheetInput["freightMetrics"]
     currency: stored.currency || "",
     chargeableKg,
     chargeableCbm,
-    total: stored.totalManual ? stored.total : auto ?? stored.total,
+    total: stored.basis === "item" ? null : stored.totalManual ? stored.total : auto ?? stored.total,
     noteTitle: shippingNoteTitle[lang],
     notes: shippingNotesOf(notes, lang),
   };
@@ -219,6 +221,8 @@ function freightOf(notes: QuoteNotes, metrics: QuoteSheetInput["freightMetrics"]
 /** Bank trống thì dùng tài khoản ACH mặc định để bản in luôn có thông tin thanh toán. */
 export function effectiveQuoteBank(bank: QuoteBank | null | undefined): QuoteBank {
   if (bank?.custom) return bank;
+  // Mẫu ACH cũ là dữ liệu điền sẵn; tài khoản riêng của báo giá vẫn giữ nguyên.
+  if (bank?.accountName === "SPEEGO LOGISTICS LLC" && bank.accountNumber === "0370750653" && bank.routingNumber === "111900785") return { ...defaultQuoteBank };
   const orDefault = (value: string | undefined, fallback: string) => (value?.trim() ? value.trim() : fallback);
   return {
     title: orDefault(bank?.title, defaultQuoteBank.title),
@@ -285,11 +289,13 @@ export function buildQuoteSheetModel(input: QuoteSheetInput, deps: QuoteSheetDep
   };
   /** Phụ phí không ghi loại tiền thì theo loại tiền cước. */
   const feeCurrency = resolvedFreightCurrency(notes, currency);
-  const fees: QuoteSheetFee[] = (notes.logisticsFees ?? [])
+  const fees: QuoteSheetFee[] = activeLogisticsFees(notes)
     .map((fee) => ({
       label: lang === "en"
         ? fee.itemStt?.trim() ? itemLabelEn(fee.itemStt.trim()) : pick(fee.label, fee.labelEn, `Tên chi phí "${fee.label.trim()}"`)
         : fee.label.trim(),
+      rate: fee.rate,
+      weightKg: fee.weightKg,
       text: fee.value.trim(),
       amount: quoteMoneyValue(fee.value),
       currency: (fee.currency?.trim() || feeCurrency).toUpperCase(),
@@ -349,7 +355,8 @@ export function buildQuoteSheetModel(input: QuoteSheetInput, deps: QuoteSheetDep
       cbm: Math.round(filled.reduce((sum, line) => sum + (line.cbm ?? 0) * (line.quantity ?? 1), 0) * 1000) / 1000,
       priced,
     },
-    totalLabel: notes.totalLabel?.trim() || t.defaultTotalLabel,
+    // Nhãn tổng là chữ; báo giá cũ có số tiền nhập nhầm ở đây không được in như một tổng thứ hai.
+    totalLabel: notes.totalLabel?.trim() && !/^[\d\s.,]+$/.test(notes.totalLabel.trim()) ? notes.totalLabel.trim() : t.defaultTotalLabel,
     weightNote: pick(notes.weightNote, notes.weightNoteEn, "Ghi chú cân nặng / CBM"),
     validityNote,
     shippingText,
@@ -369,6 +376,25 @@ export function buildQuoteSheetModel(input: QuoteSheetInput, deps: QuoteSheetDep
         [t.routingNumber, bank.routingNumber],
         ...(bank.swiftCode ? [["SWIFT", bank.swiftCode] as [string, string]] : []),
       ],
+      sections: !bank.custom && bank.accountName === defaultQuoteBank.accountName && bank.accountNumber === defaultQuoteBank.accountNumber && bank.routingNumber === defaultQuoteBank.routingNumber ? [
+        { title: lang === "vi" ? "TÀI KHOẢN NGÂN HÀNG" : "BANK INFORMATION", rows: [
+          [lang === "vi" ? "Tên công ty" : "Company", quoteCompany.name],
+          [lang === "vi" ? "Địa chỉ" : "Address", "7303 Breen Dr, Suite D2, Houston, TX 77086, US."],
+          [lang === "vi" ? "Ngân hàng" : "Bank", "REGIONS BANK"],
+          [lang === "vi" ? "Địa chỉ ngân hàng" : "Bank address", lang === "vi" ? "2730 Gessner Rd, Houston, TX 77080, Hoa Kỳ." : "2730 Gessner Rd, Houston, TX 77080, USA."],
+        ] },
+        { title: lang === "vi" ? "CHUYỂN TIỀN NGÂN HÀNG WIRE TRANSFER" : "WIRE TRANSFER", rows: [
+          [lang === "vi" ? "Tên chủ tài khoản" : "Account name", defaultQuoteBank.accountName],
+          [lang === "vi" ? "Số tài khoản" : "Account number", defaultQuoteBank.accountNumber],
+          ["Routing Number", "062005690"],
+          [lang === "vi" ? "Mã SWIFT" : "SWIFT code", "UPNBUS44"],
+        ] },
+        { title: lang === "vi" ? "CHUYỂN TIỀN ACH (ACH TRANSFER)" : "ACH TRANSFER", rows: [
+          [lang === "vi" ? "Tài khoản" : "Account", defaultQuoteBank.accountName],
+          [lang === "vi" ? "Số tài khoản" : "Account number", defaultQuoteBank.accountNumber],
+          ["Routing Number", defaultQuoteBank.routingNumber],
+        ] },
+      ] : undefined,
     },
     payment: paymentSummary ? { rows: paymentRows, error: paymentSummary.error } : null,
     missing: [...missing],
@@ -383,7 +409,7 @@ export function quoteItemFeeLabel(lang: QuoteLang, stt: string, spec: string | u
 }
 
 /** Bản ghi báo giá (hoặc bản nháp trong editor) đủ thông tin để dựng bản in. */
-export type QuoteSheetSource = QuoteSheetCustomer & { code: string; notes: QuoteNotes; bank: QuoteBank; customerKind?: string | null; shippingMode?: "AIR" | "SEA" | null; logisticsClass?: string | null };
+export type QuoteSheetSource = QuoteSheetCustomer & { code: string; notes: QuoteNotes; bank: QuoteBank; customerKind?: string | null; shippingMode?: "AIR" | "SEA" | null; logisticsClass?: string | null; issuedOn?: string | null };
 
 export function quoteSheetInputOf(source: QuoteSheetSource, order: QuoteOrder, lang?: QuoteLang, issuedOn?: string | null): QuoteSheetInput {
   return {
@@ -398,7 +424,7 @@ export function quoteSheetInputOf(source: QuoteSheetSource, order: QuoteOrder, l
     bank: source.bank,
     code: source.code,
     orderName: order.name,
-    issuedOn,
+    issuedOn: issuedOn ?? source.issuedOn,
     lang,
   };
 }

@@ -1,5 +1,8 @@
 import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateStatementInput } from "@speego/shared";
-import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch } from "../search/ke-toan-list-search";
+import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch, LedgerListSearch } from "../search/ke-toan-list-search";
+import type { LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
+
+export interface LedgerOrderOption { id: string; code: string; customerName: string }
 
 export interface PaymentRequestRecord {
   id: string;
@@ -32,7 +35,7 @@ export interface PaymentOrderOption {
   accountingStatus: string;
 }
 
-export interface PaymentEmployeeOption { code: string; name: string }
+export interface PaymentEmployeeOption { code: string; name: string; department: string; position: string }
 
 export interface PayrollRecord {
   id: string;
@@ -72,6 +75,11 @@ export interface LedgerRecord {
   exchangeRate: number;
   amountVnd: number;
   reference: string | null;
+  receivingAccount: string | null;
+  transactionDate: string | null;
+  department: string | null;
+  item: string | null;
+  content: string | null;
   reconciled: boolean;
   statementId: string | null;
 }
@@ -98,9 +106,18 @@ export type CreatePaymentResult =
   | { result: "employee_missing" };
 
 export interface KeToanRepository {
+  pageLedger(search: LedgerListSearch, page: PageRequest): Promise<ListPage<LedgerRecord>>;
+  pageLedgerReport(search: LedgerListSearch, group: LedgerReportGroup, page: PageRequest): Promise<ListPage<LedgerReportRow>>;
+  pageStatements(page: PageRequest, candidateFor?: string): Promise<ListPage<StatementRecord>>;
+  pagePayments(search: PaymentListSearch, page: PageRequest): Promise<ListPage<PaymentRequestRecord>>;
+  pagePayroll(search: PayrollListSearch, page: PageRequest): Promise<ListPage<PayrollRecord>>;
+  pageExpenses(search: ExpenseListSearch, page: PageRequest): Promise<ListPage<InternalExpenseRecord>>;
+  listReceivingAccounts(): Promise<string[]>;
+  listLedgerCounterparties(): Promise<string[]>;
+  createReceivingAccount(name: string): Promise<string>;
   listLedger(): Promise<LedgerRecord[]>;
   listStatements(): Promise<StatementRecord[]>;
-  listLedgerOrders(): Promise<{ code: string; customerName: string }[]>;
+  pageLedgerOrders(query: string, page: PageRequest): Promise<ListPage<LedgerOrderOption>>;
   createStatement(input: CreateStatementInput): Promise<StatementRecord>;
   createLedger(input: CreateLedgerEntryInput): Promise<LedgerRecord>;
   reconcileLedger(id: string, statementId: string): Promise<LedgerRecord>;

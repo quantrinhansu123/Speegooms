@@ -1,4 +1,4 @@
-import type { CrmHandler, QuoteWorkflow } from "@speego/shared";
+import type { CrmContacts, CrmHandler, QuoteWorkflow, ListPage, PageRequest } from "@speego/shared";
 import type {
   ContractListSearch,
   MessageListSearch,
@@ -8,6 +8,7 @@ import type {
 import type {
   AccountingContractInput,
   CreateContractInput,
+  CreateDirectContractInput,
   ConvertMessageInput,
   CreateMessageInput,
   CrmLane,
@@ -34,6 +35,7 @@ export type ContractView = "sale" | "ops" | "accounting";
 export interface MessageRecord extends CrmHandler {
   id: string;
   messCode: string;
+  processingStatus: import("@speego/shared").MessageProcessingStatus;
   source: string;
   customerName: string | null;
   phone: string | null;
@@ -49,6 +51,7 @@ export interface MessageRecord extends CrmHandler {
   saleName: string | null;
   painPoint: string | null;
   linkMess: string | null;
+  address: string | null;
   /** Nguồn của mess (SPEEGO NAIL, SPEEGO US…); khách tiềm năng lấy theo. */
   brand: string | null;
   /** Nháp thông tin sản phẩm/đơn hàng của Sale; chuyển sang báo giá khi bấm Chuyển. */
@@ -98,6 +101,7 @@ export interface PotentialRecord extends CrmHandler {
 }
 
 export interface QuoteRecord extends CrmHandler {
+  contacts?: CrmContacts;
   id: string;
   code: string;
   potentialId: string;
@@ -139,10 +143,11 @@ export interface QuoteRecord extends CrmHandler {
   sentQuote: SentQuote | null;
   logisticsQuoteId: string | null;
   logisticsSheet: QuoteSheet | null;
-  sourcingContext: { order: QuoteOrder; opsNote: string | null } | null;
+  sourcingContext: { order: QuoteOrder; opsNote: string | null; draftChanged?: boolean } | null;
   requirements: string | null;
   requirementImages: string[];
   createdAt: string;
+  requestedAt?: string;
 }
 
 export interface QuoteSheet {
@@ -199,11 +204,12 @@ export interface ContractConfirmationLine {
 }
 
 export interface ContractRecord {
+  contacts?: CrmContacts;
   id: string;
   code: string;
   lane: CrmLane;
-  quoteId: string;
-  quoteCode: string;
+  quoteId: string | null;
+  quoteCode: string | null;
   quoteDesk: QuoteDesk | null;
   customerName: string;
   saleName: string | null;
@@ -221,6 +227,7 @@ export interface ContractRecord {
   payments: ContractPaymentLine[];
   balance: number;
   signedOn: string | null;
+  dataLakeDate?: string | null;
   opsStatus: string;
   tracking: string;
   note1: string;
@@ -234,6 +241,8 @@ export interface ContractRecord {
   confirmedBackAt: string | null;
   confirmedAmount: number | null;
   accountingStatus: string | null;
+  /** Giá gốc trả agent, chỉ gắn khi Kế toán xem; không in. */
+  agentCost?: { label: string; currency: string; amount: number }[];
   /** Các lần kế toán xác nhận (số tiền + ảnh về TK). */
   confirmations: ContractConfirmationLine[];
   images: string[];
@@ -242,12 +251,18 @@ export interface ContractRecord {
 }
 
 export interface CrmRepository {
+  pageMessages(lane: CrmLane, search: MessageListSearch, page: PageRequest): Promise<ListPage<MessageRecord>>;
+  pagePotentials(lane: CrmLane, search: PotentialListSearch, page: PageRequest): Promise<ListPage<PotentialRecord>>;
+  pageQuotes(lanes: readonly CrmLane[], desk: QuoteDesk, search: QuoteListSearch, page: PageRequest, allowedKinds?: readonly string[] | null): Promise<ListPage<QuoteRecord & { lane: CrmLane }>>;
+  pageRfqQuotes(lane: CrmLane, search: QuoteListSearch, desk: "" | QuoteDesk, page: PageRequest): Promise<ListPage<RfqQuoteRecord>>;
+  pageContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch, page: PageRequest): Promise<ListPage<ContractRecord>>;
   listSales(lane: CrmLane): Promise<{ id: string; name: string }[]>;
   potentialHistory(lane: CrmLane, id: string, allowedKinds?: readonly string[] | null): Promise<import("@speego/shared").CrmActivity[]>;
   listMessages(lane: CrmLane, search: MessageListSearch): Promise<MessageRecord[]>;
   createMessage(lane: CrmLane, input: CreateMessageInput, creatorId?: string): Promise<MessageRecord>;
   /** Người tạo mess: id, null nếu chưa rõ, "missing" nếu không có mess. */
   messageCreator(lane: CrmLane, id: string): Promise<string | null | "missing">;
+  updateMessageProcessing(lane: CrmLane, id: string, status: MessageRecord["processingStatus"]): Promise<MessageRecord | null>;
   updateMessage(lane: CrmLane, id: string, input: UpdateMessageInput): Promise<MessageRecord | null>;
   deleteMessage(lane: CrmLane, id: string): Promise<"ok" | "missing" | "linked">;
   convertMessage(lane: CrmLane, id: string, input: ConvertMessageInput): Promise<{ message: MessageRecord; potential: PotentialRecord } | "missing" | "lost">;
@@ -263,7 +278,8 @@ export interface CrmRepository {
   listRfqQuotes(lane: CrmLane, search: QuoteListSearch, desk: "" | "sourcing" | "logistics"): Promise<RfqQuoteRecord[]>;
   reassignRfqQuote(lane: CrmLane, id: string, potentialId: string): Promise<ReassignQuoteResult>;
   deleteRfqQuote(lane: CrmLane, id: string): Promise<boolean>;
-  requestQuote(lane: CrmLane, potentialId: string): Promise<QuoteRequestResult>;
+  requestQuote(lane: CrmLane, potentialId: string, source?: "DATA_LAKE"): Promise<QuoteRequestResult>;
+  recordQuoteRequest(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null>;
   requestLogisticsQuote(lane: CrmLane, sourcingQuoteId: string): Promise<LogisticsQuoteRequestResult>;
   findQuote(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null>;
   findQuoteByPotential(lane: CrmLane, desk: QuoteDesk, potentialId: string): Promise<QuoteRecord | null>;
@@ -276,10 +292,12 @@ export interface CrmRepository {
   updateQuoteTemplate(desk: QuoteDesk, id: string, input: QuoteTemplateInput): Promise<QuoteTemplateRecord | "missing" | "duplicate">;
   deleteQuoteTemplate(desk: QuoteDesk, id: string): Promise<"ok" | "missing" | "used">;
   listContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch): Promise<ContractRecord[]>;
-  createContract(lane: CrmLane, quoteId: string, input: CreateContractInput): Promise<ContractRecord | "missing">;
+  findContractById(lane: CrmLane, id: string, view: ContractView): Promise<ContractRecord | null>;
+  createContract(lane: CrmLane, quoteId: string, input: CreateContractInput, source?: "DATA_LAKE"): Promise<ContractRecord | "missing">;
+  createDirectContract(lane: CrmLane, input: CreateDirectContractInput): Promise<ContractRecord>;
   updateOpsContract(lane: CrmLane, id: string, input: OpsContractInput): Promise<ContractRecord | "missing">;
   updateAccountingContract(lane: CrmLane, id: string, input: AccountingContractInput): Promise<ContractRecord | "missing" | "pending">;
+  updateDirectContract(lane: CrmLane, id: string, input: CreateDirectContractInput): Promise<ContractRecord | "missing" | "invalid">;
   updateCommercialContract(lane: CrmLane, id: string, input: SaleContractPaymentInput): Promise<ContractRecord | "missing" | "invalid">;
   resendContract(lane: CrmLane, id: string, target: "ops" | "accounting" | "parties"): Promise<ContractRecord | "missing" | "pending">;
-  deleteContract(lane: CrmLane, id: string): Promise<"ok" | "missing">;
 }

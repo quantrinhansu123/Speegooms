@@ -7,7 +7,8 @@ import {
   payrollNet,
 } from "@speego/shared";
 import { can } from "../config/permissions";
-import { expenseSearch, paymentSearch, payrollSearch } from "./ke-toan-list-search";
+import { messageSearch } from "./crm-list-search";
+import { expenseSearch, ledgerSearch, paymentSearch, payrollSearch } from "./ke-toan-list-search";
 
 const emptyPayment = { q: "", from: "", to: "", status: "", payeeKind: "", purpose: "" };
 
@@ -89,4 +90,39 @@ test("quyền kế toán: Kế toán và Vận hành nhập đề nghị, chỉ 
   assert.equal(can("van-hanh", "payroll.read"), false);
   assert.equal(can("ke-toan", "expense.write"), true);
   assert.equal(can("sale-vn", "expense.read"), false);
+});
+
+test("sổ thu chi: lọc theo ngày giao dịch và đối tượng khớp chính xác", () => {
+  const base = { q: "", from: "2026-11-01", to: "2026-11-30", kind: "", category: "", dateField: "", counterparty: "" };
+  assert.match(ledgerSearch(base).build().sql, /l\.ngay >= /);
+  const tx = ledgerSearch({ ...base, dateField: "transaction", counterparty: "Lưu Hương" }).build();
+  assert.match(tx.sql, /l\.ngay_giao_dich >= /);
+  assert.match(tx.sql, /lower\(l\.doi_tuong\) = /);
+  assert.deepEqual(tx.values.at(-1), ["lưu hương"]);
+  const many = ledgerSearch({ ...base, counterparty: "Lưu Hương| An " }).build();
+  assert.match(many.sql, /lower\(l\.doi_tuong\) = any\(\$\d+::text\[\]\)/);
+  assert.deepEqual(many.values.at(-1), ["lưu hương", "an"]);
+  assert.doesNotMatch(ledgerSearch({ ...base, dateField: "x; drop" }).build().sql, /ngay_giao_dich|drop/);
+});
+
+test("sổ thu chi: lọc tài khoản, khoản nội bộ và dòng chi tiết báo cáo", () => {
+  const base = { q: "", from: "", to: "", kind: "", category: "", dateField: "transaction", counterparty: "" };
+  const account = ledgerSearch({ ...base, receivingAccount: "name:Ngân hàng A", reportMonth: "2026-11", customerKey: "vn:lead:test" }).build();
+  assert.match(account.sql, /l\.tai_khoan_nhan = \$1/);
+  assert.match(account.sql, /l\.ngay_giao_dich < \$2::date \+ interval '1 month'/);
+  assert.match(account.sql, /customer\.key = \$3/);
+  assert.deepEqual(account.values, ["Ngân hàng A", "2026-11-01", "vn:lead:test"]);
+  const missing = ledgerSearch({ ...base, receivingAccount: "missing", internal: true, reportMonth: "missing" }).build();
+  assert.match(missing.sql, /l\.tai_khoan_nhan is null/);
+  assert.match(missing.sql, /THU_NOI_BO.*CHI_NOI_BO/);
+  assert.match(missing.sql, /l\.ngay_giao_dich is null/);
+  assert.deepEqual(missing.values, []);
+});
+
+test("mess: lọc nhân viên sale khớp mọi dạng tên của cùng một người", () => {
+  const base = { q: "", from: "", to: "", status: "", classification: "", demand: "", customerType: "", market: "", saleName: "" };
+  assert.doesNotMatch(messageSearch(base).build().sql, /nhan_vien_ban/);
+  const built = messageSearch({ ...base, saleName: "Văn Thái Ngọc Hân| Hân" } as never).build();
+  assert.match(built.sql, /lower\(btrim\(m\.nhan_vien_ban\)\) = any\(\$\d+::text\[\]\)/);
+  assert.deepEqual(built.values.at(-1), ["văn thái ngọc hân", "hân"]);
 });

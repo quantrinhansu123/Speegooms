@@ -42,7 +42,7 @@ export function PosView() {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.poId.localeCompare(a.poId))
     .filter((p) => (!status || p.status === status) && (!supplier || p.supplierId === supplier) && matchesQuery(query, p.poId, p.orderId, supplierName.get(p.supplierId)));
   const listTools = useListTools(filtered, { filename: "speego-pos.csv", name: (r) => r.supplierId, date: (r) => r.createdAt, dateLabel: "Ngày tạo", columns: [{ label: "Mã", value: (r) => r.poId }, { label: "Tên / nội dung", value: (r) => r.supplierId }, { label: "Ngày tạo", value: (r) => r.createdAt }, { label: "order_id", value: (r) => r.orderId }, { label: "amount_vnd", value: (r) => r.amount }, { label: "status", value: (r) => r.status }] });
-  const paging = usePagination(listTools.rows, 15, listTools.resetKey);
+  const paging = usePagination(listTools.rows, 20, listTools.resetKey);
 
   const columns: Column<PurchaseOrder>[] = [
     { key: "po", header: "PO", cell: (p) => <Link href={`/van-hanh/po/${p.poId}`} className="font-mono text-xs font-medium text-primary hover:underline">{p.poId}</Link> },
@@ -67,8 +67,8 @@ export function PosView() {
   return (
     <>
       <PageHeader title="Đơn mua xưởng" description="PO đặt xưởng và tiến độ. Chỉ đặt xưởng được khi Kế toán đã xác nhận Đã cọc; PO tạo từ chi tiết hợp đồng." />
-      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 shadow-xs">
-        <div className="relative min-w-60 flex-1">
+      <div className="mb-4 flex flex-wrap items-end gap-x-3 gap-y-4">
+        <div className="relative w-full shrink-0 sm:w-64">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Tìm PO" placeholder="Tìm mã PO, order_id, nhà cung cấp…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-10 pl-8" />
         </div>

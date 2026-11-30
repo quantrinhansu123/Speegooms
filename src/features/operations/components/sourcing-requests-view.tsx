@@ -42,7 +42,7 @@ export function SourcingRequestsView() {
         matchesQuery(query, r.requestId, r.rfqId, rfqById.get(r.rfqId)?.goodsName, customerName.get(r.customerId)),
     );
   const listTools = useListTools(filtered, { filename: "speego-sourcing-requests.csv", name: (r) => r.rfqId, date: (r) => r.createdAt, dateLabel: "Ngày tạo", columns: [{ label: "Mã", value: (r) => r.requestId }, { label: "Tên / nội dung", value: (r) => r.rfqId }, { label: "Ngày tạo", value: (r) => r.createdAt }, { label: "status", value: (r) => r.status }, { label: "due_on", value: (r) => r.dueOn }] });
-  const paging = usePagination(listTools.rows, 15, listTools.resetKey);
+  const paging = usePagination(listTools.rows, 20, listTools.resetKey);
   const waiting = ops.requests.filter((r) => r.status === "moi" || r.status === "dang-tim").length;
 
   const columns: Column<SourcingRequest>[] = [
@@ -76,8 +76,8 @@ export function SourcingRequestsView() {
   return (
     <>
       <PageHeader title="Sourcing – Yêu cầu tìm nguồn" description={`Yêu cầu tìm xưởng sinh từ RFQ đã gửi cho Sourcing. ${waiting} yêu cầu đang chờ báo giá.`} />
-      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 shadow-xs">
-        <div className="relative min-w-60 flex-1">
+      <div className="mb-4 flex flex-wrap items-end gap-x-3 gap-y-4">
+        <div className="relative w-full shrink-0 sm:w-64">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Tìm yêu cầu tìm nguồn" placeholder="Tìm mã yêu cầu, rfq_id, hàng hóa, khách…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-10 pl-8" />
         </div>

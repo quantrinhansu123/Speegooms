@@ -1,4 +1,11 @@
 import { randomBytes } from "node:crypto";
+import { MarketingController } from "../controllers/marketing.controller";
+import { KpiController } from "../controllers/kpi.controller";
+import { PostgresKpiRepository } from "../adapters/postgres/kpi.repository";
+import { PostgresSalesReportRepository } from "../adapters/postgres/sales-report.repository";
+import { SalesReportController } from "../controllers/sales-report.controller";
+import { PostgresTargetsRepository } from "../adapters/postgres/targets.repository";
+import { TargetsController } from "../controllers/targets.controller";
 import type { RequestHandler } from "express";
 import type { Env } from "../config/env";
 import { cloudinaryConfigFromParts, ensureCloudinary } from "../adapters/cloudinary/upload";
@@ -39,6 +46,10 @@ import { UserAdminService } from "../services/user-admin.service";
  * Controller và service không tự new repository.
  */
 export interface AppContainer {
+  marketingController: MarketingController;
+  kpiController: KpiController;
+  salesReportController: SalesReportController;
+  targetsController: TargetsController;
   env: Env;
   authController: AuthController;
   healthController: HealthController;
@@ -64,6 +75,8 @@ export async function createContainer(env: Env): Promise<AppContainer> {
   const cookies = createSessionCookies(env);
   const csrf = createCsrfGuard(env);
   const pool = env.DB_PROVIDER === "postgres" ? getPostgresPool(env) : null;
+  const kpis = pool ? new PostgresKpiRepository(pool) : null;
+  const targets = pool ? new PostgresTargetsRepository(pool) : null;
   const crm = pool ? new PostgresCrmRepository(pool) : null;
   const assignment = pool ? new PostgresAssignmentRepository(pool) : null;
   const notifications = pool ? new PostgresNotificationRepository(pool) : null;
@@ -77,18 +90,22 @@ export async function createContainer(env: Env): Promise<AppContainer> {
   if (cloudinary) ensureCloudinary(cloudinary);
 
   return {
+    marketingController: new MarketingController(pool),
+    kpiController: new KpiController(kpis),
+    salesReportController: new SalesReportController(pool ? new PostgresSalesReportRepository(pool) : null, kpis, targets),
+    targetsController: new TargetsController(targets),
     env,
     authController: new AuthController(auth, cookies),
     healthController: new HealthController(new HealthService(repositories.users)),
     securityController: new SecurityController(csrf.issue),
-    userAdminController: new UserAdminController(new UserAdminService(repositories.users)),
+    userAdminController: new UserAdminController(new UserAdminService(repositories.users, passwords, repositories.sessions)),
     crmController: new CrmController(new CrmService(
       crm,
       notificationService,
       crm && pool ? new CrmImportService(crm, new PostgresCrmImportStore(pool)) : null,
       assignment,
     )),
-    assignmentController: new AssignmentController(assignment),
+    assignmentController: new AssignmentController(assignment, notificationService),
     dataLanhController: new DataLanhController(pool ? new PostgresDataLanhRepository(pool) : null, notificationService),
     deXuatController: new DeXuatController(pool ? new PostgresDeXuatRepository(pool) : null, notificationService),
     keToanController: new KeToanController(new KeToanService(pool ? new PostgresKeToanRepository(pool) : null)),

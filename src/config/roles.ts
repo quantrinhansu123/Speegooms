@@ -1,4 +1,5 @@
 import { navigation } from "@/config/navigation";
+import { canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
 import type { NavGroup } from "@/types/navigation";
 import type { Department, Role } from "@/types/role";
 
@@ -40,6 +41,8 @@ export const roleConfig: Record<Role, RoleConfig> = {
     ],
   },
   marketing: { label: "Marketing", dashboard: "department", department: "marketing", modules: ["/dashboard", "/marketing", "/crm/mess", "/de-xuat"] },
+  "marketing-lead": { label: "Leader Marketing", dashboard: "department", department: "marketing", modules: ["/dashboard", "/marketing", "/crm/mess", "/de-xuat"] },
+  "marketing-content": { label: "Marketing Content", dashboard: "department", department: "marketing", modules: ["/dashboard", "/marketing", "/de-xuat"] },
   "sale-vn": {
     label: "Sale Việt Nam",
     dashboard: "department",
@@ -47,6 +50,12 @@ export const roleConfig: Record<Role, RoleConfig> = {
     modules: ["/dashboard", "/crm", "/sale-viet-nam", "/khach-hang-dieu-phoi", "/marketing/phan-hoi", "/khieu-nai", "/de-xuat"],
   },
   "sale-intern": { label: "Sales Intern", dashboard: "tasks-only", modules: ["/dashboard", "/sale-viet-nam/data-lanh", "/de-xuat"] },
+  "sale-global-lead": {
+    label: "Trưởng sale global",
+    dashboard: "department",
+    department: "sale-global",
+    modules: ["/dashboard", "/crm", "/sale-global", "/marketing/phan-hoi", "/khieu-nai", "/de-xuat"],
+  },
   "sale-global": {
     label: "Sale Global",
     dashboard: "department",
@@ -92,6 +101,7 @@ export const roleConfig: Record<Role, RoleConfig> = {
     modules: [
       "/dashboard",
       "/van-hanh/sourcing-bao-gia",
+      "/van-hanh/bao-cao",
       "/van-hanh/logistics-bao-gia",
       "/sale-viet-nam/tiem-nang",
       "/sale-global/tiem-nang",
@@ -99,7 +109,7 @@ export const roleConfig: Record<Role, RoleConfig> = {
       "/de-xuat",
     ],
   },
-  "ke-toan": { label: "Kế toán", dashboard: "department", department: "ke-toan", modules: ["/dashboard", "/ke-toan", "/crm/hop-dong", "/de-xuat"] },
+  "ke-toan": { label: "Kế toán", dashboard: "department", department: "ke-toan", modules: ["/dashboard", "/ke-toan", "/crm/hop-dong", "/van-hanh/sourcing-bao-gia", "/van-hanh/logistics-bao-gia", "/de-xuat"] },
   hcns: { label: "HCNS", dashboard: "department", department: "hcns", modules: ["/dashboard", "/hcns", "/de-xuat"] },
   "phap-che": { label: "Pháp chế", dashboard: "department", department: "phap-che", modules: ["/dashboard", "/phap-che", "/de-xuat"] },
 };
@@ -108,8 +118,13 @@ export const roleConfig: Record<Role, RoleConfig> = {
 const TRACKING_HREF = /^\/theo-doi-bao-gia\/(vn|global)(\/|$)/;
 
 export function canAccess(role: Role, href: string): boolean {
-  if (["/cai-dat", "/reports", "/demo-guide", "/coa", "/khach-hang-dieu-phoi"].some((path) => href === path || href.startsWith(`${path}/`))) return role === "admin";
+  if (href === "/tai-khoan") return true;
+  if (href === "/bao-cao-sale") return canViewSalesReport(role);
+  if (href === "/giao-muc-tieu") return manageableTargetDepartments(role).length > 0;
+  if (href === "/cai-dat" || href.startsWith("/cai-dat/")) return canManageKpis(role);
+  if (["/reports", "/demo-guide", "/coa", "/khach-hang-dieu-phoi"].some((path) => href === path || href.startsWith(`${path}/`))) return role === "admin";
   if (TRACKING_HREF.test(href)) {
+    if (role === "sale-global-lead") return /^\/theo-doi-bao-gia\/global(\/|$)/.test(href);
     return role === "admin" || role === "ban-gd" || role === "sale-vn" || role === "sale-global" || role === "van-hanh" || role === "sourcing" || role === "logistics";
   }
   const { modules } = roleConfig[role];
@@ -119,7 +134,7 @@ export function canAccess(role: Role, href: string): boolean {
 /** Menu sidebar đã lọc theo vai trò (cả mục con); bỏ mục/nhóm rỗng. */
 export function navigationForRole(role: Role): NavGroup[] {
   return navigation
-    .filter((g) => role === "admin" || !g.items.some((item) => item.href === "/cai-dat" || item.href === "/reports"))
+    .filter((g) => role === "admin" || !g.items.some((item) => item.href === "/reports"))
     .map((g) => ({
       ...g,
       items: g.items

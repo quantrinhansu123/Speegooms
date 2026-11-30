@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { ApiError, api } from "@/lib/api";
 import { orderLineCount, withShippingMetrics } from "./mess-form";
 import { orderSummary } from "./order-summary";
+import { PhoneInput } from "./phone-input";
 import { crmPath } from "./lane";
 import { MessOrderDialog, QuoteEditor, quoteFieldsFromPotential } from "./quote-editor";
 import { brandOptions, careChannelOptions, customerTypeOptions, type MessageRecord, type QuoteRecord } from "./types";
@@ -20,16 +21,16 @@ import { CrmHandoverField } from "./crm-handover-field";
 
 type Mode = "" | "AIR" | "SEA";
 type ShipClass = "" | "LCL" | "FCL";
-export type Details = { phone: string; brand: string; customerType: string; careChannel: string; productInterest: string; quantityNote: string; address: string; saleNote: string; requirements: string; packageDimensions: string; weightKg: string; shipToAddress: string; reason: string };
+export type Details = { phone: string; brand: string; customerType: string; careChannel: string; productInterest: string; quantityNote: string; address: string; saleNote: string; requirements: string; shipToAddress: string; reason: string };
 /** Trường của schema chuyển khách tiềm năng → id ô trong hộp thoại Chuyển. */
 const convertFieldIds: Record<string, string> = {
   phone: "convert-phone", brand: "convert-brand", customerType: "convert-customerType", careChannel: "convert-careChannel",
   productInterest: "convert-productInterest", quantityNote: "convert-quantityNote", address: "convert-address",
-  saleNote: "convert-saleNote", requirements: "convert-requirements", packageDimensions: "convert-dimensions",
-  weightKg: "convert-weightKg", shipToAddress: "convert-shipToAddress", reason: "convert-reason",
+  saleNote: "convert-saleNote", requirements: "convert-requirements",
+  shipToAddress: "convert-shipToAddress", reason: "convert-reason",
   shippingMode: "convert-mode", logisticsClass: "convert-class",
 };
-const detailsFrom = (row: MessageRecord): Details => ({ phone: row.phone ?? "", brand: row.brand ?? "", customerType: row.customerType ?? "", careChannel: "", productInterest: row.goods ?? "", ...orderSummary(row.order), address: "", saleNote: row.note ?? "", requirements: [row.goods, row.painPoint, row.note].filter(Boolean).join("\n\n"), shipToAddress: "", reason: "" });
+const detailsFrom = (row: MessageRecord): Details => ({ phone: row.phone ?? "", brand: row.brand ?? "", customerType: row.customerType ?? "", careChannel: "", productInterest: row.goods ?? "", quantityNote: orderSummary(row.order).quantityNote, address: row.address ?? "", saleNote: row.note ?? "", requirements: [row.goods, row.painPoint, row.note].filter(Boolean).join("\n\n"), shipToAddress: "", reason: "" });
 
 /**
  * Luồng chuyển mess thành khách tiềm năng: chọn đường bay/biển (Vận chuyển) → chuyển → tạo báo giá →
@@ -232,7 +233,8 @@ export function useMessConvert({
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader><DialogTitle>Chuyển sang khách tiềm năng</DialogTitle></DialogHeader>
           {converting && <div className="grid gap-3 sm:grid-cols-2">
-            {([['phone', 'Số điện thoại'], ['productInterest', 'Hàng hóa'], ['quantityNote', 'Số lượng'], ['address', 'Địa chỉ gửi hàng'], ['saleNote', 'Ghi chú sale']] as const).filter(([key]) => key !== 'quantityNote' || converting.row.demand === 'SHIPPING').map(([key, label]) => <Field key={key} label={label} htmlFor={`convert-${key}`} error={fieldErrors[`convert-${key}`]} required={key !== "address"}><Input id={`convert-${key}`} value={converting.details[key]} onChange={(event) => setConverting({ ...converting, details: { ...converting.details, [key]: event.target.value } })} /></Field>)}
+            <Field label="Số điện thoại" htmlFor="convert-phone" error={fieldErrors["convert-phone"]} required><PhoneInput id="convert-phone" value={converting.details.phone} onChange={(phone) => setConverting({ ...converting, details: { ...converting.details, phone } })} /></Field>
+            {([['productInterest', 'Hàng hóa'], ['quantityNote', 'Số lượng'], ['address', 'Địa chỉ gửi hàng'], ['saleNote', 'Ghi chú sale']] as const).filter(([key]) => key !== 'quantityNote' || converting.row.demand === 'SHIPPING').map(([key, label]) => <Field key={key} label={label} htmlFor={`convert-${key}`} error={fieldErrors[`convert-${key}`]} required={key !== "address"}><Input id={`convert-${key}`} value={converting.details[key]} onChange={(event) => setConverting({ ...converting, details: { ...converting.details, [key]: event.target.value } })} /></Field>)}
             <div className="sm:col-span-2"><CrmHandoverField id="convert-handler" lane={lane} value={handlerId} onChange={setHandlerId} disabled={convertPending} /></div>
             {([['brand', 'Nguồn', brandOptions], ['customerType', 'Đối tượng', customerTypeOptions], ['careChannel', 'Kênh chăm sóc', careChannelOptions]] as const).map(([key, label, options]) => <Field key={key} label={label} htmlFor={`convert-${key}`} error={fieldErrors[`convert-${key}`]} required hint={key === 'brand' && converting.row.brand ? 'Lấy theo Nguồn trên mess' : undefined}><NativeSelect id={`convert-${key}`} disabled={key === 'brand' && Boolean(converting.row.brand)} value={converting.details[key]} onChange={(event) => setConverting({ ...converting, details: { ...converting.details, [key]: event.target.value } })}><option value="">Chưa chọn</option>{options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</NativeSelect></Field>)}
             <Field label="Yêu cầu của khách" htmlFor="convert-requirements" error={fieldErrors["convert-requirements"]} required className="sm:col-span-2"><Textarea id="convert-requirements" value={converting.details.requirements} onChange={(event) => setConverting({ ...converting, details: { ...converting.details, requirements: event.target.value } })} /></Field>
@@ -264,8 +266,7 @@ export function useMessConvert({
               )}
             </div>
             {converting.row.demand === 'SHIPPING' && <>
-              {([['weightKg', 'Trọng lượng'], ['shipToAddress', 'Địa chỉ nhận hàng'], ['reason', 'Lý do chuyển']] as const).map(([key, label]) => <Field key={key} label={label} htmlFor={`convert-${key}`} error={fieldErrors[`convert-${key}`]} required><Input id={`convert-${key}`} value={converting.details[key]} onChange={(event) => setConverting({ ...converting, details: { ...converting.details, [key]: event.target.value } })} /></Field>)}
-              {converting.logisticsClass !== 'FCL' && <Field label="Kích thước kiện hàng" htmlFor="convert-dimensions" error={fieldErrors["convert-dimensions"]} required><Input id="convert-dimensions" value={converting.details.packageDimensions} onChange={(event) => setConverting({ ...converting, details: { ...converting.details, packageDimensions: event.target.value } })} /></Field>}
+              {([['shipToAddress', 'Địa chỉ nhận hàng'], ['reason', 'Lý do chuyển']] as const).map(([key, label]) => <Field key={key} label={label} htmlFor={`convert-${key}`} error={fieldErrors[`convert-${key}`]} required><Input id={`convert-${key}`} value={converting.details[key]} onChange={(event) => setConverting({ ...converting, details: { ...converting.details, [key]: event.target.value } })} /></Field>)}
             </>}
           </div>}
           {converting?.row.demand === "SHIPPING" && (
@@ -304,8 +305,6 @@ export function useMessConvert({
               details: {
                 ...current.details,
                 quantityNote: current.details.quantityNote || summary.quantityNote,
-                packageDimensions: current.details.packageDimensions || summary.packageDimensions,
-                weightKg: current.details.weightKg || summary.weightKg,
               },
             } : current);
             setOrderDialog(false);
