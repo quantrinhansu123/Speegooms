@@ -28,6 +28,7 @@ import { can } from "../config/permissions";
 import type { PageRequest } from "@speego/shared";
 import { emptyPage } from "../lib/pagination";
 import { AppError } from "../lib/errors";
+import { logger } from "../lib/logger";
 import { crmActor } from "../lib/crm-actor";
 import {
   emptyListSearch,
@@ -69,7 +70,7 @@ export class CrmService {
     private readonly notifications: NotificationService | null = null,
     private readonly imports: CrmImportService | null = null,
     private readonly assignment: Pick<PostgresAssignmentRepository, "assign" | "assignees"> | null = null,
-    private readonly wpAccounts: Pick<WpAccountService, "dispatchContract"> | null = null,
+    private readonly wpAccounts: Pick<WpAccountService, "provisionContract"> | null = null,
   ) {}
 
   /**
@@ -86,6 +87,15 @@ export class CrmService {
     const assignee = await this.assignment?.assign(lane, desk, quote.id).catch(() => null);
     if (assignee) await this.notifications?.notifyQuoteAssigned(actor, assignee.id, lane, desk, quote.code, quote.id);
     else await this.notifications?.notifyQuoteRequested(actor, lane, desk, quote.code, quote.id, kind);
+  }
+
+  private async provisionWpAccount(contractId: string): Promise<void> {
+    try {
+      await this.wpAccounts?.provisionContract(contractId);
+    } catch {
+      // The contract is already committed; provisioning can be retried from its status panel.
+      logger.warn("WP account provisioning could not start", { contractId });
+    }
   }
 
   /** Dùng danh tính request, cùng nguồn với quyền và lịch sử CRM ở repository. */
@@ -559,6 +569,7 @@ export class CrmService {
     }
     const parsed = createDirectContractSchema.parse({ ...input, saleName: actor.name });
     const result = await this.ready().createDirectContract(lane, parsed);
+    await this.provisionWpAccount(result.id);
     await this.notifications?.notifyContractCreated(actor, lane, result.code, result.id);
     return result;
   }
@@ -575,8 +586,8 @@ export class CrmService {
     if (problems.length > 0) throw new AppError(409, "CONFLICT", contractQuoteMessage(problems));
     const result = await this.ready().createContract(lane, quoteId, input);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo giá");
-    // The contract/outbox have committed. Queue publication is fast; WP work runs in its Vercel consumer.
-    await this.wpAccounts?.dispatchContract(result.id).catch(() => undefined);
+    // Hợp đồng đã commit trước khi gọi WP; lỗi đồng bộ không làm mất hợp đồng.
+    await this.provisionWpAccount(result.id);
     if (actor) await this.notifications?.notifyContractCreated(actor, lane, result.code, result.id);
     return result;
   }

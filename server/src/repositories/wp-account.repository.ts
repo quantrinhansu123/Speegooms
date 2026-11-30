@@ -25,24 +25,11 @@ export class WpAccountRepository {
   async mapping(phone:string) {
     return (await this.pool.query<AccountMapping>("select so_dien_thoai,wp_user_id from crm.wp_tai_khoan_khach_hang where so_dien_thoai=$1",[phone])).rows[0];
   }
-  async dispatchable(limit=50) {
-    await this.pool.query(`update crm.wp_cap_tai_khoan set trang_thai='pending',khoa_den=null,khoa_token=null,
-      thu_lai_luc=now(),cap_nhat_luc=now(),loi='Job xử lý bị gián đoạn; đang gửi lại vào queue.'
-      where trang_thai='processing' and khoa_den<now()`);
-    return (await this.pool.query<AccountJob>(`select * from crm.wp_cap_tai_khoan
-      where trang_thai='pending' and thu_lai_luc<=now()
-      order by tao_luc limit $1`,[limit])).rows;
-  }
-  async markQueued(job:AccountJob,messageId:string|null) {
-    await this.pool.query(`update crm.wp_cap_tai_khoan set trang_thai='queued',loi=null,khoa_den=null,khoa_token=null,
-      queue_message_id=$3,da_day_vao_queue_luc=now(),cap_nhat_luc=now()
-      where ma_hop_dong=$1::uuid and event_id=$2::uuid and trang_thai='pending'`,[job.ma_hop_dong,job.event_id,messageId]);
-  }
-  async enqueue(id:string) {
+  async prepareRetry(id:string) {
     await this.pool.query(`insert into crm.wp_cap_tai_khoan(ma_hop_dong) values($1::uuid) on conflict(ma_hop_dong)
-      do update set trang_thai='pending',thu_lai_luc=now(),loi=null,so_lan_thu=0,khoa_den=null,khoa_token=null,
-        queue_message_id=null,da_day_vao_queue_luc=null
-      where crm.wp_cap_tai_khoan.trang_thai in ('error','conflict')`,[id]);
+      do update set trang_thai='pending',thu_lai_luc=now(),loi=null,so_lan_thu=0,khoa_den=null,khoa_token=null
+      where crm.wp_cap_tai_khoan.trang_thai in ('pending','queued','error','conflict')
+        or (crm.wp_cap_tai_khoan.trang_thai='processing' and crm.wp_cap_tai_khoan.khoa_den<now())`,[id]);
   }
   async claim(id:string,eventId:string) {
     return (await this.pool.query<AccountJob>(`with picked as (
@@ -70,8 +57,8 @@ export class WpAccountRepository {
   }
   async fail(job:AccountJob,message:string,conflict=false) {
     await this.pool.query(`update crm.wp_cap_tai_khoan set trang_thai=$3,loi=$4,
-      thu_lai_luc=now()+($5::integer * interval '1 second'),khoa_den=null,khoa_token=null,cap_nhat_luc=now()
+      thu_lai_luc=now(),khoa_den=null,khoa_token=null,cap_nhat_luc=now()
       where ma_hop_dong=$1::uuid and khoa_token=$2::uuid`,
-      [job.ma_hop_dong,job.khoa_token,conflict?'conflict':job.so_lan_thu>=10?'error':'pending',message,Math.min(3600,30*2**Math.min(job.so_lan_thu,7))]);
+      [job.ma_hop_dong,job.khoa_token,conflict?'conflict':'error',message]);
   }
 }
