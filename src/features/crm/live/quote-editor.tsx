@@ -1,7 +1,7 @@
 "use client";
 
-import { fclChargeTotal, shippingNoteKeys, shippingNoteText, withInsuranceCurrency, type ShippingNoteKey } from "@speego/shared";
-import { contractQuoteMessage, contractQuoteProblems, formatQuoteDay, isCombinedSourcing, isQuoteLang, quoteAttrKeyEn, quoteFileBase, quoteFreightTotal, quoteItemFeeLabel, quoteLangLabels, quoteLangs, quoteMoneyValue, quotePrintText, quoteSheetInputOf, quoteValidity, resolvedFreightCurrency, type QuoteLang } from "@speego/shared";
+import { fclChargeTotal, quotePackageIssue, quoteShipmentMatches, quoteVndRateError, shippingNoteKeys, shippingNoteText, withInsuranceCurrency, withFreightCurrency, type ShippingNoteKey } from "@speego/shared";
+import { activeLogisticsFees, contractQuoteMessage, contractQuoteProblems, formatQuoteDay, isCombinedSourcing, isQuoteLang, quoteAttrKeyEn, quoteFreightTotal, quoteItemFeeLabel, quoteLangLabels, quoteLangs, quoteMoneyValue, quotePrintText, quoteSheetInputOf, quoteValidity, resolvedFreightCurrency, type QuoteLang } from "@speego/shared";
 
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type ReactNode } from "react";
 import { Download, Eye, ImagePlus, Pencil, Plus, Printer, RotateCcw, Send, Trash2 } from "lucide-react";
@@ -23,6 +23,9 @@ import {
 import { ContractCreateDialog } from "./contract-create-dialog";
 import { QuotePaymentEditor } from "./quote-payment-editor";
 import { emptyFclQuote, FclQuoteForm } from "./fcl-quote-form";
+import { FreightPricingTable } from "./freight-pricing-table";
+import { QuoteOriginalPrices } from "./quote-original-prices";
+import { PhoneInput } from "./phone-input";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { Button } from "@/components/ui/button";
@@ -50,11 +53,11 @@ import { useSession } from "@/features/auth/session-provider";
 import { formatMeasure, formatMeasureInput, formatMoneyGrouped, formatMoneyInput, parseMeasureInput } from "@/lib/format";
 import { clipboardImage } from "@/lib/clipboard-image";
 import { uploadDataImage, uploadImageFile, uploadImageFiles } from "@/lib/upload-image";
-import { lineAmount, orderPackageMetrics, packageMetrics, pricingBasisLabels, selectablePricingBases, VOLUMETRIC_DIVISOR, type PricingBasis } from "@/services/crm/quote-lines";
-import { downloadQuoteExcel } from "./quote-excel";
+import { lineAmount, orderPackageMetrics, packageMetrics, packagesText, pricingBasisLabels, selectablePricingBases, VOLUMETRIC_DIVISOR, type PricingBasis } from "@/services/crm/quote-lines";
 import { QuoteLanguageDialog, quoteOutputText, type QuoteOutputAction } from "./quote-language-dialog";
-import { downloadQuotePdf, printQuoteSheet, quoteSheetHtml, quoteTotals } from "./quote-print";
-import { buildQuoteSheet, orderForQuotePdf, quoteWithLogisticsCosts } from "./quote-sheet";
+import { quoteSheetHtml, quoteTotals } from "./quote-print";
+import { quoteOutputRunners } from "./quote-output";
+import { buildQuoteSheet, draftQuoteSheetInput, orderForQuotePdf, printableRfqQuote, quoteOutputProblem, quoteRecordMissing, saleDraftQuote, type QuotePdfSource } from "./quote-sheet";
 import { QuoteSheetPreview } from "./quote-sheet-preview";
 import { RequirementImageSlider } from "./requirement-image-slider";
 import { TableHScroll } from "./table-h-scroll";
@@ -178,21 +181,21 @@ function FreightCostEditor({
     <div className="grid gap-2">
       <div>
         <h4 className="text-sm font-semibold">Chi phí vận chuyển</h4>
-        <p className="text-sm text-muted-foreground">Chọn tính theo kg, CBM hoặc trọn gói. Có thể ghi đè tiền cước.</p>
+        <p className="text-sm text-muted-foreground">Chọn tính theo kg, CBM, mặt hàng hoặc trọn gói. Có thể ghi đè tiền cước.</p>
       </div>
       <div className="grid gap-2 sm:grid-cols-3">
         <Field label="Đơn vị tính cước" htmlFor={fieldId("freight-basis")}>
           <NativeSelect id={fieldId("freight-basis")} value={freight.basis} disabled={!canEdit} onChange={(event) => write({ ...freight, basis: event.target.value as QuoteNotes["freight"]["basis"] })}>
-            <option value="kg">Theo kg</option><option value="cbm">Theo CBM</option><option value="lump">Trọn gói</option>
+            <option value="kg">Theo kg</option><option value="cbm">Theo CBM</option><option value="item">Theo mặt hàng</option><option value="lump">Trọn gói</option>
             {freight.basis === "both" && <option value="both">Cả kg và CBM (cũ)</option>}
           </NativeSelect>
         </Field>
         <Field label="Loại tiền cước" htmlFor={fieldId("freight-currency")}>
-          <FeeCurrencySelect id={fieldId("freight-currency")} value={freight.currency || resolvedFreightCurrency(notes, order?.currency || "VND")} disabled={!canEdit} onChange={(currency) => setNotes({ ...notes, freight: { ...freight, currency, vndRate: currency === "VND" ? null : currency === order?.currency ? order.rate ?? null : null }, logisticsFees: (notes.logisticsFees ?? []).map((fee) => ({ ...fee, currency: "" })) })} />
+          <FeeCurrencySelect id={fieldId("freight-currency")} value={freight.currency || resolvedFreightCurrency(notes, order?.currency || "VND")} disabled={!canEdit} onChange={(currency) => setNotes(withFreightCurrency(notes, order, currency))} />
         </Field>
-        {freightCurrency !== "VND" && <Field label={`Quy đổi VND: 1 ${freightCurrency} = ? VND`} htmlFor={fieldId("freight-vnd-rate")} hint="Chỉ để tổng hợp theo VND, không in ra phiếu">
+        {freightCurrency !== "VND" && <Field label={`Quy đổi VND: 1 ${freightCurrency} = ? VND`} htmlFor={fieldId("freight-vnd-rate")} required hint="Bắt buộc khi lưu hoặc gửi báo giá, không in ra phiếu">
           <MoneyInput id={fieldId("freight-vnd-rate")} className={cn(freight.vndRate == null && "border-warning")} fractionDigits={4} value={freight.vndRate ?? null} disabled={!canEdit}
-            aria-label={`Tỷ giá quy đổi VND cho 1 ${freightCurrency}`} onValueChange={(vndRate) => setNotes({ ...notes, freight: { ...freight, vndRate: vndRate != null && vndRate > 0 ? vndRate : null } })} />
+            required aria-label={`Tỷ giá quy đổi VND cho 1 ${freightCurrency}`} onValueChange={(vndRate) => setNotes({ ...notes, freight: { ...freight, vndRate: vndRate != null && vndRate > 0 ? vndRate : null } })} />
         </Field>}
         {usesKg && <Field label="Giá cước / kg" htmlFor={fieldId("freight-rate")}>
           <MoneyInput id={fieldId("freight-rate")} fractionDigits={3} value={freight.rate} disabled={!canEdit} onValueChange={(rate) => write({ ...freight, rate })} aria-label="Giá cước / kg" />
@@ -206,13 +209,14 @@ function FreightCostEditor({
         {usesCbm && <Field label="Thể tích tính phí (CBM)" htmlFor={fieldId("freight-cbm")}>
           <Input id={fieldId("freight-cbm")} readOnly value={chargeableCbm == null ? "" : formatMeasure(chargeableCbm)} aria-label="Thể tích tính phí" />
         </Field>}
-        <Field label="Tiền cước" htmlFor={fieldId("freight-total")}>
+        {freight.basis !== "item" && <Field label="Tiền cước" htmlFor={fieldId("freight-total")}>
           <MoneyInput id={fieldId("freight-total")} fractionDigits={3} value={total} disabled={!canEdit} aria-label="Tiền cước vận chuyển" onValueChange={(value) => write({ ...freight, total: value, totalManual: value !== autoTotal })} />
           {freight.totalManual && canEdit && (
             <button type="button" className="text-left text-[11px] text-primary underline" onClick={() => write({ ...freight, total: autoTotal, totalManual: false })}>Tính lại</button>
           )}
-        </Field>
+        </Field>}
       </div>
+      {freight.basis === "item" && <FreightPricingTable notes={notes} order={order} shippingMode={shippingMode} disabled={!canEdit} onChange={setNotes} />}
     </div>
   );
 }
@@ -311,9 +315,9 @@ function LogisticsFeesEditor({
   const generalFees = fees.map((fee, index) => ({ fee, index })).filter(({ fee }) => (!fee.itemStt || !itemKeys.has(fee.itemStt)) && !(order?.insurance === true && fee.label === "Phí bảo hiểm"));
   const metrics = orderPackageMetrics(order?.lines ?? [], shippingMode);
   const freight = notes.freight;
-  const freightTotal = freight.totalManual ? freight.total : quoteFreightTotal(freight, metrics.chargeableKg > 0 ? metrics.chargeableKg : null, metrics.cbm > 0 ? metrics.cbm : null) ?? freight.total;
+  const freightTotal = freight.basis === "item" ? null : freight.totalManual ? freight.total : quoteFreightTotal(freight, metrics.chargeableKg > 0 ? metrics.chargeableKg : null, metrics.cbm > 0 ? metrics.cbm : null) ?? freight.total;
   const totals = new Map<string, number>();
-  for (const fee of fees) {
+  for (const fee of activeLogisticsFees(notes)) {
     const value = quoteMoneyValue(fee.value);
     if (value == null) continue;
     // Phụ phí theo loại tiền cước.
@@ -345,7 +349,7 @@ function LogisticsFeesEditor({
 
   if (layout === "classic") {
     return (
-      <div className="grid gap-3 rounded-xl border p-4 text-base">
+      <div className="grid gap-3 rounded-xl border border-sky-200 bg-sky-50/40 p-4 text-base">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold">Chi phí logistics</h3>
@@ -365,10 +369,10 @@ function LogisticsFeesEditor({
           <WeightNoteField id={fieldId("note-weight")} notes={notes} setNotes={setNotes} lang={lang} disabled={!canEditOrderNotes} />
         </div>
 
-        {items.length > 0 && (
+        {freight.basis !== "item" && items.length > 0 && (
           <div className="grid gap-3">
             <h4 className="text-sm font-semibold">Chi phí theo từng mặt hàng</h4>
-            {items.map(({ stt, line }) => {
+            {items.filter(({ stt }) => !fees.some(fee => fee.itemStt === stt && (fee.rate !== undefined || fee.originalDetails))).map(({ stt, line }) => {
               const fee = fees.find((item) => item.itemStt === stt);
               const label = itemFeeTitle(stt, line);
               return (
@@ -460,17 +464,17 @@ function LogisticsFeesEditor({
   }
 
   return (
-    <div className="grid gap-3 rounded-xl border p-4 text-base">
+    <div className="grid gap-3 rounded-xl border border-sky-200 bg-sky-50/40 p-4 text-base">
       {children}
       <FreightCostEditor notes={notes} setNotes={setNotes} order={order} shippingMode={shippingMode} canEdit={canEdit} lang={lang} fieldId={fieldId} />
 
-      {items.length > 0 && (
+      {freight.basis !== "item" && items.length > 0 && (
         <div className="grid gap-3">
           <div>
             <h4 className="text-sm font-semibold">Chi phí theo từng mặt hàng</h4>
             <p className="text-sm text-muted-foreground">Mỗi mặt hàng của đơn có một dòng báo giá logistics, tính theo loại tiền cước ({freightCurrency}).</p>
           </div>
-          {items.map(({ stt, line }) => {
+          {items.filter(({ stt }) => !fees.some(fee => fee.itemStt === stt && (fee.rate !== undefined || fee.originalDetails))).map(({ stt, line }) => {
             const fee = fees.find((item) => item.itemStt === stt);
             const label = itemFeeTitle(stt, line);
             return (
@@ -789,7 +793,7 @@ function filledLine(line: QuoteLine): boolean {
 
 function packagesSummary(packages: QuoteLine["packages"], shippingMode: "AIR" | "SEA" | null): string {
   const m = packageMetrics(packages, shippingMode);
-  return `${m.count} kiện · ${formatMeasure(m.cbm)} cbm · tính cước ${formatMeasure(m.chargeableKg)} kg`;
+  return `${m.count} kiện · thực tế ${formatMeasure(m.actualKg)} kg · ${formatMeasure(m.cbm)} cbm · tính cước ${formatMeasure(m.chargeableKg)} kg`;
 }
 
 const factoryAttrKeys = ["Chất liệu", "MOQ", "Lead time", "Bảo hành"] as const;
@@ -894,25 +898,29 @@ function LinePackagesEditor({
           } as const;
           if (key === "count") {
             return (
-              <Input
-                key={key}
-                {...shared}
-                inputMode="numeric"
-                value={pkg.count ? String(pkg.count) : ""}
-                onChange={(event) => {
-                  const parsed = Number(event.target.value.replace(/[^\d]/g, ""));
-                  onChange(line.packages.map((x, xi) => (xi === pi ? { ...x, count: Number.isFinite(parsed) && parsed > 0 ? parsed : 0 } : x)));
-                }}
-              />
+              <label key={key} className="grid gap-0.5 text-[10px] text-muted-foreground">
+                <span>Số kiện</span>
+                <Input
+                  {...shared}
+                  inputMode="numeric"
+                  value={pkg.count ? String(pkg.count) : ""}
+                  onChange={(event) => {
+                    const parsed = Number(event.target.value.replace(/[^\d]/g, ""));
+                    onChange(line.packages.map((x, xi) => (xi === pi ? { ...x, count: Number.isFinite(parsed) && parsed > 0 ? parsed : 0 } : x)));
+                  }}
+                />
+              </label>
             );
           }
           return (
-            <MeasureInput
-              key={key}
-              {...shared}
-              value={pkg[key]}
-              onValueChange={(next) => onChange(line.packages.map((x, xi) => (xi === pi ? { ...x, [key]: next } : x)))}
-            />
+            <label key={key} className="grid gap-0.5 text-[10px] text-muted-foreground">
+              <span>{shared.placeholder}</span>
+              <MeasureInput
+                {...shared}
+                value={pkg[key]}
+                onValueChange={(next) => onChange(line.packages.map((x, xi) => (xi === pi ? { ...x, [key]: next } : x)))}
+              />
+            </label>
           );
         })}
         {canEdit && (
@@ -1272,11 +1280,11 @@ function VndRateInput({ id, currency, rate, disabled, onRate }: { id?: string; c
   const inputId = id ?? `vnd-rate-${currency}`;
   return (
     <label htmlFor={inputId} className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="font-medium">Quy đổi VND: 1 {currency} =</span>
+      <span className="font-medium">Quy đổi VND: 1 {currency} = <span className="text-destructive">*</span></span>
       <MoneyInput id={inputId} className={cn("h-9 w-36", rate == null && "border-warning")} fractionDigits={4} value={rate ?? null} disabled={disabled}
-        aria-label={`Tỷ giá quy đổi VND cho 1 ${currency}`} onValueChange={(value) => onRate(value != null && value > 0 ? value : null)} />
+        required aria-label={`Tỷ giá quy đổi VND cho 1 ${currency}`} onValueChange={(value) => onRate(value != null && value > 0 ? value : null)} />
       <span className="text-muted-foreground">VND</span>
-      {rate == null && <span className="text-xs text-warning">Nhập để quy đổi tổng về VND</span>}
+      {rate == null && <span className="text-xs text-warning">Bắt buộc khi lưu hoặc gửi báo giá</span>}
     </label>
   );
 }
@@ -1440,8 +1448,8 @@ const OrderLines = memo(function OrderLines({
       if (lineIndex !== index) return line;
       let next = { ...line, ...patch, prices: patch.prices ?? line.prices ?? [] };
       if (("packages" in patch || "quantity" in patch) && next.packages.length > 0) {
-        const m = packageMetrics(next.packages, shippingMode);
         const quantity = next.quantity && next.quantity > 0 ? next.quantity : 1;
+        const m = packageMetrics(next.packages, shippingMode, pureLogistics ? (next.weightKg ?? 0) * quantity : 0);
         next = { ...next, cbm: m.cbm / quantity, weightKg: m.chargeableKg / quantity };
       }
       if (["quantity", "pricePerSet", "basis", "packages", "weightKg", "cbm", "areaM2", "lineTotalManual"].some((k) => k in patch)) next = recalcLine(next);
@@ -1480,7 +1488,7 @@ const OrderLines = memo(function OrderLines({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <InputError message={errors.lines} />
-      <TableHScroll className="min-w-0 rounded-lg" stickyIdentity>
+      <TableHScroll className="min-w-0 rounded-lg" stickyIdentity localScrollbar>
         <table className="w-full min-w-[980px] text-base">
           <thead>
             <tr className="border-b text-left text-sm">
@@ -1639,7 +1647,7 @@ const OrderLines = memo(function OrderLines({
                   {!brief && (
                     <td className="px-2 py-2 align-top">
                       <div className="grid w-28 gap-1">
-                        <DraftQuantity className="h-8" placeholder="kg/đơn vị" aria-label={`${pureLogistics ? "Cân tính cước" : "Trọng lượng"} dòng ${index + 1} (kg mỗi đơn vị)`} aria-invalid={errors[`line.${index}.weight`] ? true : undefined} value={line.weightKg} disabled={!canEditContent || line.packages.length > 0} onValueChange={(weightKg) => { updateLine(index, { weightKg }); onClearError?.(`line.${index}.weight`); }} />
+                        <DraftQuantity className="h-8" placeholder="kg/đơn vị" aria-label={`${pureLogistics ? "Cân tính cước" : "Trọng lượng"} dòng ${index + 1} (kg mỗi đơn vị)`} aria-invalid={errors[`line.${index}.weight`] ? true : undefined} value={line.weightKg} disabled={!canEditContent || (line.packages.length > 0 && !pureLogistics)} onValueChange={(weightKg) => { updateLine(index, { weightKg }); onClearError?.(`line.${index}.weight`); }} />
                         <InputError message={errors[`line.${index}.weight`]} />
                       </div>
                     </td>
@@ -1799,11 +1807,9 @@ function OrderDraftDialog({
   printLang,
   quoteCode,
   fieldId,
-  pdfPending,
-  previewHtml,
+  renderPreview,
   onClose,
   onPersist,
-  onOutput,
 }: {
   mode: "create" | "edit" | "view";
   order: QuoteOrder;
@@ -1821,11 +1827,9 @@ function OrderDraftDialog({
   printLang: QuoteLang;
   quoteCode: string;
   fieldId: (name: string) => string;
-  pdfPending: boolean;
-  previewHtml: string;
+  renderPreview?: (order: QuoteOrder) => string;
   onClose: () => void;
   onPersist: (order: QuoteOrder) => Promise<boolean>;
-  onOutput: (action: "print" | "pdf" | "excel", order: QuoteOrder) => void;
 }) {
   const [mode, setMode] = useState(initialMode);
   const [order, setOrderState] = useState(initialOrder);
@@ -1898,7 +1902,7 @@ function OrderDraftDialog({
             </Field>
           </div>}
           {mode === "view" ? (
-            <QuoteSheetPreview html={previewHtml} title={`Xem trước ${order.name || quoteCode}`} />
+            <QuoteSheetPreview html={renderPreview?.(order) ?? ""} title={`Xem trước bản nháp ${order.name || quoteCode}`} />
           ) : (
             <>
               {pureLogistics && (
@@ -1944,20 +1948,14 @@ function OrderDraftDialog({
         <DialogFooter className="shrink-0">
           {mode === "view" && (
             <>
-              <Button type="button" variant="outline" onClick={() => onOutput("print", order)}><Printer />In</Button>
-              <Button type="button" variant="outline" disabled={pdfPending} onClick={() => onOutput("pdf", order)}>
-                <Download />{pdfPending ? "Đang tải…" : "Tải PDF"}
-              </Button>
-              <Button type="button" variant="outline" disabled={pdfPending} onClick={() => onOutput("excel", order)}>
-                <Download />Tải Excel
-              </Button>
               {canEditContent && (
-                <Button type="button" variant="outline" disabled={pending} onClick={() => { setOrderError(undefined); setOrderFields({}); setMode("edit"); }}>
-                  <Pencil />Sửa
+                <Button type="button" variant="outline" disabled={pending} onClick={() => { setOrderError(undefined); setOrderFields({}); setMode(initialMode === "create" ? "create" : "edit"); }}>
+                  <Pencil />Tiếp tục chỉnh sửa
                 </Button>
               )}
             </>
           )}
+          {mode !== "view" && renderPreview && <Button type="button" variant="outline" onClick={() => setMode("view")}><Eye />Xem trước bản nháp</Button>}
           <Button type="button" variant="outline" onClick={onClose}>Đóng</Button>
           {mode !== "view" && <Button type="button" disabled={pending} onClick={() => void save()}>{pending ? "Đang lưu…" : "Lưu"}</Button>}
         </DialogFooter>
@@ -2009,11 +2007,8 @@ export function MessOrderDialog({
       printLang="vi"
       quoteCode=""
       fieldId={(name) => `mess-order-${name}`}
-      pdfPending={false}
-      previewHtml=""
       onClose={onClose}
       onPersist={async (next) => { onSave({ ...next, selected: true }); return true; }}
-      onOutput={() => undefined}
     />
   );
 }
@@ -2290,6 +2285,9 @@ export function QuoteEditor({
       setFormError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
       return null;
     }
+    const rateError = canEditPricing || canEditLogisticsFees
+      ? quoteVndRateError({ ...lead, ...parsed.data }, desk ?? "sourcing") : null;
+    if (rateError) { setFormError(rateError); return null; }
     const paymentOrder = orderForQuotePdf(nextOrders);
     const paymentError = paymentOrder && buildQuoteSheet(quoteSheetInputOf({ ...lead, notes: parsed.data.notes, bank }, paymentOrder)).payment?.error;
     if (paymentError) { setFormError(paymentError); return null; }
@@ -2352,12 +2350,11 @@ export function QuoteEditor({
   const issuedOn = useMemo(() => (quote.createdAt ? ISSUED_DATE_FORMAT.format(new Date(quote.createdAt)) : undefined), [quote.createdAt]);
 
   const sheetInputFor = (order: QuoteOrder, lang: QuoteLang = printLang) =>
-    quoteSheetInputOf(quoteWithLogisticsCosts(
+    draftQuoteSheetInput(
       { ...lead, code: quote.code, notes: notesWithFreight(notes, [order], lead.shippingMode), bank },
-      desk === "sourcing" ? quote.logisticsSheet?.sentQuote : null,
-    ), withInsuranceCurrency([order], { ...lead, notes })[0], lang, issuedOn);
+      withInsuranceCurrency([order], { ...lead, notes })[0], desk === "sourcing" ? quote.logisticsSheet : null, lang, issuedOn);
 
-  const sheetHtmlFor = (order: QuoteOrder, lang: QuoteLang = printLang) => quoteSheetHtml(sheetInputFor(order, lang));
+  const sheetHtmlFor = (order: QuoteOrder, lang: QuoteLang = printLang) => `<p style="color:#b45309;font-weight:bold">${lang === "en" ? "DRAFT — NOT SENT" : "BẢN NHÁP — CHƯA GỬI"}</p>${quoteSheetHtml(sheetInputFor(order, lang))}`;
 
   const selectedOrder = orderForQuotePdf(orders);
 
@@ -2366,17 +2363,9 @@ export function QuoteEditor({
     lang === "en" && order ? buildQuoteSheet(sheetInputFor(order, lang)).missing : [];
   // Chỉ dựng lại mô hình khi nội dung báo giá đổi, không dựng lại ở mỗi lần gõ phím ở ô khác.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const enMissing = useMemo(() => (printLang === "en" ? missingFor(selectedOrder, "en") : []), [printLang, selectedOrder, lead, notes, bank, issuedOn, quote.code]);
-  /** Xem trước đơn hàng chỉ dựng khi đang mở chế độ xem. */
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const previewHtml = useMemo(() => (draft?.mode === "view" ? sheetHtmlFor(draft.order) : ""), [draft, printLang, lead, notes, bank, issuedOn, quote.code]);
-
+  const enMissing = useMemo(() => (printLang === "en" ? missingFor(selectedOrder, "en") : []), [printLang, selectedOrder, lead, notes, bank, issuedOn, quote.code, quote.logisticsSheet, desk]);
   /** In, PDF, Excel đều mở hộp thoại chọn ngôn ngữ trước khi chạy. */
-  const [outputPick, setOutputPick] = useState<{ action: QuoteOutputAction; order?: QuoteOrder } | null>(null);
-
-  const printOrder = (order: QuoteOrder, lang: QuoteLang) => {
-    void printQuoteSheet(sheetHtmlFor(order, lang));
-  };
+  const [outputPick, setOutputPick] = useState<{ action: QuoteOutputAction; source: QuotePdfSource } | null>(null);
 
   /** Chạy một lần tải về, bật cờ đang tải và báo lỗi bằng `failure` nếu thất bại. */
   const runDownload = async (failure: string, task: () => Promise<void>) => {
@@ -2384,54 +2373,34 @@ export function QuoteEditor({
     setFormError(undefined);
     try {
       await task();
-    } catch {
-      setFormError(failure);
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : failure);
     } finally {
       setPdfPending(false);
     }
   };
 
-  const downloadOrderExcel = (order: QuoteOrder, lang: QuoteLang) =>
-    runDownload(quoteOutputText.excel.failed, () => downloadQuoteExcel(sheetInputFor(order, lang), quoteFileBase(quote.code, order.name, lang)));
-
-  const downloadOrderPdf = (order: QuoteOrder, lang: QuoteLang) =>
-    runDownload(quoteOutputText.pdf.failed, () => downloadQuotePdf(sheetHtmlFor(order, lang), quoteFileBase(quote.code, order.name, lang)));
-
-  const printSelected = (lang: QuoteLang) => {
-    const selected = orders.filter((order) => order.selected);
-    const targets = selected.length > 0 ? selected : orders;
-    if (targets.length === 0) {
-      setFormError(quoteOutputText.print.noSheet);
-      return;
-    }
-    setFormError(undefined);
-    void printQuoteSheet(targets.map((order) => sheetHtmlFor(order, lang)));
-  };
-
   /** Mở hộp thoại chọn ngôn ngữ cho nút In / Tải PDF / Tải Excel ở thanh công cụ. */
-  const askOutput = (action: QuoteOutputAction) => {
-    if (!selectedOrder) {
-      setFormError(quoteOutputText[action].noSheet);
+  const askOutput = (action: QuoteOutputAction, order?: QuoteOrder) => {
+    const record = { ...quote, desk: desk ?? (quote.customerKind === "LOGISTICS" ? "logistics" : "sourcing") };
+    const source = printableRfqQuote(record) ?? saleDraftQuote(record);
+    if (!source) {
+      setFormError(quoteOutputProblem(record) ?? quoteOutputText[action].noSheet);
+      return;
+    }
+    if (order && order.id !== source.orders[0]?.id) {
+      setFormError("Mẫu này chưa được gửi. Chọn và gửi mẫu trước khi In/PDF/Excel.");
       return;
     }
     setFormError(undefined);
-    setOutputPick({ action });
+    setOutputPick({ action, source });
   };
 
   const confirmOutput = (lang: QuoteLang) => {
     const pick = outputPick;
     setOutputPick(null);
     if (!pick) return;
-    const target = pick.order ?? selectedOrder;
-    if (notes.payment && !payloadFor(target ? [target] : orders)) return;
-    if (pick.action === "print") {
-      if (pick.order) printOrder(pick.order, lang);
-      else printSelected(lang);
-      return;
-    }
-    if (!target) return;
-    if (pick.action === "pdf") void downloadOrderPdf(target, lang);
-    else void downloadOrderExcel(target, lang);
+    void runDownload(quoteOutputText[pick.action].failed, () => quoteOutputRunners[pick.action](pick.source, lang));
   };
 
   const openCreate = () => {
@@ -2487,6 +2456,9 @@ export function QuoteEditor({
     }
     const priced = orders.length > 0 ? orders : quote.sourcingContext ? [{ ...quote.sourcingContext.order, selected: true }] : orders;
     const ready = priced.some((order) => order.selected) ? priced : priced.map((order, index) => ({ ...order, selected: index === 0 }));
+    const packageIssue = ready.find((order) => order.selected);
+    const issue = packageIssue ? quotePackageIssue(packageIssue, quote.customerKind) : null;
+    if (issue) { setFormError(issue); return; }
     const data = payloadFor(ready);
     if (data) setSendInput(data);
   };
@@ -2496,6 +2468,10 @@ export function QuoteEditor({
       {!quoteStep && <NativeSelect className="h-9 w-36" aria-label="Ngôn ngữ nhập nội dung" title="Ngôn ngữ đang nhập nội dung chữ (quy cách, ghi chú...)" value={printLang} onChange={(event) => setPrintLang(event.target.value as QuoteLang)}>
         {quoteLangs.map((lang) => <option key={lang} value={lang}>{`Nhập: ${quoteLangLabels[lang]}`}</option>)}
       </NativeSelect>}
+      {!quoteStep && <Button type="button" variant="outline" onClick={() => {
+        if (!selectedOrder) { setFormError("Chưa có thông tin đơn hàng để xem trước."); return; }
+        setDraft({ mode: "view", order: structuredClone(selectedOrder) });
+      }}><Eye />Xem trước bản nháp</Button>}
       {!quoteStep && <Button type="button" variant="outline" onClick={() => askOutput("print")}><Printer />In</Button>}
       {!quoteStep && <Button type="button" variant="outline" disabled={pdfPending} onClick={() => askOutput("pdf")}>
         <Download />{pdfPending ? "Đang tải…" : "Tải PDF"}
@@ -2526,8 +2502,8 @@ export function QuoteEditor({
   const tabTriggerClass =
     "h-12 min-h-12 w-full min-w-0 items-center justify-center rounded-xl px-2 py-2 text-base font-bold tracking-wide text-foreground shadow-none after:hidden hover:bg-background/70 hover:text-foreground data-active:bg-primary data-active:text-primary-foreground data-active:shadow-md data-active:hover:bg-primary data-active:hover:text-primary-foreground sm:h-14 sm:min-h-14 sm:px-4 sm:py-3 sm:text-lg";
   const tabPanelClass = embedded
-    ? "mt-3 space-y-4"
-    : "mt-3 min-h-0 space-y-4 overflow-y-auto pr-1";
+    ? "mt-3 min-w-0 space-y-4"
+    : "mt-3 min-h-0 min-w-0 space-y-4 overflow-y-auto pr-1";
   useEffect(() => { setTab(defaultTab); }, [quote.id, defaultTab]);
   const logisticsLeadFacts: [string, string][] = [
     ["Quy cách đóng gói (tiềm năng)", lead.packSpec || "—"],
@@ -2592,6 +2568,11 @@ export function QuoteEditor({
       {onReload && <InlineAlert tone="info">Phiếu có dữ liệu mới. Tải lại sẽ bỏ các thay đổi chưa lưu trong form này. <Button type="button" variant="outline" size="sm" disabled={pending} onClick={onReload}>Tải dữ liệu mới</Button></InlineAlert>}
       {!canProcess && <InlineAlert tone="info">Đã bàn giao cho {quote.handlerName ?? "Sale nhận"}. Bạn chỉ xem báo giá này; lịch sử xử lý được giữ trong hồ sơ khách tiềm năng.</InlineAlert>}
       {(formError || error) && <InlineAlert>{formError || error}</InlineAlert>}
+      {desk === "sourcing" && quote.sentQuote && isCombinedSourcing(quote) && (() => {
+        const draft = orders.find((order) => order.selected) ?? orders[0];
+        return draft && !quoteShipmentMatches(quote.sentQuote.order, draft);
+      })() && <InlineAlert tone="warning">Hàng hoặc đóng gói đã thay đổi so với bản đã gửi. Logistics chỉ thấy bản đã gửi, hãy bấm Gửi báo giá để Logistics nhận thông tin mới.</InlineAlert>}
+      {!quoteStep && <InlineAlert tone="info">Xem trước bản nháp dùng thông tin đơn và cước hiện tại, không cần Lưu/Gửi. In/PDF/Excel sử dụng bản đã gửi; cần gửi lại và xác nhận cước nếu hàng hóa hoặc đóng gói thay đổi.</InlineAlert>}
       {sendNotice && <InlineAlert tone="success">{sendNotice}</InlineAlert>}
       {printLang === "en" && (
         <InlineAlert tone={enMissing.length > 0 ? "warning" : "info"}>
@@ -2611,7 +2592,7 @@ export function QuoteEditor({
           Sale nhập thông tin đơn hàng (ảnh, số lượng, quy cách, đóng gói) ở phần Sale. Logistics nhập chi phí logistics. Nút chuyển logistics nằm ở phần thông tin đơn hàng của Sale.
         </InlineAlert>
       )}
-      <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className={embedded ? "grid gap-0" : "min-h-0 flex-1 overflow-hidden"}>
+      <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className={embedded ? "grid min-w-0 gap-0" : "min-h-0 min-w-0 flex-1 overflow-hidden"}>
         {/* Khối Logistics nhúng dưới khối Sourcing (xem/điền thông tin đơn ở RFQ) không lặp lại thanh tab Sale/Logistics: khối trên đã có. */}
         {!quoteStep && !(embedded && desk === "logistics") && <TabsList className={`grid h-auto w-full shrink-0 grid-cols-2 items-stretch gap-1 rounded-2xl border border-foreground/10 bg-muted p-1.5 group-data-horizontal/tabs:h-auto sm:gap-2 sm:p-2 ${pureLogistics || desk === "logistics" || saleFill ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
           {([
@@ -2679,7 +2660,7 @@ export function QuoteEditor({
                     <Input id={fieldId("sale-company")} value={saleDraft.companyName} onChange={(event) => setSaleDraft({ ...saleDraft, companyName: event.target.value })} />
                   </Field>
                   <Field label="Số điện thoại" htmlFor={fieldId("sale-phone")}>
-                    <Input id={fieldId("sale-phone")} value={saleDraft.phone} onChange={(event) => setSaleDraft({ ...saleDraft, phone: event.target.value })} />
+                    <PhoneInput id={fieldId("sale-phone")} value={saleDraft.phone} onChange={(phone) => setSaleDraft({ ...saleDraft, phone })} />
                   </Field>
                   <Field label="Email" htmlFor={fieldId("sale-email")}>
                     <Input id={fieldId("sale-email")} value={saleDraft.email} onChange={(event) => setSaleDraft({ ...saleDraft, email: event.target.value })} />
@@ -2849,6 +2830,7 @@ export function QuoteEditor({
         </TabsContent>}
 
         <TabsContent value={pureLogistics || saleFill ? "sale" : "sourcing"} className={pureLogistics || saleFill ? "min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" : tabPanelClass}>
+          {!pureLogistics && !saleFill && <QuoteOriginalPrices contractStatus={contractStatus} desk="sourcing" orders={orders} notes={notes} editable={canEditPricing} pending={pending} onLinePrice={(orderId, index, originalPrice) => patchOrderLine(orderId, index, { originalPrice })} onLineCurrency={(orderId, index, originalCurrency) => patchOrderLine(orderId, index, { originalCurrency })} onNotesChange={setNotes} />}
           {quoteStep && saleDraft && (
             <>
               {/* Nhu cầu Tìm hàng: Sale chỉ nhập mặt hàng/ảnh/số lượng/lưu ý từng dòng, không hiện Yêu cầu của khách + Ghi chú sale. */}
@@ -2910,7 +2892,7 @@ export function QuoteEditor({
                     <th className="whitespace-nowrap px-3 py-3 font-medium">Ghi chú</th>
                     </>}
                     {sourcingSale && <th className="whitespace-nowrap px-3 py-3 font-medium">Lưu ý</th>}
-                    <th className="whitespace-nowrap px-3 py-3 font-medium">Thao tác</th>
+                    <th className="sticky right-0 z-10 whitespace-nowrap bg-card px-3 py-3 font-medium">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3060,8 +3042,8 @@ export function QuoteEditor({
                             {noteText ? <p className="line-clamp-3 whitespace-pre-line text-xs" title={noteText}>{noteText}</p> : <span className="text-muted-foreground">—</span>}
                           </td>
                         )}
-                        <td className="px-3 py-2">
-                          <div className="flex flex-wrap gap-1">
+                        <td className="sticky right-0 z-10 bg-card px-3 py-2">
+                          <div className="flex gap-1">
                             <Button type="button" size="sm" variant="ghost" onClick={() => setDraft({ mode: "view", order })}><Eye />Xem</Button>
                             {canEditContent && <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setDraft({ mode: "edit", order: { ...order, lines: order.lines.map((line) => ({ ...line })) } })}><Pencil />Sửa</Button>}
                             {canEditContent && <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setRemoving(order)}><Trash2 />Xóa</Button>}
@@ -3168,9 +3150,11 @@ export function QuoteEditor({
         </div>}
 
         <TabsContent value="logistics" className={tabPanelClass}>
+          <QuoteOriginalPrices contractStatus={contractStatus} shippingMode={lead.shippingMode} desk="logistics" orders={orders} notes={notes} editable={canEditLogisticsFees} pending={pending} onLinePrice={() => undefined} onNotesChange={setNotes} />
           {!pureLogistics && desk === "logistics" && quote.sourcingContext && (
             <section className="grid gap-3 rounded-xl border bg-muted/20 p-4">
               <h3 className="font-semibold">Thông tin Sourcing đã chuyển · {quote.sourcingContext.order.name}</h3>
+              {quote.sourcingContext.draftChanged && <InlineAlert tone="warning">Sourcing đã sửa thông tin hàng hoặc đóng gói sau khi gửi nhưng chưa gửi lại, nên bảng dưới đây (bản đã gửi) có thể thiếu. Nhờ Sourcing bấm Gửi báo giá lại để Logistics nhận thông tin mới.</InlineAlert>}
               {quote.sourcingContext.opsNote && <p className="whitespace-pre-wrap text-sm">{quote.sourcingContext.opsNote}</p>}
               <TableHScroll className="rounded-lg">
                 <table className="w-full text-sm">
@@ -3183,8 +3167,8 @@ export function QuoteEditor({
                       <td className="whitespace-pre-wrap px-3 py-2">{line.productName || "—"}</td>
                       <td className="min-w-36 px-3 py-2">{quoteLineImages(line).length > 0 ? <RequirementImageSlider images={quoteLineImages(line)} showTitle={false} /> : "—"}</td>
                       <td className="whitespace-nowrap px-3 py-2">{amountText(line.quantity)}</td>
-                      <td className="whitespace-nowrap px-3 py-2">{line.basis === "kg" ? `${amountText(line.weightKg)} kg/set` : line.basis === "cbm" ? `${amountText(line.cbm)} CBM/set` : "—"}</td>
-                      <td className="min-w-48 whitespace-pre-wrap px-3 py-2">{[line.spec, ...line.attrs.map((attr) => attr.key + ": " + attr.value)].filter(Boolean).join("\n") || "—"}</td>
+                      <td className="whitespace-nowrap px-3 py-2">{line.weightKg == null && line.cbm == null ? "—" : [line.weightKg != null && `${formatMeasure(line.weightKg)} kg/${line.unit || "set"}`, line.cbm != null && `${formatMeasure(line.cbm)} CBM/${line.unit || "set"}`].filter(Boolean).join(" · ")}</td>
+                      <td className="min-w-48 whitespace-pre-wrap px-3 py-2">{[line.spec, packagesText(line.packages, "vi", lead.shippingMode), ...line.attrs.map((attr) => attr.key + ": " + attr.value)].filter(Boolean).join("\n") || "—"}</td>
                       <td className="whitespace-pre-wrap px-3 py-2">{line.note || "—"}</td>
                       <td className="whitespace-nowrap px-3 py-2">{line.pricePerSet == null ? "—" : money(line.pricePerSet) + " " + quote.sourcingContext!.order.currency + " / " + pricingBasisLabels[line.basis]}</td>
                     </tr>
@@ -3259,9 +3243,14 @@ export function QuoteEditor({
                 }} />
             </Field>
           )}
-          {mode === "full" && pricedOrders.length > 0 && (pureLogistics ? canPriceAsLogistics : desk !== "logistics") && (
-            <section className="grid gap-3 rounded-xl border p-4">
-              <h3 className="font-semibold">Đơn giá trên thông tin đơn hàng có sẵn</h3>
+          {mode === "full" && (pricedOrders.length > 0 || (desk === "sourcing" && canEditContent)) && (pureLogistics ? canPriceAsLogistics : desk !== "logistics") && (
+            <section className="grid min-w-0 gap-3 rounded-xl border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-semibold">Đơn giá trên thông tin đơn hàng có sẵn</h3>
+                {desk === "sourcing" && canEditContent && (
+                  <Button type="button" variant="outline" disabled={pending} onClick={openCreate}><Plus />Tạo thông tin đơn hàng</Button>
+                )}
+              </div>
               <p className="text-sm text-muted-foreground">
                 {pureLogistics ? "Đơn giá và thành tiền hàng bảo hiểm do Sale nhập trên Mess; dùng chung loại tiền và tỷ giá với cước." : "Hàng hóa do Sale/Sourcing cung cấp. Chọn loại tiền, tỷ giá và cách tính giá cho từng dòng."}
               </p>
@@ -3288,7 +3277,14 @@ export function QuoteEditor({
                   <tbody>
                     {pricedOrders.flatMap((order) => order.lines.map((line, index) => (
                       <tr key={`${order.id}-${index}`} className="border-b last:border-0">
-                        <td className="whitespace-nowrap px-3 py-2">{index === 0 ? order.name || "Đơn hàng" : ""}</td>
+                        <td className="whitespace-nowrap px-3 py-2">{index === 0 && (
+                          <div className="flex items-center gap-2">
+                            <span>{order.name || "Đơn hàng"}</span>
+                            {desk === "sourcing" && canEditContent && (
+                              <Button type="button" size="sm" variant="ghost" disabled={pending} aria-label={`Sửa thông tin đơn hàng ${order.name}`} onClick={() => setDraft({ mode: "edit", order: { ...order, lines: order.lines.map((line) => ({ ...line })) } })}><Pencil />Sửa</Button>
+                            )}
+                          </div>
+                        )}</td>
                         <td className="whitespace-nowrap px-3 py-2">{line.stt || index + 1}</td>
                         <td className="px-3 py-2">
                           <NativeSelect className="h-8 w-36 text-xs" aria-label={`Cách tính giá dòng ${index + 1}`} value={line.basis} disabled={pending || pureLogistics} onChange={(event) => patchOrderLine(order.id, index, { basis: event.target.value as PricingBasis })}>
@@ -3374,7 +3370,7 @@ export function QuoteEditor({
               const current = notesRef.current;
               if (!current.payment) return;
               setOrders((items) => items.map((order) => selectRateColumn(order, currency)));
-              commitNotes({ ...current, payment: { ...current.payment, quoteCurrency: currency, exchangeRate: null }, freight: { ...current.freight, currency }, logisticsFees: current.logisticsFees.map((fee) => ({ ...fee, currency })) });
+              commitNotes({ ...current, payment: { ...current.payment, quoteCurrency: currency, exchangeRate: null }, freight: { ...current.freight, currency }, logisticsFees: current.logisticsFees.map((fee) => current.freight.basis === "item" && fee.itemStt ? fee : { ...fee, currency }) });
             }}
           />
           {desk === "logistics" && opsExtraField}
@@ -3382,14 +3378,14 @@ export function QuoteEditor({
 
 
       </Tabs>
-      {embedded ? <div className="flex flex-wrap justify-end gap-2">{actions}</div> : <DialogFooter className="shrink-0">{actions}</DialogFooter>}
+      {embedded ? <div className="flex flex-wrap justify-end gap-2">{actions}</div> : <DialogFooter className="shrink-0 sm:flex-wrap">{actions}</DialogFooter>}
     </>
   );
 
   return (
     <>
       {embedded ? (
-        <section className="grid gap-3 rounded-xl border p-3">
+        <section className="grid min-w-0 gap-3 rounded-xl border p-3">
           <h3 className="font-medium">{heading ?? `Báo giá ${quote.code}`}</h3>
           {sheet}
         </section>
@@ -3411,7 +3407,7 @@ export function QuoteEditor({
         <QuoteLanguageDialog
           action={outputPick.action}
           initial={printLang}
-          getMissing={(lang) => missingFor(outputPick.order ?? selectedOrder, lang)}
+          getMissing={(lang) => quoteRecordMissing(outputPick.source, lang)}
           onConfirm={confirmOutput}
           onClose={() => setOutputPick(null)}
         />
@@ -3447,11 +3443,9 @@ export function QuoteEditor({
           printLang={printLang}
           quoteCode={quote.code}
           fieldId={fieldId}
-          pdfPending={pdfPending}
-          previewHtml={previewHtml}
+          renderPreview={sheetHtmlFor}
           onClose={() => setDraft(null)}
           onPersist={persistDraft}
-          onOutput={(action, order) => setOutputPick({ action, order })}
         />
       )}
 

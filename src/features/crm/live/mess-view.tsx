@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import type { PageInfo } from "@speego/shared";
+import { ServerPagination, useServerPagination } from "@/components/shared/server-pagination";
+
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2, UserPlus } from "lucide-react";
-import { canHandleCrm, createMessageSchema, industryCategoryOptions, updateMessageSchema, type CrmLane } from "@speego/shared";
+import { canHandleCrm, cumulativeProcessingCounts, messageProcessingOptions, createMessageSchema, industryCategoryOptions, updateMessageSchema, type CrmLane } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { InlineAlert } from "@/components/shared/form-fields";
+import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/session-provider";
@@ -15,24 +18,31 @@ import { formatDate } from "@/lib/format";
 import type { Role } from "@/types/role";
 import { useExcelImport } from "./excel-import";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
-import { dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
+import { MultiCombobox } from "@/components/shared/multi-combobox";
+import { saleFilterOptions } from "./sale-filter-options";
+import { CustomerKindTabs, dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
 import { dateInputFromIso, draftFrom, emptyDraft, marketPresets, messFieldIds, MessFormDialog, todayInput, uniqueSuggestions, type MessDraft } from "./mess-form";
 import { useMessConvert } from "./mess-convert";
 import { RowMenu } from "./row-menu";
 import { zodFieldErrors } from "@/lib/zod-errors";
 import { TableHScroll } from "./table-h-scroll";
 import { CustomerTypeBadge, DemandBadge, HeatBadge, MessageStatusBadge } from "./status-badges";
-import { brandOptions, customerTypeOptions, demandOptions, labelOf, messageClassificationOptions, messageStatusLabels, type MessageRecord } from "./types";
+import { brandOptions, customerTypeOptions, labelOf, messageClassificationOptions, messageStatusLabels, type MessageRecord } from "./types";
 
-const writeRoles: Role[] = ["admin", "marketing", "sale-vn", "sale-global"];
-const convertRoles: Role[] = ["admin", "sale-vn", "sale-global"];
+const writeRoles: Role[] = ["admin", "marketing", "sale-vn", "sale-global", "sale-global-lead"];
+const convertRoles: Role[] = ["admin", "sale-vn", "sale-global", "sale-global-lead"];
 
 export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane(fixedLane);
   const canWrite = writeRoles.includes(user.role);
   const canConvert = convertRoles.includes(user.role);
+  const loadVersion = useRef(0);
+  const loadedListPath = useRef<string | null>(null);
+  const [listLoading, setListLoading] = useState(true);
   const [rows, setRows] = useState<MessageRecord[]>([]);
+  const [processingFilter, setProcessingFilter] = useState("");
+  const [statusSaving, setStatusSaving] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [draft, setDraft] = useState<MessDraft | null>(null);
@@ -42,11 +52,23 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
   const [pending, setPending] = useState(false);
   const [removing, setRemoving] = useState<MessageRecord | null>(null);
   const [knownMarkets, setKnownMarkets] = useState<string[]>(marketPresets);
-  const filters = useAppliedSearch({ q: "", from: "", to: "", status: "", classification: "", demand: "", customerType: "", market: "" });
+  const filters = useAppliedSearch({ q: "", from: "", to: "", status: "", classification: "", demand: "", customerType: "", market: "", saleName: "" });
+  const paging = useServerPagination(lane + JSON.stringify(filters.applied) + processingFilter, "");
+  const { query: pageQuery, receive: receivePage } = paging;
+  const shown = listLoading ? [] : rows;
+  const rawCounts = (paging.summary.statusCounts ?? {}) as Record<string, number>;
+  // L cộng dồn: tư vấn (L2) = L1+L2, L3 = L1+L2+L3, … Tất cả và L0 giữ nguyên.
+  const statusCounts: Record<string, number> = { ...rawCounts, ...cumulativeProcessingCounts(rawCounts) };
+  const saleOptions = saleFilterOptions((paging.summary.staff ?? []) as string[], (paging.summary.sales ?? []) as string[], (paging.summary.otherStaff ?? []) as string[]);
+  // Chọn nhiều người: giá trị lọc là mọi dạng tên của những người đã chọn, ngăn cách bằng "|".
+  const pickedNames = new Set(filters.draft.saleName.split("|").map((name) => name.trim().toLowerCase()).filter(Boolean));
+  const pickedSales = saleOptions.filter((option) => option.value.split("|").every((name) => pickedNames.has(name.toLowerCase()))).map((option) => option.label);
 
   const load = useCallback(() => {
+    const version = ++loadVersion.current;
     const rangeError = dateRangeError(filters.applied.from, filters.applied.to);
     if (rangeError) {
+      setListLoading(false);
       setError(rangeError);
       return;
     }
@@ -57,14 +79,23 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
       demand: filters.applied.demand,
       customerType: filters.applied.customerType,
       market: filters.applied.market,
+      saleName: filters.applied.saleName,
+      processingStatus: processingFilter,
     });
-    api<{ messages: MessageRecord[] }>(`${crmPath("/api/crm/messages", lane)}${query}`)
+    const path = `${crmPath("/api/crm/messages", lane)}${query}${pageQuery}`;
+    // Keep the current records visible when refreshing the same list.
+    setListLoading(loadedListPath.current !== path);
+    api<{ messages: MessageRecord[]; pagination: PageInfo }>(path)
       .then((body) => {
+        if (version !== loadVersion.current) return;
+        loadedListPath.current = path;
         setRows(body.messages);
-        setKnownMarkets((current) => uniqueSuggestions([...current, ...body.messages.map((row) => row.market)]));
+        receivePage(body.pagination);
+        setKnownMarkets((current) => uniqueSuggestions([...current, ...((body.pagination.summary.markets ?? []) as string[])]));
       })
-      .catch((err: unknown) => setError(err instanceof ApiError ? err.message : "Không tải được mess"));
-  }, [filters.applied, lane]);
+      .catch((err: unknown) => { if (version === loadVersion.current) setError(err instanceof ApiError ? err.message : "Không tải được mess"); })
+      .finally(() => { if (version === loadVersion.current) setListLoading(false); });
+  }, [filters.applied, lane, processingFilter, pageQuery, receivePage]);
   const { openConvert, convertPending, dialogs: convertDialogs } = useMessConvert({ lane, load, error, setError, setNotice });
 
   const excel = useExcelImport({ kind: "messages", lane, allLanes: canPick, enabled: canWrite, onDone: load });
@@ -128,6 +159,22 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
   };
 
 
+  const setProcessingStatus = async (row: MessageRecord, processingStatus: string) => {
+    setStatusSaving(true);
+    setError(undefined);
+    try {
+      const result = await api<{ message: MessageRecord }>(crmPath(`/api/crm/messages/${row.id}/processing-status`, lane), {
+        method: "PATCH", body: JSON.stringify({ processingStatus }),
+      });
+      setRows((current) => current.map((item) => item.id === row.id ? result.message : item));
+      load();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "Không lưu được trạng thái xử lý");
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
   const remove = () => {
     if (!removing) return;
     const id = removing.id;
@@ -154,6 +201,8 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
       {notice && <InlineAlert tone="success" className="mb-4">{notice}</InlineAlert>}
       {excel.banner}
       <ListSearchBar
+        tabs={<CustomerKindTabs value={filters.applied.demand === "SHIPPING" ? "LOGISTICS" : filters.applied.demand} onChange={(value) => filters.select("demand", value === "LOGISTICS" ? "SHIPPING" : value)} />}
+        activeCount={filters.activeCount - Number(!!filters.applied.demand)}
         q={filters.draft.q}
         from={filters.draft.from}
         to={filters.draft.to}
@@ -161,15 +210,25 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
         onFrom={(value) => filters.set("from", value)}
         onTo={(value) => filters.set("to", value)}
         onSearch={filters.search}
-        onReset={filters.reset}
+        onReset={() => { filters.reset(); setProcessingFilter(""); }}
         dateLabel="Từ ngày"
       >
         <FilterSelect id="mess-classification" label="Phân loại" value={filters.draft.classification} onChange={(value) => filters.set("classification", value)} options={messageClassificationOptions} />
         <FilterSelect id="mess-market" label="Thị trường" value={filters.draft.market} onChange={(value) => filters.set("market", value)} options={marketOptions} />
-        <FilterSelect id="mess-demand" label="Nhu cầu" value={filters.draft.demand} onChange={(value) => filters.set("demand", value)} options={demandOptions} />
+        <Field label="Nhân viên sale" htmlFor="mess-sale-filter">
+          <MultiCombobox id="mess-sale-filter" options={saleOptions.map((option) => option.label)} value={pickedSales} placeholder="Tất cả nhân viên" searchPlaceholder="Tìm nhân viên…"
+            onChange={(labels) => filters.set("saleName", saleOptions.filter((option) => labels.includes(option.label)).map((option) => option.value).join("|"))} />
+        </Field>
         <FilterSelect id="mess-customer-type" label="Đối tượng" value={filters.draft.customerType} onChange={(value) => filters.set("customerType", value)} options={customerTypeOptions} />
-        <FilterSelect id="mess-status" label="Trạng thái" value={filters.draft.status} onChange={(value) => filters.set("status", value)} options={Object.entries(messageStatusLabels)} />
+        <FilterSelect id="mess-status" label="Trạng thái mess" value={filters.draft.status} onChange={(value) => filters.set("status", value)} options={Object.entries(messageStatusLabels)} />
       </ListSearchBar>
+      <div role="group" aria-label="Lọc trạng thái xử lý" className="mb-4 flex gap-2 overflow-x-auto pb-2">
+        {[["", "Tất cả"], ...messageProcessingOptions].map(([status, label]) => (
+          <Button key={status} type="button" variant={processingFilter === status ? "default" : "outline"} aria-pressed={processingFilter === status} onClick={() => setProcessingFilter(status)}>
+            {label} ({statusCounts[status] ?? 0})
+          </Button>
+        ))}
+      </div>
       <TableHScroll stickyIdentity>
         <table className="w-full min-w-[1800px] text-sm">
           <thead>
@@ -179,28 +238,35 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
               <th className="whitespace-nowrap px-3 py-2 font-medium">Ngày</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Thị trường</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Nguồn</th>
+              <th className="whitespace-nowrap px-3 py-2 font-medium">Trạng thái xử lý</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Phân loại</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Đối tượng</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Nhu cầu</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hàng hóa</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Ngành hàng</th>
-              <th className="whitespace-nowrap px-3 py-2 font-medium">Sales - hot & warm</th>
+              <th className="whitespace-nowrap px-3 py-2 font-medium">Nhân viên sale</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Pain-Point của KH</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Link mess</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Ghi chú Sale</th>
-              <th className="whitespace-nowrap px-3 py-2 font-medium">Trạng thái</th>
+              <th className="whitespace-nowrap px-3 py-2 font-medium">Trạng thái chuyển</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={16} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : "Chưa có mess."}</td></tr>}
-            {rows.map((row) => (
+            {listLoading && <tr><td colSpan={17} role="status" className="px-3 py-8 text-center text-muted-foreground">Đang tải…</td></tr>}
+            {!listLoading && shown.length === 0 && <tr><td colSpan={17} className="px-3 py-8 text-center text-muted-foreground">{filters.active || processingFilter ? "Không có kết quả." : "Chưa có mess."}</td></tr>}
+            {shown.map((row) => (
               <tr key={row.id} className="border-b last:border-0">
                 <td className="px-3 py-3 font-medium">{row.messCode}</td>
                 <td className="px-3 py-3" title={row.customerName ?? undefined}>{row.customerName}</td>
                 <td className="px-3 py-3 whitespace-nowrap">{row.receivedAt ? formatDate(dateInputFromIso(row.receivedAt)) : "—"}</td>
                 <td className="px-3 py-3">{row.market || "—"}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brandOptions.find(([value]) => value === row.brand)?.[1] ?? "—"}</td>
+                <td className="min-w-64 px-3 py-3">
+                  <NativeSelect aria-label={`Trạng thái xử lý · ${row.messCode}`} value={row.processingStatus} disabled={!canWrite || !canHandleCrm(user, row) || statusSaving} onChange={(event) => void setProcessingStatus(row, event.target.value)}>
+                    {messageProcessingOptions.map(([status, label]) => <option key={status} value={status}>{label}</option>)}
+                  </NativeSelect>
+                </td>
                 <td className="px-3 py-3"><HeatBadge value={row.classification} /></td>
                 <td className="px-3 py-3"><CustomerTypeBadge value={row.customerType} /></td>
                 <td className="px-3 py-3"><DemandBadge value={row.demand} /></td>
@@ -257,6 +323,7 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
           </tbody>
         </table>
       </TableHScroll>
+      <ServerPagination paging={paging} loading={listLoading} />
 
       <MessFormDialog
         draft={draft}

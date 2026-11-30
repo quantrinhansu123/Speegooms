@@ -72,6 +72,20 @@ export class NotificationService {
     });
   }
 
+  async notifyQuoteTransferred(actor: PublicUser, assigneeId: string, lane: CrmLane, desk: QuoteDesk, quoteId: string, quoteCode?: string | null): Promise<void> {
+    if (!this.notifications || assigneeId === actor.id) return;
+    await this.notifications.createMany([assigneeId], {
+      type: "quote.request",
+      title: "Báo giá được chuyển cho bạn",
+      body: `${actor.name} đã chuyển báo giá ${quoteCode ?? ""} (${desk}, ${laneLabel(lane)}) cho bạn phụ trách.`,
+      href: recordHref(deskPath(desk), quoteId, lane),
+      lane,
+      refType: "quote",
+      refId: quoteId,
+      actorId: actor.id,
+    });
+  }
+
   async notifyQuoteRequested(
     actor: PublicUser,
     lane: CrmLane,
@@ -193,18 +207,21 @@ export class NotificationService {
   async notifyContractResent(
     actor: PublicUser,
     lane: CrmLane,
-    target: "ops" | "accounting" | "parties",
+    target: "ops" | "accounting" | "parties" | "ops-review",
     contractCode: string,
     contractId: string,
   ): Promise<void> {
-    if (target === "ops") {
+    if (target === "ops" || target === "ops-review") {
+      const review = target === "ops-review";
       await this.notifyRoles({
-        roles: ["van-hanh", "admin"],
+        roles: review ? ["van-hanh"] : ["van-hanh", "admin"],
         excludeUserId: actor.id,
         draft: {
           type: "contract.resend.ops",
-          title: "Hợp đồng gửi Vận hành",
-          body: `${actor.name} gửi lại hợp đồng ${contractCode} cho Vận hành (${laneLabel(lane)}).`,
+          title: review ? "Kế toán yêu cầu rà soát hợp đồng" : "Hợp đồng gửi Vận hành",
+          body: review
+            ? `${actor.name} đề nghị Vận hành rà soát hợp đồng ${contractCode} (${laneLabel(lane)}).`
+            : `${actor.name} gửi lại hợp đồng ${contractCode} cho Vận hành (${laneLabel(lane)}).`,
           href: recordHref("/van-hanh/don-hang", contractId, lane),
           lane,
           refType: "contract",

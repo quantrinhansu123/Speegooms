@@ -31,14 +31,34 @@ test("Customer data appears under each sales team's own menu and breadcrumb", ()
   assert.equal(canAccess("sale-vn", "/sale-global/data-lanh"), false);
 });
 
-test("Only admin sees system and executive menus or opens their restricted pages", () => {
+test("HRM opens directly from one menu entry and preserves the HCNS role boundary", () => {
+  for (const role of Object.keys(roleConfig) as Role[]) {
+    const hrm = navigationForRole(role).flatMap((group) => group.items).filter((item) => item.href === "/hcns");
+    const allowed = ["admin", "ban-gd", "hcns"].includes(role);
+    assert.equal(hrm.length, allowed ? 1 : 0, role);
+    assert.equal(canAccess(role, "/hcns"), allowed, role);
+    if (allowed) {
+      assert.equal(hrm[0].children, undefined, role);
+      assert.equal(isImplemented(hrm[0].href), true, role);
+    }
+  }
+});
+
+test("KPI managers see Settings; executive menus remain admin-only", () => {
   for (const role of Object.keys(roleConfig) as Role[]) {
     const groups = navigationForRole(role).map((group) => group.label);
-    for (const label of ["Hệ thống", "Điều hành"]) assert.equal(groups.includes(label), role === "admin", `${role}: ${label}`);
-    for (const path of ["/cai-dat", "/reports", "/demo-guide", "/coa", "/khach-hang-dieu-phoi"]) {
+    const settingsAllowed = ["admin", "ban-gd", "marketing-lead"].includes(role);
+    assert.equal(groups.includes("Hệ thống"), settingsAllowed, role);
+    assert.equal(groups.includes("Điều hành"), role === "admin", role);
+    assert.equal(navigationForRole(role).flatMap(group => group.items).some(item => item.href === "/cai-dat"), settingsAllowed, role);
+    for (const suffix of ["", "/example"]) assert.equal(canAccess(role, "/cai-dat" + suffix), settingsAllowed, role);
+    for (const path of ["/reports", "/demo-guide", "/coa", "/khach-hang-dieu-phoi"]) {
       for (const suffix of ["", "/example"]) assert.equal(canAccess(role, path + suffix), role === "admin", `${role}: ${path + suffix}`);
     }
     assert.equal(canAccess(role, "/dashboard"), true, role);
+    assert.equal(canAccess(role, "/tai-khoan"), true, role);
+    assert.equal(isImplemented("/tai-khoan"), true);
+    assert.equal(getBreadcrumbs("/tai-khoan").at(-1)?.title, "Tài khoản cá nhân");
   }
 });
 
@@ -88,4 +108,11 @@ test("Horizontal navigation keeps the same role-filtered entries and marks activ
       }
     });
   }
+});
+
+test("Global lead opens every Global page and stays outside admin and VN routes", () => {
+  const role = "sale-global-lead";
+  for (const page of ["", "/mess", "/tiem-nang", "/rfq", "/hop-dong", "/sale-my", "/data-lanh"]) assert.equal(canAccess(role, "/sale-global" + page), true);
+  assert.equal(canAccess(role, "/theo-doi-bao-gia/global/id"), true);
+  for (const path of ["/theo-doi-bao-gia/vn/id", "/sale-viet-nam", "/cai-dat", "/reports", "/ke-toan", "/van-hanh"]) assert.equal(canAccess(role, path), false);
 });

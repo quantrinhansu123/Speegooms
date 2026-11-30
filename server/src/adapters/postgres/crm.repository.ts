@@ -12,11 +12,15 @@ import {
   logisticsOrderFromSourcing,
   orderHasContent,
   quoteOrderSchema,
+  logisticsFeeSchema,
+  quoteFreightSchema,
   sourcingHandoffOrder,
+  quoteShipmentMatches,
   quoteAccessKind,
   type QuoteWorkflow,
   type AccountingContractInput,
   type CreateContractInput,
+  type CreateDirectContractInput,
   type ConvertMessageInput,
   type CreateMessageInput,
   type CrmLane,
@@ -29,7 +33,9 @@ import {
   type QuoteLine,
   type QuoteNotes,
   type QuoteOrder,
+  processingRollup,
   shippingNoteKeys,
+  type MessageProcessingStatus,
   type ShippingNoteKey,
   type SaleContractPaymentInput,
   type SentQuote,
@@ -42,18 +48,22 @@ import {
 import type pg from "pg";
 import { v2 as cloudinary } from "cloudinary";
 import { ensureCloudinary, type CloudinaryConfig } from "../cloudinary/upload";
+import type { ListPage, PageRequest } from "@speego/shared";
+import { queryPage, emptyPage } from "../../lib/pagination";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AppError, InfrastructureError } from "../../lib/errors";
-import { COMBINED_HANDED_OFF_SQL, isLogisticsHandedOff, LOGISTICS_SHEET_UNSEEDED_SQL, mergeHandoffSql } from "./logistics-handoff";
+import { COMBINED_HANDED_OFF_SQL, isLogisticsHandedOff, LOGISTICS_REQUESTED_AT_SQL, QUOTE_REQUESTED_AT_SQL, PRESERVE_REQUEST_TIME_SQL, mergeHandoffSql } from "./logistics-handoff";
 import type {
   ContractListSearch,
   MessageListSearch,
   PotentialListSearch,
   QuoteListSearch,
 } from "../../search/crm-list-search";
-import { contractSearch, messageSearch, potentialSearch, quoteSearch } from "../../search/crm-list-search";
-import { sql } from "../../search/sql-expression";
+import { CONTRACT_DATA_LAKE_DATE_SQL, contractSearch, messageSearch, potentialSearch, quoteSearch } from "../../search/crm-list-search";
+import { dataLakeSource, dataLakeTimestamp } from "../../lib/datalake-date";
+import { sql, trustedSql } from "../../search/sql-expression";
 import { crmActor } from "../../lib/crm-actor";
+import { contractSaleScope, crmTables as quoteTables, leadOwnerSql, leadSaleScope, quoteSaleScope, saleOwnerId } from "./crm-sale-scope";
 import { preserveQuotePrices } from "../../services/quote-edit-policy";
 import type {
   ContractRecord,
@@ -74,6 +84,7 @@ type MessageRow = {
   handler_id: string | null; handler_name: string | null;
   id: string;
   mess_code: string;
+  processing_status: MessageRecord["processingStatus"];
   source: string;
   customer_name_raw: string | null;
   phone: string | null;
@@ -89,6 +100,7 @@ type MessageRow = {
   sale_name: string | null;
   pain_point: string | null;
   link_mess: string | null;
+  address: string | null;
   brand: string | null;
   order_info: unknown;
   order_lines: unknown;
@@ -137,27 +149,8 @@ type PotentialRow = {
   created_at: Date | string;
 };
 
-const laneTables = {
-  vn: { message: "crm.tin_nhan_viet_nam", potential: "crm.khach_hang_tiem_nang_viet_nam" },
-  global: { message: "crm.tin_nhan_global", potential: "crm.khach_hang_tiem_nang_global" },
-} as const;
-
-const quoteTables = {
-  vn: {
-    message: "crm.tin_nhan_viet_nam",
-    potential: "crm.khach_hang_tiem_nang_viet_nam",
-    sourcing: "crm.bao_gia_sourcing_viet_nam",
-    logistics: "crm.bao_gia_logistics_viet_nam",
-  },
-  global: {
-    message: "crm.tin_nhan_global",
-    potential: "crm.khach_hang_tiem_nang_global",
-    sourcing: "crm.bao_gia_sourcing_global",
-    logistics: "crm.bao_gia_logistics_global",
-  },
-} as const;
-
 type QuoteRow = {
+  contacts?: QuoteRecord["contacts"];
   handler_id: string | null; handler_name: string | null;
   id: string;
   code: string;
@@ -204,6 +197,8 @@ type QuoteRow = {
   requirements: string | null;
   requirement_images: unknown;
   created_at: Date | string;
+  requested_at?: Date | string;
+  logistics_requested_at?: Date | string;
 };
 
 type TemplateRow = {
@@ -235,14 +230,21 @@ function kindClause(
   };
 }
 
+function quoteAssigneeName(lane: CrmLane, desk: QuoteDesk, quoteId: string): string {
+  return `(select u.ho_ten from crm.chia_don a
+    join public.nguoi_dung u on u.ma_nguoi_dung = a.nguoi_nhan_id
+    where a.tuyen = '${lane}' and a.ban = '${desk}' and a.bao_gia_id = ${quoteId})`;
+}
+
 function quoteSelect(
   quote: string,
   potential: string,
   message: string,
   logistics: string | null,
   sheet: boolean,
+  list?: { lane: CrmLane; shared: boolean },
 ): string {
-  const logisticsColumn = logistics ? "lq.id::text" : "null";
+  const logisticsColumn = logistics && !list?.shared ? "lq.id::text" : "null";
   const logisticsJoin = logistics
     ? `left join ${logistics} lq on lq.ma_khach_hang_tiem_nang = q.ma_khach_hang_tiem_nang`
     : "";
@@ -252,9 +254,18 @@ function quoteSelect(
   const sheetJoin = sheet
     ? "left join crm.mau_bao_gia lm on lm.id = nullif(q.bao_gia_logistics->>'templateId', '')::uuid"
     : "";
+  const handlerName = "(select ho_ten from public.nguoi_dung where ma_nguoi_dung = l.nguoi_xu_ly_id)";
+  // Shared Logistics assignments use the Sourcing quote ID. Older quotes can have a separate Logistics row.
+  const contacts = list ? `jsonb_build_object(
+    'sale', coalesce(${handlerName}, nullif(btrim(msg.nhan_vien_ban), '')),
+    'sourcing', ${sheet ? quoteAssigneeName(list.lane, "sourcing", "q.id") : "null"},
+    'operations', ${logistics
+      ? `coalesce(${quoteAssigneeName(list.lane, "logistics", "q.id")}, ${quoteAssigneeName(list.lane, "logistics", "lq.id")})`
+      : quoteAssigneeName(list.lane, "logistics", "q.id")}
+  ) as contacts,` : "";
   return `
   select q.id::text as id, q.ma_hien_thi as code,
-         l.nguoi_xu_ly_id as handler_id, (select ho_ten from public.nguoi_dung where ma_nguoi_dung = l.nguoi_xu_ly_id) as handler_name,
+         l.nguoi_xu_ly_id as handler_id, ${handlerName} as handler_name, ${contacts}
          q.ma_khach_hang_tiem_nang::text as potential_id, l.ma_tiem_nang as lead_code,
          l.ho_ten as customer_name, l.ten_cong_ty as company_name, l.dia_chi as address,
          l.so_dien_thoai as phone, l.thu_dien_tu as email, l.nhom_khach::text as customer_kind, l.luong_bao_gia as quote_workflow,
@@ -274,7 +285,9 @@ function quoteSelect(
          q.trang_thai_hop_dong::text as contract_status, q.ly_do_khong_chot as non_close_reason,
          q.chi_tiet_don_hang as order_lines, q.ghi_chu as common_notes,
          q.tai_khoan_ngan_hang as bank_account, q.ban_da_gui as sent_copy,
-         ${logisticsColumn} as logistics_quote_id, ${sheetColumns}, q.tao_luc as created_at
+         ${logisticsColumn} as logistics_quote_id, ${sheetColumns}, q.tao_luc as created_at,
+         ${QUOTE_REQUESTED_AT_SQL} as requested_at,
+         ${sheet ? LOGISTICS_REQUESTED_AT_SQL : "q.tao_luc"} as logistics_requested_at
   from ${quote} q
   join ${potential} l on l.id = q.ma_khach_hang_tiem_nang
   left join crm.mau_bao_gia m on m.id = q.ma_mau
@@ -380,6 +393,8 @@ function asLines(value: unknown): QuoteLine[] {
       images,
       quantity: optionalAmount(row.quantity),
       pricePerSet: optionalAmount(row.pricePerSet),
+      ...(row.originalPrice === undefined ? {} : { originalPrice: optionalAmount(row.originalPrice) }),
+      ...(typeof row.originalCurrency === "string" && /^[A-Za-z]{3}$/.test(row.originalCurrency) ? { originalCurrency: row.originalCurrency.toUpperCase() } : {}),
       lineTotal: optionalAmount(row.lineTotal),
       lineTotalManual: row.lineTotalManual === true,
       weightKg: optionalAmount(row.weightKg),
@@ -448,31 +463,36 @@ function asLogisticsFees(value: unknown): QuoteNotes["logisticsFees"] {
   return value
     .map((item) => {
       if (!item || typeof item !== "object") return null;
-      const row = item as { label?: unknown; labelEn?: unknown; value?: unknown; currency?: unknown; itemStt?: unknown };
+      const row = item as { label?: unknown; labelEn?: unknown; value?: unknown; currency?: unknown; itemStt?: unknown; originalPrice?: unknown; originalDetails?: unknown; rate?: unknown; weightKg?: unknown; vndRate?: unknown };
       const label = textField(row.label);
       if (!label) return null;
       const currency = typeof row.currency === "string" ? row.currency.trim().toUpperCase() : "";
       return {
+        ...(() => { const parsed = logisticsFeeSchema.partial().safeParse(row); return parsed.success ? parsed.data : {}; })(),
         label,
         labelEn: textField(row.labelEn),
         value: textField(row.value),
+        ...(row.originalPrice === undefined ? {} : { originalPrice: optionalAmount(row.originalPrice) }),
         currency: /^[A-Z]{3}$/.test(currency) ? currency : "",
         itemStt: textField(row.itemStt),
       };
     })
-    .filter((item): item is QuoteNotes["logisticsFees"][number] => item != null)
+    .filter((item) => item != null)
     .slice(0, 30);
 }
 
 function asFreight(value: unknown): QuoteNotes["freight"] {
-  const row = value && typeof value === "object" ? value as { rate?: unknown; cbmRate?: unknown; basis?: unknown; currency?: unknown; total?: unknown; totalManual?: unknown } : {};
+  const row = value && typeof value === "object" ? value as { rate?: unknown; cbmRate?: unknown; basis?: unknown; currency?: unknown; total?: unknown; totalManual?: unknown; originalPrice?: unknown; vndRate?: unknown; originalDetails?: unknown } : {};
   return {
+    ...(() => { const parsed = quoteFreightSchema.partial().safeParse(row); return parsed.success ? parsed.data : {}; })(),
     rate: optionalAmount(row.rate),
+    ...(row.originalPrice === undefined ? {} : { originalPrice: optionalAmount(row.originalPrice) }),
     cbmRate: optionalAmount(row.cbmRate),
-    basis: row.basis === "cbm" || row.basis === "both" || row.basis === "lump" ? row.basis : "kg",
+    basis: row.basis === "item" || row.basis === "cbm" || row.basis === "both" || row.basis === "lump" ? row.basis : "kg",
     currency: typeof row.currency === "string" && /^[A-Z]{3}$/.test(row.currency.toUpperCase()) ? row.currency.toUpperCase() : "",
     total: optionalAmount(row.total),
     totalManual: row.totalManual === true,
+    vndRate: optionalAmount(row.vndRate),
   };
 }
 
@@ -600,6 +620,7 @@ function toQuote(row: QuoteRow): QuoteRecord {
     requirements: row.requirements,
     requirementImages: imageList(row.requirement_images),
     createdAt: stamp(row.created_at),
+    requestedAt: stamp(row.requested_at ?? row.created_at),
   };
 }
 
@@ -617,7 +638,10 @@ function toLogisticsQuote(row: QuoteRow): QuoteRecord {
     sentQuote: null,
   };
   /** Thông tin đơn hàng Sourcing để Logistics luôn thấy dữ liệu đơn hàng, kể cả khi phiếu mới chuyển còn trống. */
-  const handoffOrder = base.orders.find((order) => order.selected) ?? sourcingHandoffOrder(base);
+  const handoffOrder = sourcingHandoffOrder(base);
+  // Sourcing sửa hàng/đóng gói sau khi gửi mà chưa gửi lại: Logistics chỉ thấy bản đã gửi nên cần báo.
+  const draftOrder = base.orders.find((order) => order.selected) ?? base.orders[0];
+  const draftChanged = Boolean(base.sentQuote && draftOrder && orderHasContent(draftOrder) && !quoteShipmentMatches(base.sentQuote.order, draftOrder));
   return {
     ...base,
     templateId: sheet.templateId,
@@ -632,7 +656,8 @@ function toLogisticsQuote(row: QuoteRow): QuoteRecord {
     bank: sheet.bank,
     sentQuote: sheet.sentQuote,
     logisticsSheet: null,
-    sourcingContext: handoffOrder ? { order: handoffOrder, opsNote: base.opsNote } : null,
+    sourcingContext: handoffOrder ? { order: handoffOrder, opsNote: base.opsNote, draftChanged } : null,
+    requestedAt: stamp(row.logistics_requested_at ?? row.created_at),
   };
 }
 
@@ -660,18 +685,19 @@ function toTemplate(row: TemplateRow): QuoteTemplateRecord {
 
 function messageSelect(lane: CrmLane): string {
   const { message, potential, sourcing, logistics } = quoteTables[lane];
+  const hideQuote = saleOwnerId() ? `when ${leadOwnerSql("l")} is distinct from m.nguoi_tao_id then null` : "";
   return `
   select m.id::text as id, m.ma_hien_thi as mess_code, m.nguon::text as source,
          l.nguoi_xu_ly_id as handler_id, (select ho_ten from public.nguoi_dung where ma_nguoi_dung = l.nguoi_xu_ly_id) as handler_name,
          m.ten_khach_hang_tho as customer_name_raw, m.so_dien_thoai as phone, m.thu_dien_tu as email,
-         m.trang_thai::text as status, m.hang_hoa as goods, m.nganh_hang as industry, m.nhu_cau::text as demand,
+         m.trang_thai_xu_ly as processing_status, m.trang_thai::text as status, m.hang_hoa as goods, m.nganh_hang as industry, m.nhu_cau::text as demand,
          m.loai_khach_hang::text as customer_type, m.ghi_chu as note,
          m.thi_truong as market, m.phan_loai::text as classification,
-         m.nhan_vien_ban as sale_name, m.ghi_chu_van_de as pain_point, m.link_mess as link_mess,
+         m.nhan_vien_ban as sale_name, m.ghi_chu_van_de as pain_point, m.link_mess as link_mess, m.dia_chi as address,
          m.thong_tin_don_hang as order_info, m.thuong_hieu::text as brand,
-         case when l.nhom_khach = 'LOGISTICS' and l.phan_loai_logistics is distinct from 'FCL'
+         case ${hideQuote} when l.nhom_khach = 'LOGISTICS' and l.phan_loai_logistics is distinct from 'FCL'
            then lq.chi_tiet_don_hang when l.nhom_khach = 'SOURCING' then sq.chi_tiet_don_hang end as order_lines,
-         m.nhan_luc as received_at,
+         m.nhan_luc as received_at, m.tao_luc as created_at,
          l.id::text as lead_id, l.ma_tiem_nang as lead_code
   from ${message} m
   left join ${potential} l on l.ma_tin_nhan = m.id and l.xoa_luc is null
@@ -767,7 +793,7 @@ function convertedShipping(source: QuoteRecord | null, currency: string): number
 }
 
 /** Khoản đã lưu theo loại tiền. Hợp đồng cũ chỉ có một loại tiền cho cả sản phẩm và cước. */
-function amountsFromRow(row: ContractRow): ContractRecord["amounts"] {
+export function amountsFromRow(row: Pick<ContractRow, "amounts_body" | "currency" | "shipping_currency" | "product_value" | "shipping_cost">): ContractRecord["amounts"] {
   const body = row.amounts_body && typeof row.amounts_body === "object" && !Array.isArray(row.amounts_body)
     ? row.amounts_body as { product?: unknown; shipping?: unknown }
     : null;
@@ -795,10 +821,11 @@ function vndRateMap(value: unknown): Record<string, number> | null {
 
 
 type ContractRow = {
+  contacts?: ContractRecord["contacts"];
   id: string;
   code: string;
   lane: CrmLane;
-  quote_id: string;
+  quote_id: string | null;
   quote_desk: QuoteDesk | null;
   quote_code: string | null;
   customer_name: string;
@@ -817,6 +844,7 @@ type ContractRow = {
   balance: string | number;
   payments: unknown;
   signed_on: Date | string | null;
+  data_lake_date?: string | null;
   ops_status: string | null;
   tracking: string | null;
   tracking_international: string | null;
@@ -918,8 +946,25 @@ const accountingSnapshotSql = `jsonb_build_object(
   'deliveryOn', ban_gui_ke_toan->>'deliveryOn'
 )`;
 
-function contractSelect(lane: CrmLane): string {
+function contractSelect(lane: CrmLane, includeContacts = false): string {
   const tables = quoteTables[lane];
+  const contacts = includeContacts ? `jsonb_build_object(
+    'sale', coalesce(sale.ho_ten, nullif(btrim(h.nhan_vien_ban), ''), nullif(btrim(msg.nhan_vien_ban), '')),
+    'sourcing', ${quoteAssigneeName(lane, "sourcing", "coalesce(source_sourcing.id, related_sourcing.id)")},
+    'operations', coalesce(
+      ${quoteAssigneeName(lane, "logistics", "coalesce(source_sourcing.id, related_sourcing.id)")},
+      ${quoteAssigneeName(lane, "logistics", "coalesce(source_logistics.id, related_logistics.id)")}
+    )
+  ) as contacts,` : "";
+  const contactJoins = includeContacts ? `
+  left join ${tables.sourcing} source_sourcing on source_sourcing.id = h.ma_bao_gia
+  left join ${tables.logistics} source_logistics on source_logistics.id = h.ma_bao_gia
+  left join ${tables.potential} lead on lead.id = coalesce(source_sourcing.ma_khach_hang_tiem_nang, source_logistics.ma_khach_hang_tiem_nang)
+  left join public.nguoi_dung sale on sale.ma_nguoi_dung = lead.nguoi_xu_ly_id
+  left join ${tables.message} msg on msg.id = lead.ma_tin_nhan
+  left join ${tables.sourcing} related_sourcing on related_sourcing.ma_khach_hang_tiem_nang = source_logistics.ma_khach_hang_tiem_nang
+  left join ${tables.logistics} related_logistics on related_logistics.ma_khach_hang_tiem_nang = source_sourcing.ma_khach_hang_tiem_nang
+  ` : "";
   return `
   select h.id::text as id, h.ma_hien_thi as code, h.tuyen as lane,
          h.ma_bao_gia::text as quote_id, h.ma_bao_gia_hien_thi as quote_code,
@@ -927,7 +972,7 @@ function contractSelect(lane: CrmLane): string {
            when exists(select 1 from ${tables.sourcing} q where q.id = h.ma_bao_gia) then 'sourcing'
            when exists(select 1 from ${tables.logistics} q where q.id = h.ma_bao_gia) then 'logistics'
          end as quote_desk,
-         h.ten_khach_hang as customer_name, h.nhan_vien_ban as sale_name,
+         h.ten_khach_hang as customer_name, h.nhan_vien_ban as sale_name, ${contacts}
          h.van_chuyen_den as ship_to, h.san_pham as product, h.nganh_hang as industry, h.so_luong as quantity,
          h.loai_tien as currency, h.loai_tien_van_chuyen as shipping_currency, h.khoan_tien as amounts_body,
          h.gia_tri_san_pham as product_value, h.chi_phi_van_chuyen as shipping_cost,
@@ -935,6 +980,8 @@ function contractSelect(lane: CrmLane): string {
          coalesce(pays.payments, '[]'::jsonb) as payments,
          h.ngay_ky::text as signed_on, h.trang_thai_van_hanh as ops_status, h.tracking,
          h.tracking as tracking_international, h.tracking_noi_dia as tracking_domestic,
+         h.ngay_ky::text as signed_on, (${CONTRACT_DATA_LAKE_DATE_SQL})::text as data_lake_date,
+         h.trang_thai_van_hanh as ops_status, h.tracking,
          h.ghi_chu_1 as note_1, h.ghi_chu_2 as note_2,
          h.ngay_nhap_kho_tq::text as china_warehouse_on, h.ngay_xuat_container::text as container_on,
          h.ngay_roi_cang::text as ship_departed_on,
@@ -949,6 +996,7 @@ function contractSelect(lane: CrmLane): string {
          h.ban_gui_van_hanh as sent_ops_body, h.ban_gui_ke_toan as sent_accounting_body,
          h.ban_gui_xac_nhan as sent_parties_body, h.tao_luc as created_at, h.cap_nhat_luc as updated_at
   from crm.hop_dong h
+  ${contactJoins}
   left join lateral (
     select jsonb_agg(b.duong_dan order by b.thu_tu) as images
     from crm.hop_dong_anh_bill b
@@ -1053,7 +1101,7 @@ function toContract(row: ContractRow): ContractRecord {
     lane: row.lane,
     quoteId: row.quote_id,
     quoteDesk: row.quote_desk ?? null,
-    quoteCode: row.quote_code ?? "",
+    quoteCode: row.quote_code ?? null,
     customerName: row.customer_name,
     saleName: row.sale_name,
     shipTo: row.ship_to,
@@ -1073,6 +1121,7 @@ function toContract(row: ContractRow): ContractRecord {
         : [],
     balance: moneyValue(row.balance),
     signedOn: dayText(row.signed_on),
+    dataLakeDate: row.data_lake_date ?? null,
     opsStatus: row.ops_status ?? "",
     tracking: row.tracking ?? "",
     trackingInternational: row.tracking_international || row.tracking || "",
@@ -1155,9 +1204,9 @@ function applyCommercial(base: ContractRecord, source: Record<string, unknown> |
   }
   const quantity = source.quantity;
   const paidAmount = snapMoney(source, "paidAmount");
+  // Tên khách theo hồ sơ hiện tại; các điều khoản còn lại theo bản đã gửi.
   return {
     ...base,
-    customerName: snapText(source, "customerName"),
     saleName: snapNullableText(source, "saleName"),
     shipTo: snapNullableText(source, "shipTo"),
     product: snapNullableText(source, "product"),
@@ -1235,7 +1284,8 @@ function projectContract(row: ContractRow, view: ContractView): ContractRecord {
       opsStatus: live.opsStatus,
     };
   }
-  const received = applyOpsDetails(applyCommercial(live, sentToAccounting), sentToAccounting);
+  // Older/imported contracts may never have been sent. Keep their stored details visible to accounting.
+  const received = sentToAccounting ? applyOpsDetails(applyCommercial(live, sentToAccounting), sentToAccounting) : live;
   return {
     ...received,
     payments: live.payments,
@@ -1260,6 +1310,7 @@ function toMessage(row: MessageRow): MessageRecord {
     messCode: row.mess_code,
     source: row.source,
     customerName: row.customer_name_raw,
+    processingStatus: row.processing_status,
     phone: row.phone,
     email: row.email,
     status: row.status,
@@ -1273,6 +1324,7 @@ function toMessage(row: MessageRow): MessageRecord {
     saleName: row.sale_name,
     painPoint: row.pain_point,
     linkMess: row.link_mess,
+    address: row.address,
     brand: row.brand,
     order: quoteOrder
       ? (row.demand === "SHIPPING" && quoteOrder.insurance === true
@@ -1371,47 +1423,154 @@ export class PostgresCrmRepository implements CrmRepository {
     });
   }
 
+  async pageMessages(lane: CrmLane, search: MessageListSearch, page: PageRequest): Promise<ListPage<MessageRecord>> {
+    const compiled = messageSearch({ ...search, saleName: "" }).build();
+    // Lọc theo mức L cộng dồn (processingRollup); L0 hoặc không chọn thì lấy đúng mức đó / tất cả.
+    const status = search.processingStatus as MessageProcessingStatus | undefined;
+    const statuses = status ? [...(processingRollup[status] ?? [status])] : [];
+    const params = [...compiled.values, statuses, (search.saleName ?? "").toLowerCase()];
+    // saleName có thể gồm nhiều dạng tên của cùng một người, ngăn cách bằng "|".
+    const saleFilter = `($${params.length}::text = '' or lower(btrim(sale_name)) = any(string_to_array($${params.length}, '|')))`;
+    const result = await queryPage<MessageRow>({ query: this.query.bind(this) },
+      `${messageSelect(lane)} where true ${compiled.sql}`, params, page, {
+        orderBy: "created_at desc, id desc",
+        where: `${saleFilter} and (cardinality($${params.length - 1}::text[]) = 0 or processing_status = any($${params.length - 1}::text[]))`,
+        summary: `jsonb_build_object(
+          'statusCounts', (select coalesce(jsonb_object_agg(processing_status, n), '{}'::jsonb) from
+            (select processing_status, count(*)::int as n from records where processing_status is not null and ${saleFilter} group by processing_status) c)
+            || jsonb_build_object('', count(*) filter (where ${saleFilter})),
+          'sales', coalesce(jsonb_agg(distinct btrim(sale_name)) filter (where nullif(btrim(sale_name), '') is not null), '[]'::jsonb),
+          'markets', coalesce(jsonb_agg(distinct market) filter (where nullif(market, '') is not null), '[]'::jsonb))`,
+      });
+    // Họ tên đầy đủ của sale trong tuyến, để bộ lọc chỉ hiện mỗi người một tên.
+    // otherStaff: sale các tuyến khác, chỉ để nhận ra tên gõ tắt của họ trong mess tuyến này.
+    const staff = (await this.listSales(lane)).map((sale) => sale.name);
+    const everyone = (await this.query<{ name: string }>("select ho_ten as name from public.nguoi_dung where vai_tro in ('sale-vn', 'sale-global', 'sale-global-lead')")).rows.map((row) => row.name);
+    const otherStaff = everyone.filter((name) => !staff.includes(name));
+    return { ...result, pagination: { ...result.pagination, summary: { ...result.pagination.summary, staff, otherStaff } }, rows: result.rows.map(toMessage) };
+  }
+
+  async pagePotentials(lane: CrmLane, search: PotentialListSearch, page: PageRequest): Promise<ListPage<PotentialRecord>> {
+    const compiled = potentialSearch(search).build();
+    const ownership = leadSaleScope(compiled.values);
+    const result = await queryPage<PotentialRow>({ query: this.query.bind(this) },
+      `${potentialSelect(lane)} ${compiled.sql}${ownership}`, compiled.values, page, { orderBy: "created_at desc, id desc" });
+    return { ...result, rows: await this.withPotentialStatuses(lane, result.rows.map(toPotential)) };
+  }
+
+  private quotePageSource(lanes: readonly CrmLane[], desks: readonly QuoteDesk[], search: QuoteListSearch, allowedKinds: readonly string[] | null, rfq = false) {
+    const values: unknown[] = [];
+    const sources: string[] = [];
+    for (const lane of lanes) {
+      const t = quoteTables[lane];
+      const add = (desk: QuoteDesk, shared: boolean) => {
+        if (allowedKinds && !(desk === "sourcing" ? allowedKinds.some(kind => kind !== "LOGISTICS") : allowedKinds.includes(shared ? "SOURCING_LOGISTICS" : "LOGISTICS"))) return;
+        const compiled = quoteSearch(search,
+          sql(shared ? "q.bao_gia_logistics->>'quoteStatus'" : "q.trang_thai_bao_gia::text"),
+          sql(shared ? "q.bao_gia_logistics->>'contractStatus'" : "q.trang_thai_hop_dong::text"),
+          trustedSql(shared && !rfq ? LOGISTICS_REQUESTED_AT_SQL : QUOTE_REQUESTED_AT_SQL)).build(values.length + 1);
+        values.push(...compiled.values);
+        const kind = desk === "sourcing" ? kindClause(allowedKinds, values.length + 1) : { sql: "", values: [] };
+        values.push(...kind.values);
+        const ownership = leadSaleScope(values);
+        const condition = shared ? ` and ${COMBINED_HANDED_OFF_SQL}` : desk === "logistics" ? " and l.nhom_khach::text = 'LOGISTICS'" : "";
+        const fromSourcing = desk === "sourcing" || shared;
+        const source = quoteSelect(fromSourcing ? t.sourcing : t.logistics, t.potential, t.message,
+          fromSourcing ? t.logistics : null, fromSourcing, { lane, shared });
+        sources.push(`select raw.*, ${shared && !rfq ? "raw.logistics_requested_at" : "raw.requested_at"} as __requested_at, '${lane}'::text as __lane, '${rfq && shared ? "sourcing" : desk}'::text as __desk, ${shared && !rfq} as __shared from (${source} ${compiled.sql}${kind.sql}${condition}${ownership}) raw`);
+      };
+      if (desks.includes("sourcing")) add("sourcing", false);
+      if (desks.includes("logistics")) {
+        add("logistics", false);
+        if (!rfq || !desks.includes("sourcing")) add("logistics", true);
+      }
+    }
+    return { source: sources.join(" union all "), values };
+  }
+
+  async pageQuotes(lanes: readonly CrmLane[], desk: QuoteDesk, search: QuoteListSearch, page: PageRequest, allowedKinds: readonly string[] | null = null): Promise<ListPage<QuoteRecord & { lane: CrmLane }>> {
+    const { source, values } = this.quotePageSource(lanes, [desk], search, allowedKinds);
+    if (!source) return emptyPage(page);
+    values.push(search.mode ?? "");
+    const reportSource = `select *, case when __shared then coalesce(logistics_sheet->>'quoteStatus', 'CHUA_CO_BAO_GIA') else quote_status end as report_status
+      from (${source}) quotes where ($${values.length}::text = '' or (case when shipping_mode = 'AIR' then 'AIR' else logistics_class end) = $${values.length})`;
+    const result = await queryPage<QuoteRow & { __lane: CrmLane; __shared: boolean }>({ query: this.query.bind(this) }, reportSource, values, page, {
+      orderBy: "__requested_at desc, id desc, __lane",
+      summary: `jsonb_build_object('requests', count(*),
+        'returned', count(*) filter (where report_status in ('DA_CO_BAO_GIA', 'DA_CO_BAO_GIA_LAI')),
+        'unanswered', count(*) filter (where report_status in ('CHUA_CO_BAO_GIA', 'CHUA_CO_BAO_GIA_LAI')),
+        'closing', count(*) filter (where potential = 'CLOSING'),
+        'deposited', count(*) filter (where potential = 'DEPOSITED'),
+        'rejected', count(*) filter (where potential = 'NOT_ORDERED'),
+        'potential', count(*) filter (where potential = 'POTENTIAL'))`,
+    });
+    return { ...result, rows: result.rows.map(row => ({ ...(row.__shared ? toLogisticsQuote(row) : toQuote(row)), lane: row.__lane, contacts: row.contacts })) };
+  }
+
+  async pageRfqQuotes(lane: CrmLane, search: QuoteListSearch, desk: "" | QuoteDesk, page: PageRequest): Promise<ListPage<RfqQuoteRecord>> {
+    const { source, values } = this.quotePageSource([lane], desk ? [desk] : ["sourcing", "logistics"], search, null, true);
+    const result = await queryPage<QuoteRow & { __desk: QuoteDesk }>({ query: this.query.bind(this) }, source, values, page, { orderBy: "__requested_at desc, id desc" });
+    return { ...result, rows: result.rows.map(row => ({ ...toQuote(row), desk: row.__desk, contacts: row.contacts })) };
+  }
+
+  async pageContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch, page: PageRequest): Promise<ListPage<ContractRecord>> {
+    const compiled = contractSearch(view, search).build(3);
+    const values = [lane, sentOnly, ...compiled.values];
+    const ownership = contractSaleScope(quoteTables[lane], values);
+    values.push(search.customerKind ?? "");
+    const result = await queryPage<ContractRow>({ query: this.query.bind(this) },
+      `${contractSelect(lane, true)} where h.tuyen = $1 and ($2::boolean = false or h.gui_ke_toan_luc is not null) ${compiled.sql}${ownership}`,
+      values, page, { orderBy: "created_at desc, id desc", where: `($${values.length}::text = '' or upper(quote_desk) = $${values.length})` });
+    const quotes = new Map<string, QuoteRecord | null>();
+    return { ...result, rows: await Promise.all(result.rows.map(row => {
+      const contract = projectContract(row, view);
+      return this.withMainTotal(lane, row.contacts ? { ...contract, contacts: row.contacts } : contract, quotes);
+    })) };
+  }
+
   async listSales(lane: CrmLane) {
-    return (await this.query<{ id: string; name: string }>("select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where vai_tro = $1 order by ho_ten", [lane === "vn" ? "sale-vn" : "sale-global"])).rows;
+    return (await this.query<{ id: string; name: string }>("select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where (vai_tro = $1 or ($1 = 'sale-global' and vai_tro = 'sale-global-lead')) order by ho_ten", [lane === "vn" ? "sale-vn" : "sale-global"])).rows;
   }
 
   async potentialHistory(lane: CrmLane, id: string, allowedKinds: readonly string[] | null = null) {
     const filter = kindClause(allowedKinds, 3);
+    const values = [lane, id, ...filter.values];
+    const ownership = leadSaleScope(values);
     return (await this.query<import("@speego/shared").CrmActivity>(`select id::text, ten_nguoi_thao_tac as "actorName", hanh_dong as action, loai as entity,
       ten_nguoi_cu as "previousHandlerName", ten_nguoi_moi as "handlerName", to_char(tao_luc at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"
       from crm.lich_su_xu_ly where tuyen = $1 and khach_id = $2::uuid
-      and exists (select 1 from ${laneTables[lane].potential} l where l.id = $2::uuid and l.xoa_luc is null ${filter.sql})
-      order by tao_luc desc, id desc limit 100`, [lane, id, ...filter.values])).rows;
+      and exists (select 1 from ${quoteTables[lane].potential} l where l.id = $2::uuid and l.xoa_luc is null ${filter.sql}${ownership})
+      order by tao_luc desc, id desc limit 100`, values)).rows;
   }
 
   async listMessages(lane: CrmLane, search: MessageListSearch): Promise<MessageRecord[]> {
     const compiled = messageSearch(search).build();
     const result = await this.query<MessageRow>(
-      `${messageSelect(lane)} where true ${compiled.sql} order by m.tao_luc desc limit 200`,
+      `${messageSelect(lane)} where true ${compiled.sql} order by m.tao_luc desc`,
       compiled.values,
     );
     return result.rows.map(toMessage);
   }
 
   async messageCreator(lane: CrmLane, id: string): Promise<string | null | "missing"> {
-    const { message: messageTable } = laneTables[lane];
+    const { message: messageTable } = quoteTables[lane];
     const result = await this.query<{ creator: string | null }>(`select nguoi_tao_id as creator from ${messageTable} where id = $1::uuid`, [id]);
     const row = result.rows[0];
     return row ? row.creator : "missing";
   }
 
   async createMessage(lane: CrmLane, input: CreateMessageInput, creatorId?: string): Promise<MessageRecord> {
-    const { message: messageTable } = laneTables[lane];
+    const { message: messageTable } = quoteTables[lane];
     const inserted = await this.query<{ id: string }>(
       `insert into ${messageTable} (
          ten_khach_hang_tho, so_dien_thoai, thu_dien_tu, hang_hoa, nhu_cau, loai_khach_hang, ghi_chu,
          nhan_luc, thi_truong, phan_loai, nhan_vien_ban, ghi_chu_van_de, link_mess, nganh_hang, thong_tin_don_hang, nguon,
-         thuong_hieu, nguoi_tao_id
+         thuong_hieu, nguoi_tao_id, dia_chi
        )
        values (
          $1, $2, $3, $4, $5::text::crm.message_demand, $6::text::crm.customer_type, $7,
          coalesce($8::timestamptz, now()), $9, $10::text::crm.message_classification, $11, $12, $13, $14, $15::jsonb,
-         coalesce($16::text::crm.lead_source, 'ADS'::crm.lead_source), $17::text::crm.lead_brand, $18
+         coalesce($16::text::crm.lead_source, 'ADS'::crm.lead_source), $17::text::crm.lead_brand, $18, $19
        )
        returning id::text as id`,
       [
@@ -1433,6 +1592,7 @@ export class PostgresCrmRepository implements CrmRepository {
         input.source ?? null,
         input.brand ?? null,
         creatorId ?? null,
+        blank(input.address ?? ""),
       ],
     );
     const id = inserted.rows[0]?.id;
@@ -1442,9 +1602,14 @@ export class PostgresCrmRepository implements CrmRepository {
     return row;
   }
 
+  async updateMessageProcessing(lane: CrmLane, id: string, status: MessageRecord["processingStatus"]): Promise<MessageRecord | null> {
+    const result = await this.query(`update ${quoteTables[lane].message} set trang_thai_xu_ly = $2 where id = $1::uuid returning id`, [id, status]);
+    return result.rows[0] ? this.findMessage(lane, id) : null;
+  }
+
   async updateMessage(lane: CrmLane, id: string, input: UpdateMessageInput): Promise<MessageRecord | null> {
     if (!this.connection.getStore()) return this.transaction(() => this.updateMessage(lane, id, input));
-    const { message: messageTable, potential: potentialTable } = laneTables[lane];
+    const { message: messageTable, potential: potentialTable } = quoteTables[lane];
     const updated = await this.query<{ id: string }>(
       `update ${messageTable} set
          ten_khach_hang_tho = $2,
@@ -1462,7 +1627,8 @@ export class PostgresCrmRepository implements CrmRepository {
          link_mess = $14,
          nganh_hang = $15,
          thong_tin_don_hang = case when $16::boolean then $17::jsonb else thong_tin_don_hang end,
-         thuong_hieu = $18::text::crm.lead_brand
+         thuong_hieu = $18::text::crm.lead_brand,
+         dia_chi = case when $19::boolean then $20 else dia_chi end
        where id = $1::uuid
        returning id::text as id`,
       [
@@ -1484,6 +1650,8 @@ export class PostgresCrmRepository implements CrmRepository {
         input.order !== undefined,
         input.order ? JSON.stringify(input.order) : null,
         input.brand ?? null,
+        input.address !== undefined,
+        blank(input.address ?? ""),
       ],
     );
     if (!updated.rows[0]) return null;
@@ -1494,9 +1662,10 @@ export class PostgresCrmRepository implements CrmRepository {
          so_dien_thoai = coalesce($3, so_dien_thoai),
          thu_dien_tu = coalesce($4, thu_dien_tu),
          san_pham_quan_tam = $5,
-         thuong_hieu = coalesce($6::text::crm.lead_brand, thuong_hieu)
+         thuong_hieu = coalesce($6::text::crm.lead_brand, thuong_hieu),
+         dia_chi = coalesce($7, dia_chi)
        where ma_tin_nhan = $1::uuid and xoa_luc is null`,
-      [id, input.customerName, blank(input.phone), blank(input.email), blank(input.goods), input.brand ?? null],
+      [id, input.customerName, blank(input.phone), blank(input.email), blank(input.goods), input.brand ?? null, blank(input.address ?? "")],
     );
     if (input.order !== undefined) {
       const tables = quoteTables[lane];
@@ -1532,7 +1701,7 @@ export class PostgresCrmRepository implements CrmRepository {
   }
 
   async deleteMessage(lane: CrmLane, id: string): Promise<"ok" | "missing" | "linked"> {
-    const { message: messageTable, potential: potentialTable } = laneTables[lane];
+    const { message: messageTable, potential: potentialTable } = quoteTables[lane];
     return this.transaction(async (client) => {
       const found = await client.query(`select id from ${messageTable} where id = $1::uuid`, [id]);
       if (!found.rowCount) return "missing";
@@ -1544,7 +1713,7 @@ export class PostgresCrmRepository implements CrmRepository {
   }
 
   async convertMessage(lane: CrmLane, id: string, input: ConvertMessageInput): Promise<{ message: MessageRecord; potential: PotentialRecord } | "missing" | "lost"> {
-    const { message: messageTable, potential: potentialTable } = laneTables[lane];
+    const { message: messageTable, potential: potentialTable } = quoteTables[lane];
     return this.transaction(async (client) => {
       const locked = await client.query<{ status: string; source: string; customer_name_raw: string | null; phone: string | null; email: string | null; goods: string | null; demand: string | null; customer_type: string | null; note: string | null; brand: string | null }>(
         `select trang_thai::text as status, nguon::text as source, ten_khach_hang_tho as customer_name_raw, thuong_hieu::text as brand,
@@ -1633,11 +1802,16 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async listPotentials(lane: CrmLane, search: PotentialListSearch): Promise<PotentialRecord[]> {
     const compiled = potentialSearch(search).build();
+    const ownership = leadSaleScope(compiled.values);
     const result = await this.query<PotentialRow>(
-      `${potentialSelect(lane)} ${compiled.sql} order by l.tao_luc desc limit 200`,
+      `${potentialSelect(lane)} ${compiled.sql}${ownership} order by l.tao_luc desc limit 200`,
       compiled.values,
     );
     const potentials = result.rows.map(toPotential);
+    return this.withPotentialStatuses(lane, potentials);
+  }
+
+  private async withPotentialStatuses(lane: CrmLane, potentials: PotentialRecord[]): Promise<PotentialRecord[]> {
     if (potentials.length === 0) return potentials;
     const { sourcing, logistics } = quoteTables[lane];
     const statuses = await this.query<{ potential_id: string; desk: "sourcing" | "logistics"; status: string }>(
@@ -1669,7 +1843,8 @@ export class PostgresCrmRepository implements CrmRepository {
   }
 
   async updatePotential(lane: CrmLane, id: string, input: UpdatePotentialInput): Promise<PotentialRecord | null> {
-    const { potential: potentialTable } = laneTables[lane];
+    const { potential: potentialTable } = quoteTables[lane];
+    const ownerId = saleOwnerId();
     const updated = await this.query<{ id: string }>(
       `update ${potentialTable} set
          ho_ten = $2,
@@ -1698,6 +1873,7 @@ export class PostgresCrmRepository implements CrmRepository {
          phuong_thuc_van_chuyen = coalesce($25, phuong_thuc_van_chuyen),
          nguoi_xu_ly_id = coalesce($26, nguoi_xu_ly_id)
        where id = $1::uuid and xoa_luc is null and tiem_nang is not null
+         and ($27::text is null or coalesce(nguoi_xu_ly_id, nguoi_tao_id) = $27)
        returning id::text as id`,
       [
         id,
@@ -1726,6 +1902,7 @@ export class PostgresCrmRepository implements CrmRepository {
         input.packageDimensions ?? null,
         input.shippingMode ?? null,
         input.handlerId ?? null,
+        ownerId ?? null,
       ],
     );
     if (!updated.rows[0]) return null;
@@ -1735,20 +1912,21 @@ export class PostgresCrmRepository implements CrmRepository {
   }
 
   async deletePotential(lane: CrmLane, id: string): Promise<boolean> {
-    const { message: messageTable, potential: potentialTable } = laneTables[lane];
+    const { message: messageTable, potential: potentialTable } = quoteTables[lane];
     return this.transaction(async (client) => {
       const removed = await client.query<{ mess_id: string | null }>(
         `with old as (
            select id, ma_tin_nhan
            from ${potentialTable}
            where id = $1::uuid and xoa_luc is null and tiem_nang is not null
+             and ($2::text is null or coalesce(nguoi_xu_ly_id, nguoi_tao_id) = $2)
          )
          update ${potentialTable} l
          set xoa_luc = now(), ma_tin_nhan = null
          from old
          where l.id = old.id
          returning old.ma_tin_nhan::text as mess_id`,
-        [id],
+        [id, saleOwnerId() ?? null],
       );
       const messId = removed.rows[0]?.mess_id;
       if (!removed.rowCount) return false;
@@ -1776,35 +1954,37 @@ export class PostgresCrmRepository implements CrmRepository {
     if (allowedKinds && allowedKinds.length === 0) return [];
     const tables = quoteTables[lane];
     const limit = search.unlimited ? "" : " limit 200";
-    const own = quoteSearch(search, sql("q.trang_thai_bao_gia::text"), sql("q.trang_thai_hop_dong::text")).build();
+    const own = quoteSearch(search, sql("q.trang_thai_bao_gia::text"), sql("q.trang_thai_hop_dong::text"), trustedSql(QUOTE_REQUESTED_AT_SQL)).build();
+    const ownScope = leadSaleScope(own.values);
     if (desk === "sourcing") {
       const kindFilter = kindClause(allowedKinds, own.values.length + 1);
       const result = await this.query<QuoteRow>(
-        `${quoteSelect(tables.sourcing, tables.potential, tables.message, tables.logistics, true)} ${own.sql}${kindFilter.sql} order by q.tao_luc desc${limit}`,
+        `${quoteSelect(tables.sourcing, tables.potential, tables.message, tables.logistics, true)} ${own.sql}${ownScope}${kindFilter.sql} order by requested_at desc, q.id desc${limit}`,
         [...own.values, ...kindFilter.values],
       );
       return result.rows.map(toQuote);
     }
     const allowOwn = !allowedKinds || allowedKinds.includes("LOGISTICS");
     const allowShared = !allowedKinds || allowedKinds.includes("SOURCING_LOGISTICS");
-    const shared = quoteSearch(search, sql("q.bao_gia_logistics->>'quoteStatus'"), sql("q.bao_gia_logistics->>'contractStatus'")).build();
+    const shared = quoteSearch(search, sql("q.bao_gia_logistics->>'quoteStatus'"), sql("q.bao_gia_logistics->>'contractStatus'"), trustedSql(LOGISTICS_REQUESTED_AT_SQL)).build();
+    const sharedScope = leadSaleScope(shared.values);
     const noRows = Promise.resolve({ rows: [] as QuoteRow[] });
     const [ownRows, sharedRows] = await Promise.all([
       allowOwn
         ? this.query<QuoteRow>(
-            `${quoteSelect(tables.logistics, tables.potential, tables.message, null, false)} ${own.sql} and l.nhom_khach::text = 'LOGISTICS' order by q.tao_luc desc${limit}`,
+            `${quoteSelect(tables.logistics, tables.potential, tables.message, null, false)} ${own.sql}${ownScope} and l.nhom_khach::text = 'LOGISTICS' order by requested_at desc, q.id desc${limit}`,
             own.values,
           )
         : noRows,
       allowShared
         ? this.query<QuoteRow>(
-            `${quoteSelect(tables.sourcing, tables.potential, tables.message, null, true)} ${shared.sql} and ${COMBINED_HANDED_OFF_SQL} order by q.tao_luc desc${limit}`,
+            `${quoteSelect(tables.sourcing, tables.potential, tables.message, null, true)} ${shared.sql}${sharedScope} and ${COMBINED_HANDED_OFF_SQL} order by logistics_requested_at desc, q.id desc${limit}`,
             shared.values,
           )
         : noRows,
     ]);
     return [...ownRows.rows.map(toQuote), ...sharedRows.rows.map(toLogisticsQuote)]
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+      .sort((left, right) => (right.requestedAt ?? right.createdAt).localeCompare(left.requestedAt ?? left.createdAt));
   }
 
   async listRfqQuotes(lane: CrmLane, search: QuoteListSearch, desk: "" | "sourcing" | "logistics"): Promise<RfqQuoteRecord[]> {
@@ -1822,7 +2002,7 @@ export class PostgresCrmRepository implements CrmRepository {
       ...logistics
         .filter((quote) => !isCombinedSourcing(quote))
         .map((quote) => ({ ...quote, desk: "logistics" as const })),
-    ].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    ].sort((left, right) => (right.requestedAt ?? right.createdAt).localeCompare(left.requestedAt ?? left.createdAt));
   }
 
   async reassignRfqQuote(lane: CrmLane, id: string, potentialId: string): Promise<ReassignQuoteResult> {
@@ -1831,11 +2011,13 @@ export class PostgresCrmRepository implements CrmRepository {
     const current = sourcing ?? await this.findQuote(lane, "logistics", id);
     if (!current) return "missing";
     const desk: QuoteDesk = sourcing ? "sourcing" : "logistics";
+    const values = [potentialId];
+    const ownership = leadSaleScope(values);
     const found = await this.query<{ customer_kind: string | null; quote_workflow: QuoteWorkflow }>(
       `select nhom_khach::text as customer_kind, luong_bao_gia as quote_workflow
-       from ${tables.potential}
-       where id = $1::uuid and xoa_luc is null`,
-      [potentialId],
+       from ${tables.potential} l
+       where id = $1::uuid and xoa_luc is null${ownership}`,
+      values,
     );
     if (!found.rowCount) return "missing";
     const allowed = desksForKind(quoteAccessKind({ customerKind: found.rows[0].customer_kind, quoteWorkflow: found.rows[0].quote_workflow }));
@@ -1862,35 +2044,49 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async deleteRfqQuote(lane: CrmLane, id: string): Promise<boolean> {
     const tables = quoteTables[lane];
+    const values = [id];
+    const ownership = quoteSaleScope(tables, values);
     for (const desk of ["sourcing", "logistics"] as const) {
-      const removed = await this.query(`delete from ${tables[desk]} where id = $1::uuid`, [id]);
+      const removed = await this.query(`delete from ${tables[desk]} q where id = $1::uuid${ownership}`, values);
       if (removed.rowCount) return true;
     }
     return false;
   }
 
-  async requestQuote(lane: CrmLane, potentialId: string) {
+  async requestQuote(lane: CrmLane, potentialId: string, source?: "DATA_LAKE") {
     const tables = quoteTables[lane];
+    const values = [potentialId];
+    const ownership = leadSaleScope(values);
     const found = await this.query<{ customer_kind: string | null; quote_workflow: QuoteWorkflow }>(
       `select nhom_khach::text as customer_kind, luong_bao_gia as quote_workflow
-       from ${tables.potential}
-       where id = $1::uuid and xoa_luc is null`,
-      [potentialId],
+       from ${tables.potential} l
+       where id = $1::uuid and xoa_luc is null${ownership}`,
+      values,
     );
     if (!found.rowCount) return "missing" as const;
     const kind = found.rows[0]?.customer_kind;
     if (kind !== "SOURCING" && kind !== "LOGISTICS") return "kind" as const;
     const desk: QuoteDesk = kind === "LOGISTICS" ? "logistics" : "sourcing";
     const inserted = await this.query(
-      `insert into ${tables[desk]} (ma_khach_hang_tiem_nang)
-       values ($1::uuid)
+      `insert into ${tables[desk]} (ma_khach_hang_tiem_nang, tao_luc, du_lieu_nhap_cu)
+       values ($1::uuid, coalesce($2::timestamptz, now()), $3::jsonb)
        on conflict (ma_khach_hang_tiem_nang) do nothing`,
-      [potentialId],
+      [potentialId, source ? dataLakeTimestamp : null, source ? dataLakeSource : null],
     );
     // Khách Sourcing kết hợp: báo giá chỉ nằm ở bàn Sourcing. Phiếu Logistics tạo khi Sourcing chuyển sang.
     const quote = await this.findQuoteByPotential(lane, desk, potentialId);
     if (!quote) return "missing" as const;
     return { quote, created: (inserted.rowCount ?? 0) > 0, desk };
+  }
+
+  async recordQuoteRequest(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null> {
+    const updated = await this.query(
+      `update ${quoteTables[lane][desk]}
+       set ghi_chu = jsonb_set(ghi_chu, '{handoffAt}', to_jsonb(clock_timestamp()))
+       where id = $1::uuid`,
+      [id],
+    );
+    return updated.rowCount ? this.findQuote(lane, desk, id) : null;
   }
 
   async requestLogisticsQuote(lane: CrmLane, sourcingQuoteId: string) {
@@ -1904,9 +2100,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const updated = await this.query(
       `update ${quoteTables[lane].sourcing}
        set bao_gia_logistics = ${mergeHandoffSql("$2")}
-       where id = $1::uuid and (bao_gia_logistics is null
-         or bao_gia_logistics->>'handoffAt' is null
-         or (${LOGISTICS_SHEET_UNSEEDED_SQL}))`,
+       where id = $1::uuid`,
       [sourcingQuoteId, JSON.stringify(handoffSheet)],
     );
     const quote = await this.findQuote(lane, "sourcing", sourcingQuoteId);
@@ -1930,7 +2124,7 @@ export class PostgresCrmRepository implements CrmRepository {
            trang_thai_bao_gia = $4::crm.trang_thai_bao_gia,
            trang_thai_hop_dong = $5::crm.trang_thai_hop_dong_bao_gia,
            chi_tiet_don_hang = $6::jsonb,
-           ghi_chu = $7::jsonb,
+           ghi_chu = ${PRESERVE_REQUEST_TIME_SQL},
            tai_khoan_ngan_hang = $8::jsonb
        where id = $1::uuid`,
       [
@@ -1954,17 +2148,22 @@ export class PostgresCrmRepository implements CrmRepository {
     id: string,
     input: UpdateQuoteOutcomeInput,
   ): Promise<QuoteRecord | "missing" | "locked"> {
-    const table = quoteTables[lane][desk];
+    const tables = quoteTables[lane];
+    const table = tables[desk];
+    const values = [id, blank(input.nonCloseReason)];
+    const ownership = quoteSaleScope(tables, values);
     const updated = await this.query(
-      `update ${table}
+      `update ${table} q
        set ly_do_khong_chot = $2
-       where id = $1::uuid and trang_thai_hop_dong = 'CHUA_TAO'::crm.trang_thai_hop_dong_bao_gia`,
-      [id, blank(input.nonCloseReason)],
+       where id = $1::uuid and trang_thai_hop_dong = 'CHUA_TAO'::crm.trang_thai_hop_dong_bao_gia${ownership}`,
+      values,
     );
     if (!updated.rowCount) {
+      const lookup = [id];
+      const lookupScope = quoteSaleScope(tables, lookup);
       const current = await this.query(
-        `select 1 from ${table} where id = $1::uuid`,
-        [id],
+        `select 1 from ${table} q where id = $1::uuid${lookupScope}`,
+        lookup,
       );
       return current.rowCount ? "locked" : "missing";
     }
@@ -2005,7 +2204,7 @@ export class PostgresCrmRepository implements CrmRepository {
            trang_thai_bao_gia = $4::crm.trang_thai_bao_gia,
            trang_thai_hop_dong = $5::crm.trang_thai_hop_dong_bao_gia,
            chi_tiet_don_hang = $6::jsonb,
-           ghi_chu = $7::jsonb,
+           ghi_chu = ${PRESERVE_REQUEST_TIME_SQL},
            tai_khoan_ngan_hang = $8::jsonb,
            ban_da_gui = $9::jsonb
            ${handoff ? `, bao_gia_logistics = ${mergeHandoffSql("$10")}` : ""}
@@ -2112,11 +2311,13 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async listContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch): Promise<ContractRecord[]> {
     const compiled = contractSearch(view, search).build(3);
+    const values = [lane, sentOnly, ...compiled.values];
+    const ownership = contractSaleScope(quoteTables[lane], values);
     const result = await this.query<ContractRow>(
       `${contractSelect(lane)} where h.tuyen = $1 and ($2::boolean = false or h.gui_ke_toan_luc is not null)
-       ${compiled.sql}
+       ${compiled.sql}${ownership}
        order by h.tao_luc desc limit 200`,
-      [lane, sentOnly, ...compiled.values],
+      values,
     );
     const quotes = new Map<string, QuoteRecord | null>();
     const contracts: ContractRecord[] = [];
@@ -2239,9 +2440,41 @@ export class PostgresCrmRepository implements CrmRepository {
     return results.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100);
   }
 
-  async createContract(lane: CrmLane, quoteId: string, input: CreateContractInput): Promise<ContractRecord | "missing"> {
+  async createDirectContract(lane: CrmLane, input: CreateDirectContractInput): Promise<ContractRecord> {
+    return this.transaction(async () => {
+      const amounts = {
+        product: [{ currency: input.currency, amount: input.productValue }],
+        shipping: [{ currency: input.currency, amount: input.shippingCost }],
+        vndRates: input.vndRates,
+      };
+      const inserted = await this.query<{ id: string }>(
+        `insert into crm.hop_dong (
+          tuyen, ten_khach_hang, nhan_vien_ban, van_chuyen_den, san_pham, so_luong,
+          gia_tri_san_pham, chi_phi_van_chuyen, tong_gia_tri, so_tien_thanh_toan,
+          ngay_ky, loai_tien, loai_tien_van_chuyen, nganh_hang, khoan_tien, nguoi_tao_id
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $12, $13, $14::jsonb, $15)
+        returning id`,
+        [lane, input.customerName.trim(), blank(input.saleName), blank(input.shipTo), blank(input.product), input.quantity,
+          input.productValue, input.shippingCost, input.totalValue, input.paidAmount, input.signedOn || null,
+          input.currency, input.industry, JSON.stringify(amounts), crmActor.getStore()?.id ?? null],
+      );
+      const id = inserted.rows[0].id;
+      if (input.paidAmount > 0) {
+        await this.query(
+          `insert into crm.hop_dong_dong_thanh_toan (ma_hop_dong, so_tien, thu_tu, loai_tien)
+           values ($1::uuid, $2, 1, $3)`, [id, input.paidAmount, input.currency],
+        );
+      }
+      await this.query(`update crm.hop_dong set ban_gui_van_hanh = ${commercialSnapshotSql} where id = $1::uuid`, [id]);
+      const contract = await this.findContractById(lane, id, "sale");
+      if (!contract) throw new AppError(500, "INTERNAL_ERROR", "Không đọc được hợp đồng vừa tạo");
+      return contract;
+    });
+  }
+
+  async createContract(lane: CrmLane, quoteId: string, input: CreateContractInput, importSource?: "DATA_LAKE"): Promise<ContractRecord | "missing"> {
     // Handler checks must roll back the contract too if ownership changes while saving.
-    if (crmActor.getStore() && !this.connection.getStore()) return this.transaction(() => this.createContract(lane, quoteId, input));
+    if (crmActor.getStore() && !this.connection.getStore()) return this.transaction(() => this.createContract(lane, quoteId, input, importSource));
     const tables = quoteTables[lane];
     const found = await this.query<{ code: string }>(
       `select ma_hien_thi as code from ${tables.sourcing} where id = $1::uuid
@@ -2268,16 +2501,17 @@ export class PostgresCrmRepository implements CrmRepository {
     );
     const industry = category.rows[0]?.industry ?? null;
     const source = await this.findQuote(lane, "sourcing", quoteId) ?? await this.findQuote(lane, "logistics", quoteId);
+    if (!source && saleOwnerId()) return "missing";
     const pureLogistics = source?.customerKind === "LOGISTICS";
     const order = source?.sentQuote?.order ?? source?.orders.find((item) => item.selected) ?? source?.orders[0];
     const product = pureLogistics ? [] : productAmounts(order);
     const productValue = pureLogistics ? 0 : product.find((item) => item.currency === input.currency)?.amount ?? input.productValue;
     const productLines = product.length > 0 ? product : [{ currency: input.currency, amount: productValue }];
-    const sheet = pureLogistics ? source : source?.logisticsSheet && { ...source.logisticsSheet, shippingMode: source.shippingMode, logisticsClass: source.logisticsClass };
+    const sheet = pureLogistics ? source : source?.logisticsSheet?.sentQuote ? { ...source.logisticsSheet, shippingMode: source.shippingMode, logisticsClass: source.logisticsClass } : null;
     const linkedShipping = sheet ? shippingAmount(sheet) : null;
     if (sheet && !linkedShipping) throw new AppError(400, "RULE", "Chi phí vận chuyển trên báo giá chưa hợp lệ");
     const shippingCurrency = linkedShipping?.currency ?? input.currency;
-    const shippingCost = linkedShipping?.amount ?? input.shippingCost;
+    const shippingCost = linkedShipping?.amount ?? 0;
     // Cước khác loại tiền chính thì quy đổi theo tỷ giá trên báo giá để tổng giá trị là một loại tiền chính.
     const shippingConverted = shippingCurrency === input.currency ? null : convertedShipping(source, input.currency);
     const shippingInMain = shippingCurrency === input.currency ? shippingCost : shippingConverted;
@@ -2295,9 +2529,10 @@ export class PostgresCrmRepository implements CrmRepository {
       `insert into crm.hop_dong (
          tuyen, ma_bao_gia, ma_bao_gia_hien_thi, ten_khach_hang, nhan_vien_ban, van_chuyen_den,
          san_pham, so_luong, gia_tri_san_pham, chi_phi_van_chuyen, tong_gia_tri, so_tien_thanh_toan, ngay_ky, loai_tien, nganh_hang,
-         loai_tien_van_chuyen, khoan_tien
+         loai_tien_van_chuyen, khoan_tien, tao_luc, du_lieu_nhap_cu
        ) values (
-         $1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date, $14, $15, $16, $17::jsonb
+         $1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date, $14, $15, $16, $17::jsonb,
+         coalesce($18::timestamptz, now()), $19::jsonb
        ) on conflict (tuyen, ma_bao_gia) do nothing`,
       [
         lane,
@@ -2317,6 +2552,8 @@ export class PostgresCrmRepository implements CrmRepository {
         industry,
         shippingCurrency,
         JSON.stringify(amounts),
+        importSource ? dataLakeTimestamp : null,
+        importSource ? { ...dataLakeSource, signedOn: input.signedOn || null } : null,
       ],
     );
     if (input.paidAmount > 0) {
@@ -2436,7 +2673,8 @@ export class PostgresCrmRepository implements CrmRepository {
     return (await this.findContractById(lane, id, "accounting")) ?? "missing";
   }
 
-  async updateCommercialContract(lane: CrmLane, id: string, input: SaleContractPaymentInput) {
+  async updateCommercialContract(lane: CrmLane, id: string, input: SaleContractPaymentInput): Promise<ContractRecord | "missing" | "invalid"> {
+    if (!this.connection.getStore() && saleOwnerId()) return this.transaction(() => this.updateCommercialContract(lane, id, input));
     const current = await this.findContractById(lane, id, "sale");
     if (!current) return "missing" as const;
     // Tỷ giá VND của hợp đồng: Sale có thể bổ sung/sửa; VND luôn bằng 1 nên không lưu.
@@ -2457,11 +2695,13 @@ export class PostgresCrmRepository implements CrmRepository {
     const paidGroups = sumByCurrency([paymentsInMain(payments, amounts, current.currency)]);
     if (paidGroups.some((group) => group.amount > (totals.find((item) => item.currency === group.currency)?.amount ?? 0) + 0.01)) return "invalid" as const;
     const paidAmount = paidGroups.find((group) => group.currency === current.currency)?.amount ?? 0;
+    const values = [id, lane, paidAmount, JSON.stringify(vndRates)];
+    const ownership = contractSaleScope(quoteTables[lane], values);
     const updated = await this.query(
-      `update crm.hop_dong set so_tien_thanh_toan = $3,
+      `update crm.hop_dong h set so_tien_thanh_toan = $3,
          khoan_tien = coalesce(khoan_tien, '{}'::jsonb) || jsonb_build_object('vndRates', $4::jsonb)
-       where id = $1::uuid and tuyen = $2`,
-      [id, lane, paidAmount, JSON.stringify(vndRates)],
+       where id = $1::uuid and tuyen = $2${ownership}`,
+      values,
     );
     if (!updated.rowCount) return "missing" as const;
     await this.query(`delete from crm.hop_dong_dong_thanh_toan where ma_hop_dong = $1::uuid`, [id]);
@@ -2485,6 +2725,33 @@ export class PostgresCrmRepository implements CrmRepository {
     return (await this.findContractById(lane, id, "sale")) ?? "missing";
   }
 
+  async updateDirectContract(lane: CrmLane, id: string, input: CreateDirectContractInput): Promise<ContractRecord | "missing" | "invalid"> {
+    if (!this.connection.getStore() && saleOwnerId()) return this.transaction(() => this.updateDirectContract(lane, id, input));
+    const current = await this.findContractById(lane, id, "sale");
+    if (!current) return "missing" as const;
+    // Chỉ hợp đồng trực tiếp (không gắn báo giá) mới sửa được thông tin gốc; thanh toán sửa riêng ở tab Thanh toán.
+    if (current.quoteId) return "invalid" as const;
+    const vndRates = { ...(current.amounts.vndRates ?? {}), ...input.vndRates };
+    delete vndRates.VND;
+    const amounts = {
+      product: [{ currency: input.currency, amount: input.productValue }],
+      shipping: [{ currency: input.currency, amount: input.shippingCost }],
+      vndRates,
+    };
+    const values = [id, lane, input.customerName.trim(), blank(input.shipTo), blank(input.product), input.quantity,
+      input.productValue, input.shippingCost, input.totalValue, input.signedOn || null, input.currency, input.industry, JSON.stringify(amounts)];
+    const ownership = contractSaleScope(quoteTables[lane], values);
+    const updated = await this.query(
+      `update crm.hop_dong h set ten_khach_hang = $3, van_chuyen_den = $4, san_pham = $5, so_luong = $6,
+         gia_tri_san_pham = $7, chi_phi_van_chuyen = $8, tong_gia_tri = $9, ngay_ky = $10::date,
+         loai_tien = $11, loai_tien_van_chuyen = $11, nganh_hang = $12, khoan_tien = $13::jsonb
+       where id = $1::uuid and tuyen = $2 and ma_bao_gia is null${ownership}`,
+      values,
+    );
+    if (!updated.rowCount) return "missing" as const;
+    return (await this.findContractById(lane, id, "sale")) ?? "missing";
+  }
+
   async resendContract(lane: CrmLane, id: string, target: "ops" | "accounting" | "parties") {
     const view: ContractView = target === "ops" ? "sale" : target === "accounting" ? "ops" : "accounting";
     const assignment = target === "ops"
@@ -2493,10 +2760,12 @@ export class PostgresCrmRepository implements CrmRepository {
         ? `gui_ke_toan_luc = now(), ban_gui_ke_toan = (${opsSnapshotSql}) || ${commercialSnapshotSql}`
         : `gui_xac_nhan_luc = now(), ban_gui_xac_nhan = ${accountingSnapshotSql}`;
     const pendingGuard = target === "parties" ? "and gui_ke_toan_luc is not null" : "";
+    const values = [id, lane];
+    const ownership = contractSaleScope(quoteTables[lane], values);
     const updated = await this.query(
-      `update crm.hop_dong set ${assignment}
-       where id = $1::uuid and tuyen = $2 ${pendingGuard}`,
-      [id, lane],
+      `update crm.hop_dong h set ${assignment}
+       where id = $1::uuid and tuyen = $2 ${pendingGuard}${ownership}`,
+      values,
     );
     if (updated.rowCount) return (await this.findContractById(lane, id, view)) ?? "missing";
     const current = await this.findContractById(lane, id, view);
@@ -2504,32 +2773,12 @@ export class PostgresCrmRepository implements CrmRepository {
     return "pending" as const;
   }
 
-  async deleteContract(lane: CrmLane, id: string) {
-    const current = await this.findContractById(lane, id, "sale");
-    if (!current) return "missing" as const;
-    const tables = quoteTables[lane];
-    await this.query(
-      `update ${tables.sourcing} set
-         trang_thai_hop_dong = 'CHUA_TAO'::crm.trang_thai_hop_dong_bao_gia,
-         bao_gia_logistics = case
-           when bao_gia_logistics is null then null
-           else jsonb_set(bao_gia_logistics, '{contractStatus}', '"CHUA_TAO"')
-         end
-       where id = $1::uuid`,
-      [current.quoteId],
-    );
-    await this.query(
-      `update ${tables.logistics} set trang_thai_hop_dong = 'CHUA_TAO'::crm.trang_thai_hop_dong_bao_gia where id = $1::uuid`,
-      [current.quoteId],
-    );
-    const removed = await this.query(`delete from crm.hop_dong where id = $1::uuid and tuyen = $2`, [id, lane]);
-    return removed.rowCount ? "ok" as const : "missing" as const;
-  }
-
   private async findContract(lane: CrmLane, quoteId: string, view: ContractView): Promise<ContractRecord | null> {
+    const values = [lane, quoteId];
+    const ownership = contractSaleScope(quoteTables[lane], values);
     const result = await this.query<ContractRow>(
-      `${contractSelect(lane)} where h.tuyen = $1 and h.ma_bao_gia = $2::uuid`,
-      [lane, quoteId],
+      `${contractSelect(lane)} where h.tuyen = $1 and h.ma_bao_gia = $2::uuid${ownership}`,
+      values,
     );
     return result.rows[0] ? this.withMainTotal(lane, projectContract(result.rows[0], view)) : null;
   }
@@ -2544,7 +2793,7 @@ export class PostgresCrmRepository implements CrmRepository {
     // Hợp đồng cũ chưa lưu tỷ giá VND: lấy theo báo giá gốc để vẫn quy VND được (Sale sửa được ở tab Thanh toán).
     const currencies = [...contract.amounts.product, ...shipping].map((line) => line.currency);
     let vndRates = contract.amounts.vndRates;
-    if (currencies.some((code) => code !== "VND" && !vndRates?.[code])) {
+    if (contract.quoteId && currencies.some((code) => code !== "VND" && !vndRates?.[code])) {
       if (!quotes.has(contract.quoteId)) quotes.set(contract.quoteId, await this.findQuote(lane, "sourcing", contract.quoteId) ?? await this.findQuote(lane, "logistics", contract.quoteId));
       const source = quotes.get(contract.quoteId) ?? null;
       if (source) {
@@ -2553,7 +2802,7 @@ export class PostgresCrmRepository implements CrmRepository {
         vndRates = { ...quoteVndRates(pureLogistics ? null : source, sheet || null), ...(vndRates ?? {}) };
       }
     }
-    if (shipping.some((line) => line.currency !== main && line.converted == null)) {
+    if (contract.quoteId && shipping.some((line) => line.currency !== main && line.converted == null)) {
       if (!quotes.has(contract.quoteId)) quotes.set(contract.quoteId, await this.findQuote(lane, "sourcing", contract.quoteId));
       const converted = convertedShipping(quotes.get(contract.quoteId) ?? null, main);
       if (converted != null && shipping.length === 1) shipping = [{ ...shipping[0], converted }];
@@ -2565,52 +2814,43 @@ export class PostgresCrmRepository implements CrmRepository {
     return { ...contract, amounts, totalValue, balance: Math.round((totalValue - contract.paidAmount) * 100) / 100 };
   }
 
-  private async findContractById(lane: CrmLane, id: string, view: ContractView): Promise<ContractRecord | null> {
+  async findContractById(lane: CrmLane, id: string, view: ContractView): Promise<ContractRecord | null> {
+    const values = [lane, id];
+    const ownership = contractSaleScope(quoteTables[lane], values);
     const result = await this.query<ContractRow>(
-      `${contractSelect(lane)} where h.tuyen = $1 and h.id = $2::uuid`,
-      [lane, id],
+      `${contractSelect(lane)} where h.tuyen = $1 and h.id = $2::uuid${ownership}`,
+      values,
     );
     return result.rows[0] ? this.withMainTotal(lane, projectContract(result.rows[0], view)) : null;
   }
 
   async findQuote(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null> {
-    const tables = quoteTables[lane];
-    if (desk === "logistics") {
-      const own = await this.query<QuoteRow>(
-        `${quoteSelect(tables.logistics, tables.potential, tables.message, null, false)} and q.id = $1::uuid`,
-        [id],
-      );
-      if (own.rows[0]) return toQuote(own.rows[0]);
-      const shared = await this.query<QuoteRow>(
-        `${quoteSelect(tables.sourcing, tables.potential, tables.message, null, true)} and q.id = $1::uuid and ${COMBINED_HANDED_OFF_SQL}`,
-        [id],
-      );
-      return shared.rows[0] ? toLogisticsQuote(shared.rows[0]) : null;
-    }
-    const result = await this.query<QuoteRow>(
-      `${quoteSelect(tables.sourcing, tables.potential, tables.message, tables.logistics, true)} and q.id = $1::uuid`,
-      [id],
-    );
-    return result.rows[0] ? toQuote(result.rows[0]) : null;
+    return this.findQuoteBy(lane, desk, "id", id);
   }
 
   async findQuoteByPotential(lane: CrmLane, desk: QuoteDesk, potentialId: string): Promise<QuoteRecord | null> {
+    return this.findQuoteBy(lane, desk, "ma_khach_hang_tiem_nang", potentialId);
+  }
+
+  private async findQuoteBy(lane: CrmLane, desk: QuoteDesk, column: "id" | "ma_khach_hang_tiem_nang", id: string): Promise<QuoteRecord | null> {
     const tables = quoteTables[lane];
+    const values = [id];
+    const filter = `and q.${column} = $1::uuid${leadSaleScope(values)}`;
     if (desk === "logistics") {
       const own = await this.query<QuoteRow>(
-        `${quoteSelect(tables.logistics, tables.potential, tables.message, null, false)} and q.ma_khach_hang_tiem_nang = $1::uuid`,
-        [potentialId],
+        `${quoteSelect(tables.logistics, tables.potential, tables.message, null, false)} ${filter}`,
+        values,
       );
       if (own.rows[0]) return toQuote(own.rows[0]);
       const shared = await this.query<QuoteRow>(
-        `${quoteSelect(tables.sourcing, tables.potential, tables.message, null, true)} and q.ma_khach_hang_tiem_nang = $1::uuid and ${COMBINED_HANDED_OFF_SQL}`,
-        [potentialId],
+        `${quoteSelect(tables.sourcing, tables.potential, tables.message, null, true)} ${filter} and ${COMBINED_HANDED_OFF_SQL}`,
+        values,
       );
       return shared.rows[0] ? toLogisticsQuote(shared.rows[0]) : null;
     }
     const result = await this.query<QuoteRow>(
-      `${quoteSelect(tables.sourcing, tables.potential, tables.message, tables.logistics, true)} and q.ma_khach_hang_tiem_nang = $1::uuid`,
-      [potentialId],
+      `${quoteSelect(tables.sourcing, tables.potential, tables.message, tables.logistics, true)} ${filter}`,
+      values,
     );
     return result.rows[0] ? toQuote(result.rows[0]) : null;
   }

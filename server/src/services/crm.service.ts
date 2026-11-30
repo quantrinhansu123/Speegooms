@@ -1,5 +1,5 @@
 import { applyLogisticsDeskSave, preserveQuotePrices, quoteDeskPatch } from "./quote-edit-policy";
-import { contractQuoteMessage, contractQuoteProblems, isCombinedSourcing, orderShippingChanged, quoteAccessKind, quotePaymentSummary } from "@speego/shared";
+import { contractQuoteMessage, contractQuoteProblems, createDirectContractSchema, isCombinedSourcing, orderShippingChanged, quoteAccessKind, quoteMissingPackagingIssue, quotePackageIssue, quotePaymentSummary, quoteVndRateError } from "@speego/shared";
 import {
   canAccessQuoteDesk,
   canEditQuoteDesk,
@@ -10,6 +10,7 @@ import {
   type AccountingContractInput,
   type ConvertMessageInput,
   type CreateContractInput,
+  type CreateDirectContractInput,
   type CreateMessageInput,
   type CrmLane,
   type OpsContractInput,
@@ -24,6 +25,8 @@ import {
   type UpdateQuoteOutcomeInput,
 } from "@speego/shared";
 import { can } from "../config/permissions";
+import type { PageRequest } from "@speego/shared";
+import { emptyPage } from "../lib/pagination";
 import { AppError } from "../lib/errors";
 import { crmActor } from "../lib/crm-actor";
 import {
@@ -100,7 +103,8 @@ export class CrmService {
   }
 
   private async notifyQuoteReturn(actor: PublicUser, lane: CrmLane, desk: QuoteDesk, quote: QuoteRecord): Promise<void> {
-    const assignee = await this.assignment?.assign(lane, desk, quote.id).catch(() => null);
+    const assignees = await this.assignment?.assignees(lane, desk).catch(() => null);
+    const assignee = assignees?.[quote.id];
     await this.notifications?.notifyQuoteReturned(actor, lane, desk, quote.code, quote.id, quoteAccessKind(quote), assignee?.id);
   }
 
@@ -108,13 +112,49 @@ export class CrmService {
     return this.importer().template(kind);
   }
 
-  importWorkbook(kind: ImportKind, file: Buffer, lanes: readonly CrmLane[], creatorId?: string): Promise<ImportResult> {
-    return this.importer().importWorkbook(kind, file, lanes, creatorId);
+  importWorkbook(kind: ImportKind, file: Buffer, lanes: readonly CrmLane[], creatorId?: string, source?: "DATA_LAKE"): Promise<ImportResult> {
+    return this.importer().importWorkbook(kind, file, lanes, creatorId, source);
   }
 
-  /** Mess chỉ người tạo xem được; Admin xem tất cả. Không truyền actor = nội bộ, không lọc. */
+  /** Mess chỉ người tạo xem được; Admin và trưởng Sale Global xem tất cả trong tuyến được phép. Không truyền actor = nội bộ, không lọc. */
   listMessages(lane: CrmLane, search: MessageListSearch, actor?: MessageActor): Promise<MessageRecord[]> {
-    return this.ready().listMessages(lane, actor && actor.role !== "admin" ? { ...search, creatorId: actor.id } : search);
+    return this.ready().listMessages(lane, actor && actor.role !== "admin" && actor.role !== "sale-global-lead" ? { ...search, creatorId: actor.id } : search);
+  }
+
+  pageMessages(lane: CrmLane, search: MessageListSearch, page: PageRequest, actor: MessageActor) {
+    return this.ready().pageMessages(lane, actor.role !== "admin" && actor.role !== "sale-global-lead" ? { ...search, creatorId: actor.id } : search, page);
+  }
+
+  pagePotentials(lane: CrmLane, search: PotentialListSearch, page: PageRequest, role: Role) {
+    const allowedKinds = visibleCustomerKinds(role);
+    if (allowedKinds?.length === 0) return Promise.resolve(emptyPage<PotentialRecord>(page));
+    return this.ready().pagePotentials(lane, { ...search, allowedKinds }, page);
+  }
+
+  async pageQuotes(lane: CrmLane, desk: QuoteDesk, search: QuoteListSearch, page: PageRequest, role: Role, allLanes = false, assigneeId = "") {
+    this.assertDeskView(role, desk);
+    if (allLanes && (role !== "admin" || desk !== "logistics")) throw new AppError(403, "FORBIDDEN", "Không có quyền xem tất cả tuyến");
+    let quoteIds = await this.assignedQuoteIds(lane);
+    if (assigneeId) {
+      if (!this.assignment) throw new AppError(503, "UNAVAILABLE", "Chia đơn cần kết nối Postgres");
+      const byLane = await Promise.all((allLanes ? ["vn", "global"] as const : [lane]).map((item) => this.assignment!.assignees(item, desk)));
+      const mine = byLane.flatMap((assignees) => Object.keys(assignees).filter((id) => assignees[id].id === assigneeId));
+      quoteIds = quoteIds ? mine.filter((id) => quoteIds!.includes(id)) : mine;
+    }
+    if (quoteIds?.length === 0) return emptyPage<QuoteRecord & { lane: CrmLane }>(page);
+    return this.ready().pageQuotes(allLanes ? ["vn", "global"] : [lane], desk, { ...search, quoteIds }, page, visibleKindsForDesk(role, desk));
+  }
+
+  pageRfqQuotes(lane: CrmLane, search: QuoteListSearch, desk: "" | QuoteDesk, page: PageRequest) {
+    return this.ready().pageRfqQuotes(lane, search, desk, page);
+  }
+
+  async findQuoteAnyDesk(lane: CrmLane, id: string) {
+    return await this.ready().findQuote(lane, "sourcing", id) ?? await this.ready().findQuote(lane, "logistics", id);
+  }
+
+  pageContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch, page: PageRequest) {
+    return this.ready().pageContracts(lane, sentOnly, view, search, page);
   }
 
   /** Người không phải Admin chạm mess của người khác thì coi như không thấy (404, không lộ sự tồn tại). */
@@ -133,6 +173,13 @@ export class CrmService {
 
   createMessage(lane: CrmLane, input: CreateMessageInput, role?: Role, creatorId?: string): Promise<MessageRecord> {
     return this.ready().createMessage(lane, this.withOrderDraft(input, role), creatorId);
+  }
+
+  async updateMessageProcessing(lane: CrmLane, id: string, status: MessageRecord["processingStatus"], actor?: MessageActor): Promise<MessageRecord> {
+    await this.assertMessageAccess(lane, id, actor);
+    const row = await this.ready().updateMessageProcessing(lane, id, status);
+    if (!row) throw new AppError(404, "NOT_FOUND", "Không tìm thấy mess");
+    return row;
   }
 
   async updateMessage(lane: CrmLane, id: string, input: UpdateMessageInput, role?: Role, actor?: MessageActor): Promise<MessageRecord> {
@@ -278,8 +325,10 @@ export class CrmService {
     } else if (quote.orders.length === 0 || quote.orders.some((order) => order.lines.length === 0 || order.lines.some((line) => line.packages.length === 0 && !(line.weightKg != null && line.weightKg > 0)))) {
       throw new AppError(400, "RULE", "Nhập đơn hàng và quy cách đóng gói hoặc cân tính cước mỗi dòng trước khi chuyển logistics");
     }
-    await this.notifyQuoteRequest(actor, lane, "logistics", quote, quote.customerKind);
-    return quote;
+    const requested = await this.ready().recordQuoteRequest(lane, "logistics", quoteId);
+    if (!requested) throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo giá");
+    await this.notifyQuoteRequest(actor, lane, "logistics", requested, quote.customerKind);
+    return requested;
   }
 
   /** Sale đã nhập mặt hàng tìm hàng và chuyển cho bàn Sourcing lập báo giá. */
@@ -289,8 +338,10 @@ export class CrmService {
     if (quote.customerKind !== "SOURCING") throw new AppError(409, "CONFLICT", "Chỉ khách Tìm hàng mới chuyển cho Sourcing");
     const ready = quote.orders.some((order) => order.lines.some((line) => line.productName?.trim() && line.quantity != null && line.quantity > 0));
     if (!ready) throw new AppError(400, "RULE", "Nhập mặt hàng và số lượng trước khi chuyển Sourcing");
-    await this.notifyQuoteRequest(actor, lane, "sourcing", quote, quote.customerKind);
-    return quote;
+    const requested = await this.ready().recordQuoteRequest(lane, "sourcing", quoteId);
+    if (!requested) throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo giá");
+    await this.notifyQuoteRequest(actor, lane, "sourcing", requested, quote.customerKind);
+    return requested;
   }
 
   async requestLogisticsQuote(
@@ -327,6 +378,9 @@ export class CrmService {
         canRequest: can(options.role, "quote.request"),
       })
       : deskPatch;
+    const rateError = !options.contentOnly || (desk === "logistics" && can(options.role, "quote.ops"))
+      ? quoteVndRateError({ ...current, ...patch }, desk) : null;
+    if (rateError) throw new AppError(400, "RULE", rateError);
     const paymentError = desk === "logistics" ? quotePaymentSummary({ ...current, ...patch })?.error : "";
     if (paymentError) throw new AppError(400, "RULE", paymentError);
     const result = await this.ready().updateQuote(lane, desk, id, patch);
@@ -364,6 +418,13 @@ export class CrmService {
     if (orders.length > 0 && !orders.some((order) => order.selected)) {
       orders = orders.map((order, index) => ({ ...order, selected: index === 0 }));
     }
+    const packageIssue = orders.find((order) => order.selected);
+    const issue = packageIssue ? quotePackageIssue(packageIssue, current.customerKind) : null;
+    if (issue) throw new AppError(400, "RULE", issue);
+    const missingPackaging = desk === "sourcing" && isCombinedSourcing(current) && packageIssue ? quoteMissingPackagingIssue(packageIssue) : null;
+    if (missingPackaging) throw new AppError(400, "RULE", missingPackaging);
+    const rateError = quoteVndRateError({ ...current, ...patched, orders }, desk);
+    if (rateError) throw new AppError(400, "RULE", rateError);
     const paymentError = desk === "logistics" ? quotePaymentSummary({ ...current, ...patched, orders })?.error : "";
     if (paymentError) throw new AppError(400, "RULE", paymentError);
     const result = await this.ready().sendQuote(lane, desk, id, { ...patched, orders });
@@ -491,6 +552,17 @@ export class CrmService {
     return [...sourcingRows, ...logisticsRows].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }
 
+  async createDirectContract(lane: CrmLane, input: CreateDirectContractInput, actor: PublicUser): Promise<ContractRecord> {
+    if (!can(actor.role, "contract.create")) throw new AppError(403, "FORBIDDEN", "Bạn không có quyền tạo hợp đồng");
+    if ((actor.role === "sale-vn" && lane !== "vn") || ((actor.role === "sale-global" || actor.role === "sale-global-lead") && lane !== "global")) {
+      throw new AppError(403, "FORBIDDEN", "Chỉ tạo hợp đồng trên tuyến của bạn");
+    }
+    const parsed = createDirectContractSchema.parse({ ...input, saleName: actor.name });
+    const result = await this.ready().createDirectContract(lane, parsed);
+    await this.notifications?.notifyContractCreated(actor, lane, result.code, result.id);
+    return result;
+  }
+
   async createContract(
     lane: CrmLane,
     quoteId: string,
@@ -522,6 +594,14 @@ export class CrmService {
     return result;
   }
 
+  async updateDirectContract(lane: CrmLane, id: string, input: CreateDirectContractInput, actor: PublicUser): Promise<ContractRecord> {
+    const parsed = createDirectContractSchema.parse({ ...input, saleName: actor.name });
+    const result = await this.ready().updateDirectContract(lane, id, parsed);
+    if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
+    if (result === "invalid") throw new AppError(400, "VALIDATION", "Chỉ sửa được hợp đồng tạo trực tiếp");
+    return result;
+  }
+
   async updateCommercialContract(lane: CrmLane, id: string, input: SaleContractPaymentInput): Promise<ContractRecord> {
     const result = await this.ready().updateCommercialContract(lane, id, input);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
@@ -532,19 +612,17 @@ export class CrmService {
   async resendContract(
     lane: CrmLane,
     id: string,
-    target: "ops" | "accounting" | "parties",
+    target: "ops" | "accounting" | "parties" | "ops-review",
     actor?: PublicUser,
   ): Promise<ContractRecord> {
-    const result = await this.ready().resendContract(lane, id, target);
-    if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
+    const repo = this.ready();
+    const result = target === "ops-review"
+      ? await repo.findContractById(lane, id, "accounting")
+      : await repo.resendContract(lane, id, target);
+    if (!result || result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
     if (result === "pending") throw new AppError(409, "CONFLICT", "Vận hành chưa gửi hợp đồng sang kế toán");
     if (actor) await this.notifications?.notifyContractResent(actor, lane, target, result.code, result.id);
     return result;
-  }
-
-  async deleteContract(lane: CrmLane, id: string): Promise<void> {
-    const result = await this.ready().deleteContract(lane, id);
-    if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
   }
 
   async listContractDocuments(lane: CrmLane, id: string): Promise<ContractDocumentRecord[]> {

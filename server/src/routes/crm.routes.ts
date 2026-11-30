@@ -1,17 +1,19 @@
 import { exchangeRate } from "../services/exchange-rate.service";
 import express, { Router } from "express";
 import { z } from "zod";
-import { accountingContractSchema, convertMessageSchema, createContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema } from "@speego/shared";
+import { accountingContractSchema, convertMessageSchema, createContractSchema, createDirectContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updateMessageProcessingSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema } from "@speego/shared";
 import { asyncHandler } from "../lib/async-handler";
 import { requireAnyPermission, requirePermission } from "../middlewares/authorize";
 import { validate } from "../middlewares/validate";
 import type { AppContainer } from "../container";
 import { crmActor } from "../lib/crm-actor";
+import { protectQuoteOriginalPrices } from "../middlewares/quote-original-price";
 
 export function crmRoutes(container: AppContainer) {
   const router = Router();
   const crm = container.crmController;
   router.use(container.authenticate);
+  router.use(protectQuoteOriginalPrices);
   router.use((req, _res, next) => req.user ? crmActor.run(req.user, next) : next());
   router.get("/sales", requireAnyPermission(["message.convert", "potential.write"]), asyncHandler(crm.listSales));
   router.get("/potentials/:id/history", requirePermission("potential.read"), asyncHandler(crm.potentialHistory));
@@ -21,6 +23,7 @@ export function crmRoutes(container: AppContainer) {
   }));
   router.get("/messages", requirePermission("message.read"), asyncHandler(crm.listMessages));
   router.post("/messages", requirePermission("message.write"), validate({ body: createMessageSchema }), asyncHandler(crm.createMessage));
+  router.patch("/messages/:id/processing-status", requirePermission("message.write"), validate({ body: updateMessageProcessingSchema }), asyncHandler(crm.updateMessageProcessing));
   router.patch("/messages/:id", requirePermission("message.write"), validate({ body: updateMessageSchema }), asyncHandler(crm.updateMessage));
   router.delete("/messages/:id", requirePermission("message.write"), asyncHandler(crm.deleteMessage));
   router.post("/messages/:id/convert", requirePermission("message.convert"), validate({ body: convertMessageSchema }), asyncHandler(crm.convertMessage));
@@ -47,14 +50,15 @@ export function crmRoutes(container: AppContainer) {
   router.patch("/quote-templates/:id", requirePermission("quote.ops"), validate({ body: quoteTemplateSchema }), asyncHandler(crm.updateQuoteTemplate));
   router.delete("/quote-templates/:id", requirePermission("quote.ops"), asyncHandler(crm.deleteQuoteTemplate));
   router.get("/contracts", requirePermission("contract.read"), asyncHandler(crm.listContracts));
+  router.post("/contracts", requirePermission("contract.create"), validate({ body: createDirectContractSchema }), asyncHandler(crm.createDirectContract));
   router.post("/quotes/:id/contract", requirePermission("contract.create"), validate({ body: createContractSchema }), asyncHandler(crm.createContract));
   router.patch("/contracts/:id/ops", requirePermission("contract.ops"), validate({ body: opsContractSchema }), asyncHandler(crm.updateOpsContract));
   router.patch("/contracts/:id/accounting", requirePermission("contract.accounting"), validate({ body: accountingContractSchema }), asyncHandler(crm.updateAccountingContract));
+  router.patch("/contracts/:id/direct", requirePermission("contract.create"), validate({ body: createDirectContractSchema }), asyncHandler(crm.updateDirectContract));
   router.patch("/contracts/:id/commercial", requirePermission("contract.create"), validate({ body: saleContractPaymentSchema }), asyncHandler(crm.updateCommercialContract));
   router.get("/contracts/:id/documents", requirePermission("contract.read"), asyncHandler(crm.listContractDocuments));
   router.post("/contracts/:id/documents", requireAnyPermission(["contract.create", "contract.ops"]), validate({ body: z.object({ name: z.string().trim().min(1).max(180), mimeType: z.string().trim().min(1).max(120), size: z.number().int().positive().max(10_000_000), url: z.string().url().max(2048), publicId: z.string().trim().min(1).max(512), resourceType: z.enum(["image", "raw"]), creatorGroup: z.enum(["sale", "ops"]) }) }), asyncHandler(crm.createContractDocument));
   router.post("/contracts/:id/resend", requirePermission("contract.resend"), asyncHandler(crm.resendContract));
-  router.delete("/contracts/:id", requirePermission("contract.delete"), asyncHandler(crm.deleteContract));
   router.get("/import/:kind/template", asyncHandler(crm.importTemplate));
   router.post(
     "/import/:kind",

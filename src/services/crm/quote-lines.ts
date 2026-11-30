@@ -22,7 +22,11 @@ export function ceilHalf(value: number): number {
   return Math.ceil(round(value, 3) * 2) / 2;
 }
 
-export function packageMetrics(packages: PackageSpec[], mode: "AIR" | "SEA" | null = null) {
+/**
+ * fallbackKg: cân quy đổi Sale nhập cho cả dòng; chỉ dùng làm cân thực khi có kiện chưa nhập kg/kiện
+ * (cân tính cước vẫn lấy số lớn hơn giữa cân này và cân thể tích).
+ */
+export function packageMetrics(packages: PackageSpec[], mode: "AIR" | "SEA" | null = null, fallbackKg = 0) {
   let cbm = 0, volumetricKg = 0, actualKg = 0, chargeableKg = 0, count = 0;
   for (const p of packages) {
     const pieces = p.count > 0 ? p.count : 0;
@@ -36,6 +40,10 @@ export function packageMetrics(packages: PackageSpec[], mode: "AIR" | "SEA" | nu
     chargeableKg += Math.max(actKg, volKg);
     count += pieces;
   }
+  if (fallbackKg > 0 && packages.some((p) => !(p.actualKg > 0))) {
+    actualKg = fallbackKg;
+    chargeableKg = Math.max(fallbackKg, volumetricKg);
+  }
   // Cân tính cước làm tròn lên 0,5 kg cho từng nhóm đóng gói.
   return { count, cbm: round(cbm, 3), volumetricKg: round(volumetricKg, 1), actualKg: round(actualKg, 1), chargeableKg: ceilHalf(chargeableKg) };
 }
@@ -46,11 +54,13 @@ export function orderPackageMetrics(lines: { packages: PackageSpec[]; weightKg?:
   for (const line of lines) {
     if (line.packages.length === 0) {
       const quantity = line.quantity ?? 1;
+      // Sale chỉ có cân quy đổi (chưa có kiện): dùng làm cân thực tế đến khi nhập kiện.
+      total.actualKg += (line.weightKg ?? 0) * quantity;
       total.chargeableKg += ceilHalf((line.weightKg ?? 0) * quantity);
       total.cbm += (line.cbm ?? 0) * quantity;
       continue;
     }
-    const m = packageMetrics(line.packages, mode);
+    const m = packageMetrics(line.packages, mode, (line.weightKg ?? 0) * (line.quantity ?? 1));
     total.count += m.count;
     total.cbm += m.cbm;
     total.volumetricKg += m.volumetricKg;
@@ -86,13 +96,16 @@ const numberText = {
   en: new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }),
 } as const;
 
+/** Kiện chưa có số đo thì không in "0*0*0 cm". */
+const dims = (p: PackageSpec) => (p.lengthCm > 0 && p.widthCm > 0 && p.heightCm > 0 ? `${p.lengthCm}*${p.widthCm}*${p.heightCm} cm` : "");
+
 const packageText = {
   vi: {
-    pack: (i: number, p: PackageSpec) => `Kiện ${i}: ${p.lengthCm}*${p.widthCm}*${p.heightCm} cm${p.count > 1 ? ` x ${p.count}` : ""}, thực tế ${numberText.vi.format(p.actualKg)} kg`,
+    pack: (i: number, p: PackageSpec) => `Kiện ${i}: ${dims(p)}${p.count > 1 ? ` x ${p.count}` : ""}, thực tế ${numberText.vi.format(p.actualKg)} kg`.replace(": ,", ":"),
     total: (count: number, cbm: number, kg: number) => `Tổng ${count} kiện = ${numberText.vi.format(cbm)} cbm, cân tính cước ${numberText.vi.format(kg)} kg`,
   },
   en: {
-    pack: (i: number, p: PackageSpec) => `Package ${i}: ${p.lengthCm}*${p.widthCm}*${p.heightCm} cm${p.count > 1 ? ` x ${p.count}` : ""}, actual ${numberText.en.format(p.actualKg)} kg`,
+    pack: (i: number, p: PackageSpec) => `Package ${i}: ${dims(p)}${p.count > 1 ? ` x ${p.count}` : ""}, actual ${numberText.en.format(p.actualKg)} kg`.replace(": ,", ":"),
     total: (count: number, cbm: number, kg: number) => `Total ${count} package${count === 1 ? "" : "s"} = ${numberText.en.format(cbm)} cbm, chargeable weight ${numberText.en.format(kg)} kg`,
   },
 } as const;

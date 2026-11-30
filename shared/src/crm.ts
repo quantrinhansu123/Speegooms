@@ -1,5 +1,44 @@
 import { z } from "zod";
 
+export const messageProcessingStatusSchema = z.enum(["L0", "L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8"]);
+export type MessageProcessingStatus = z.infer<typeof messageProcessingStatusSchema>;
+export const updateMessageProcessingSchema = z.object({ processingStatus: messageProcessingStatusSchema }).strict();
+export const messageProcessingOptions = [
+  ["L0", "L0 đã nhận mess"],
+  ["L1", "L1 đã nhắn khách"],
+  ["L2", "L2 đã tư vấn"],
+  ["L3", "L3 đã nhận đủ Thông tin"],
+  ["L4", "L4 đã báo giá"],
+  ["L5", "L5 đã chốt hợp đồng"],
+  ["L6", "L6 Lost"],
+  ["L7", "L7 đã nhận hàng"],
+  ["L8", "L8 đã được chăm sóc sau bán"],
+] as const;
+
+/**
+ * Mức L cộng dồn: Ln gồm các mess đang ở những mức trong danh sách này.
+ * L0 giữ nguyên (chỉ đúng L0, không nằm trong bảng). L5 bỏ qua L6 (Lost); L6 chỉ đúng L6.
+ */
+export const processingRollup: Partial<Record<MessageProcessingStatus, readonly MessageProcessingStatus[]>> = {
+  L1: ["L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8"],
+  L2: ["L2", "L3", "L4", "L5", "L6", "L7", "L8"],
+  L3: ["L3", "L4", "L5", "L6", "L7", "L8"],
+  L4: ["L4", "L5", "L6", "L7", "L8"],
+  L5: ["L5", "L7", "L8"],
+  L6: ["L6"],
+  L7: ["L7", "L8"],
+  L8: ["L8"],
+};
+
+/** Số Mess cộng dồn theo `processingRollup`. L0 (mới nhận) không tính. */
+export function cumulativeProcessingCounts(counts: Partial<Record<MessageProcessingStatus, number>>) {
+  const result: Partial<Record<MessageProcessingStatus, number>> = {};
+  for (const [code, members] of Object.entries(processingRollup) as [MessageProcessingStatus, readonly MessageProcessingStatus[]][]) {
+    result[code] = members.reduce((sum, member) => sum + (counts[member] ?? 0), 0);
+  }
+  return result;
+}
+
 export const crmLaneSchema = z.enum(["vn", "global"]);
 export type CrmLane = z.infer<typeof crmLaneSchema>;
 
@@ -13,6 +52,7 @@ export const leadBrandSchema = z.enum([
   "SPEEGO_RETAIL",
   "SOURCING",
   "LOGISTICS",
+  "SELF_SOURCED",
 ]);
 export const messageDemandSchema = z.enum(["SHIPPING", "SOURCING"]);
 export const messageClassificationSchema = z.enum(["HOT", "WARM", "COLD", "DEAD"]);
@@ -54,13 +94,15 @@ export const industryCategoryOptions = [
 ] as const;
 
 const text = (max: number) => z.string().trim().max(max);
+const phonePattern = /^(?=.*\d)[+\d(). -]+$/;
+const phoneError = "Số điện thoại chỉ được chứa số, dấu +, ngoặc, khoảng trắng, dấu chấm hoặc gạch ngang";
 
 function contact(value: { phone: string; email: string }, ctx: z.RefinementCtx) {
   if (!value.phone && !value.email) {
     ctx.addIssue({ code: "custom", message: "Cần số điện thoại hoặc email", path: ["phone"] });
   }
-  if (value.phone && !/^\d+$/.test(value.phone)) {
-    ctx.addIssue({ code: "custom", message: "Số điện thoại chỉ được chứa số", path: ["phone"] });
+  if (value.phone && !phonePattern.test(value.phone)) {
+    ctx.addIssue({ code: "custom", message: phoneError, path: ["phone"] });
   }
   if (value.email && !z.string().email().safeParse(value.email).success) {
     ctx.addIssue({ code: "custom", message: "Email không đúng định dạng", path: ["email"] });
@@ -75,8 +117,8 @@ const receivedOn = z
 
 /** Mess chỉ kiểm tra định dạng SĐT/email khi có nhập; không bắt buộc phải có. */
 function contactFormat(value: { phone: string; email: string }, ctx: z.RefinementCtx) {
-  if (value.phone && !/^\d+$/.test(value.phone)) {
-    ctx.addIssue({ code: "custom", message: "Số điện thoại chỉ được chứa số", path: ["phone"] });
+  if (value.phone && !phonePattern.test(value.phone)) {
+    ctx.addIssue({ code: "custom", message: phoneError, path: ["phone"] });
   }
   if (value.email && !z.string().email().safeParse(value.email).success) {
     ctx.addIssue({ code: "custom", message: "Email không đúng định dạng", path: ["email"] });
@@ -87,6 +129,7 @@ const messageFields = {
   customerName: z.string().trim().min(1, "Nhập tên khách").max(160),
   phone: text(30),
   email: text(160),
+  address: text(300).optional(),
   /** Nguồn (SPEEGO NAIL, SPEEGO US…). Khách tiềm năng chuyển từ mess dùng luôn nguồn này. */
   brand: leadBrandSchema.optional(),
   goods: text(500),
@@ -147,7 +190,7 @@ export const updatePotentialSchema = z
 
 export const convertMessageSchema = z.object({
   handlerId: z.string().trim().min(1).max(160).optional(),
-  phone: z.string().trim().min(1, "Nhập số điện thoại").max(30).regex(/^\d+$/, "Số điện thoại chỉ được chứa số"),
+  phone: z.string().trim().min(1, "Nhập số điện thoại").max(30).regex(phonePattern, phoneError),
   /** Bỏ trống thì lấy Nguồn đã chọn trên mess. */
   brand: leadBrandSchema.optional(),
   customerType: z.enum(customerTypeSchema.options, { error: "Chọn đối tượng" }),
@@ -171,9 +214,7 @@ export const convertMessageSchema = z.object({
   reason: z.string().trim().max(2000).default(""),
 }).superRefine((input, ctx) => {
   if (input.shippingMode && !input.quantityNote?.trim()) ctx.addIssue({ code: "custom", message: "Nhập số lượng", path: ["quantityNote"] });
-  if (input.shippingMode && !input.weightKg?.trim()) ctx.addIssue({ code: "custom", message: "Nhập trọng lượng", path: ["weightKg"] });
   if (input.shippingMode && !input.shipToAddress?.trim()) ctx.addIssue({ code: "custom", message: "Nhập địa chỉ nhận hàng", path: ["shipToAddress"] });
-  if (input.shippingMode && input.logisticsClass !== "FCL" && !input.packageDimensions?.trim()) ctx.addIssue({ code: "custom", message: "Nhập kích thước kiện hàng", path: ["packageDimensions"] });
   if (input.shippingMode && !input.reason.trim()) ctx.addIssue({ code: "custom", message: "Nhập lý do chuyển", path: ["reason"] });
   if (input.shippingMode === "SEA" && !input.logisticsClass) {
     ctx.addIssue({ code: "custom", message: "Chọn LCL hoặc FCL", path: ["logisticsClass"] });
@@ -251,6 +292,10 @@ export const quotePriceColumnSchema = z.object({
 });
 
 export const quoteLineSchema = z.object({
+  /** Giá gốc nội bộ theo loại tiền/cách tính giá của dòng. */
+  originalPrice: amount.optional(),
+  /** Loại tiền của giá gốc; trống = loại tiền của đơn. */
+  originalCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
   stt: text(20),
   productName: text(300).optional(),
   /** Ảnh chính (tương thích cũ) = phần tử đầu của images. */
@@ -295,13 +340,23 @@ export function quoteLineImages(line: { image?: string | null; images?: string[]
 const depositLine = text(300);
 
 /** Cước vận chuyển: giá cước × cân nặng tính phí. Cân và thể tích lấy từ từng kiện khi in. */
+const freightDetailsSchema = z.object({
+  currency: z.string().trim().toUpperCase().regex(/^$|^[A-Z]{3}$/).default(""),
+  vndRate: vndRate.optional(),
+  rate: amount.optional(),
+  quantity: amount.optional(),
+});
+
 export const quoteFreightSchema = z.object({
+  originalDetails: freightDetailsSchema.optional(),
+  /** Tổng giá gốc cước nội bộ; báo giá cũ dùng loại tiền cước, bản mới có originalDetails. */
+  originalPrice: amount.optional(),
   /** Giá cước trên mỗi kg tính phí. */
   rate: amount,
   /** Giá cước trên mỗi CBM tính phí. */
   cbmRate: amount.default(null),
-  /** kg, CBM hoặc trọn gói (tiền cước nhập tay). "both" (cộng kg và CBM) chỉ còn để đọc báo giá cũ. */
-  basis: z.enum(["kg", "cbm", "both", "lump"]).default("kg"),
+  /** kg, CBM, mặt hàng hoặc trọn gói (tiền cước nhập tay). "both" (cộng kg và CBM) chỉ còn để đọc báo giá cũ. */
+  basis: z.enum(["kg", "cbm", "both", "item", "lump"]).default("kg"),
   /** Rỗng = loại tiền chính của đơn hàng. */
   currency: z.string().trim().toUpperCase().regex(/^$|^[A-Z]{3}$/).default(""),
   /** Tổng chi phí. Khi totalManual = false, in sẽ tính rate × cân nặng tính phí. */
@@ -315,6 +370,11 @@ export const emptyQuoteFreight = { rate: null, cbmRate: null, basis: "kg" as con
 
 /** Dòng chi phí logistics (cảng biển, vận chuyển, local…) — tự thêm trên báo giá. */
 export const logisticsFeeSchema = z.object({
+  originalDetails: freightDetailsSchema.optional(),
+  rate: amount.optional(),
+  weightKg: amount.optional(),
+  vndRate: vndRate.optional(),
+  originalPrice: amount.optional(),
   label: text(120),
   /** Tên dòng phí bằng tiếng Anh. */
   labelEn: text(120).default(""),
@@ -335,6 +395,7 @@ export const fclQuoteSchema = z.object({
   commodity: text(160).default(""),
   stuffingDate: text(80).default(""),
   charges: z.array(z.object({
+    originalPrice: amount.optional(),
     name: text(160),
     rate: amount,
     quantity: z.number().min(0).max(1_000_000).nullable(),
@@ -470,7 +531,7 @@ export const contractShipToOptions = [
 
 export const contractShipToSchema = z.enum(contractShipToOptions);
 
-export const createContractSchema = z.object({
+const createContractFieldsSchema = z.object({
   /** Loại tiền chung cho mọi số tiền của hợp đồng. Hợp đồng cũ mặc định USD */
   currency: quoteCurrencySchema.default("USD"),
   customerName: z.string().trim().min(1, "Nhập tên khách hàng").max(200),
@@ -483,11 +544,10 @@ export const createContractSchema = z.object({
   totalValue: money,
   paidAmount: money,
   signedOn: day,
-}).superRefine((value, ctx) => {
-  if (value.paidAmount > value.totalValue) {
-    ctx.addIssue({ code: "custom", message: "Số tiền thanh toán không được lớn hơn tổng giá trị", path: ["paidAmount"] });
-  }
 });
+
+// Cho phép thanh toán lớn hơn tổng giá trị hợp đồng (khách trả dư).
+export const createContractSchema = createContractFieldsSchema;
 
 export const opsStatusOptions = [
   "Hợp đồng",
@@ -622,6 +682,23 @@ export const contractPaymentLineSchema = z.object({
 /** Tỷ giá quy đổi VND theo từng loại tiền của hợp đồng (mã tiền → số VND cho 1 đơn vị). */
 export const contractVndRatesSchema = z.record(z.string().regex(/^[A-Z]{3}$/), z.number().finite().positive("Tỷ giá quy đổi VND phải lớn hơn 0").max(10_000_000));
 
+/** Hợp đồng trực tiếp: tổng do hệ thống tính, không phụ thuộc báo giá. */
+const directContractMoney = money.multipleOf(0.01, "Số tiền chỉ có tối đa 2 chữ số thập phân");
+export const createDirectContractSchema = createContractFieldsSchema.omit({ totalValue: true }).extend({
+  productValue: directContractMoney,
+  shippingCost: directContractMoney,
+  paidAmount: directContractMoney,
+  industry: industryCategorySchema.nullable().default(null),
+  vndRates: contractVndRatesSchema.default({}),
+}).transform((value) => ({
+  ...value,
+  totalValue: Math.round((value.productValue + value.shippingCost) * 100) / 100,
+})).superRefine((value, ctx) => {
+  if (value.totalValue > 1_000_000_000) {
+    ctx.addIssue({ code: "custom", message: "Tổng giá trị không được vượt 1.000.000.000", path: ["totalValue"] });
+  }
+});
+
 /** Sale cập nhật các lần thanh toán + ảnh bill theo từng lần; không sửa các cột thương mại khác. */
 export const saleContractPaymentSchema = z.object({
   payments: z.array(contractPaymentLineSchema).max(50, "Tối đa 50 lần thanh toán"),
@@ -647,8 +724,7 @@ export const accountingContractSchema = z.object({
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
 export type UpdateMessageInput = z.infer<typeof updateMessageSchema>;
 export type ConvertMessageInput = z.infer<typeof convertMessageSchema>;
-export type UpdatePotentialInput = z.infer<typeof updatePotentialSchema>;
-export type QuoteDesk = z.infer<typeof quoteDeskSchema>;
+export type UpdatePotentialInput = z.infer<typeof updatePotentialSchema>;export type QuoteDesk = z.infer<typeof quoteDeskSchema>;
 export type QuoteLine = z.infer<typeof quoteLineSchema>;
 export type QuoteOrder = z.infer<typeof quoteOrderSchema>;
 export type QuoteNotes = z.infer<typeof quoteNotesSchema>;
@@ -656,8 +732,8 @@ export type QuoteBank = z.infer<typeof quoteBankSchema>;
 
 export const defaultQuoteBank: QuoteBank = {
   title: "Tài khoản ngân hàng ACH",
-  accountName: "SPEEGO LOGISTICS LLC",
-  accountNumber: "0370750653",
+  accountName: "SPEEGO LOGISTICS CORPORATION",
+  accountNumber: "0379414656",
   routingNumber: "111900785",
 };
 
@@ -672,6 +748,7 @@ export type UpdateQuoteOutcomeInput = z.infer<typeof updateQuoteOutcomeSchema>;
 export type ReassignQuoteInput = z.infer<typeof reassignQuoteSchema>;
 export type QuoteTemplateInput = z.infer<typeof quoteTemplateSchema>;
 export type CreateContractInput = z.infer<typeof createContractSchema>;
+export type CreateDirectContractInput = z.infer<typeof createDirectContractSchema>;
 export type ContractPaymentLineInput = z.infer<typeof contractPaymentLineSchema>;
 export type SaleContractPaymentInput = z.infer<typeof saleContractPaymentSchema>;
 export type OpsContractInput = z.infer<typeof opsContractSchema>;

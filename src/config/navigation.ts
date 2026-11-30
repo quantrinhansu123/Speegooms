@@ -15,6 +15,7 @@ import {
   ChartNoAxesCombined,
   BookOpen,
   Stamp,
+  Target,
 } from "lucide-react";
 import type { NavGroup } from "@/types/navigation";
 
@@ -51,6 +52,9 @@ export const navigation: NavGroup[] = [
         icon: Megaphone,
         children: [
           { title: "Tổng quan Marketing", href: "/marketing" },
+          { title: "Giao việc", href: "/marketing/giao-viec" },
+          { title: "Báo cáo thực hiện", href: "/marketing/bao-cao-thuc-hien" },
+          { title: "Tổng hợp KPI", href: "/marketing/tong-hop-kpi" },
           { title: "Chiến dịch", href: "/marketing/chien-dich" },
           { title: "Nguồn lead & chuyển đổi", href: "/marketing/hieu-qua-nguon" },
           { title: "Phản hồi từ Sales", href: "/marketing/phan-hoi" },
@@ -85,6 +89,8 @@ export const navigation: NavGroup[] = [
           { title: "Data khách hàng", href: "/sale-global/data-lanh" },
         ],
       },
+      { title: "Báo cáo Sale", href: "/bao-cao-sale", icon: ChartNoAxesCombined },
+      { title: "Giao mục tiêu", href: "/giao-muc-tieu", icon: Target },
       {
         title: "Sourcing",
         href: "/van-hanh/sourcing-bao-gia",
@@ -102,6 +108,8 @@ export const navigation: NavGroup[] = [
         icon: Truck,
         children: [
           { title: "Logistics – Báo giá", href: "/van-hanh/logistics-bao-gia" },
+          { title: "Báo cáo Vận hành", href: "/van-hanh/bao-cao" },
+          { title: "Hợp đồng", href: "/van-hanh/don-hang" },
           { title: "Logistics – Lô hàng", href: "/van-hanh/logistics" },
           { title: "Chứng từ", href: "/van-hanh/chung-tu" },
         ],
@@ -145,16 +153,9 @@ export const navigation: NavGroup[] = [
         icon: Stamp,
       },
       {
-        title: "HCNS",
+        title: "Hành chính nhân sự",
         href: "/hcns",
         icon: UserCog,
-        children: [
-          { title: "Nhân viên", href: "/hcns/nhan-vien" },
-          { title: "Cơ cấu tổ chức", href: "/hcns/co-cau" },
-          { title: "Chấm công mock", href: "/hcns/cham-cong" },
-          { title: "Tuyển dụng & nhân sự", href: "/hcns/tuyen-dung" },
-          { title: "Hành chính & nhân sự", href: "/hcns/hanh-chinh" },
-        ],
       },
       { title: "Pháp chế", href: "/phap-che", icon: FileCheck2, children: [
         { title: "Hồ sơ cần rà soát", href: "/phap-che" },
@@ -192,6 +193,7 @@ export interface Crumb {
 /** Dựng breadcrumb từ pathname dựa trên cây navigation. */
 export function getBreadcrumbs(pathname: string): Crumb[] {
   const crumbs: Crumb[] = [{ title: "Trang chủ", href: "/dashboard" }];
+  if (pathname === "/tai-khoan") return [...crumbs, { title: "Tài khoản cá nhân", href: pathname }];
   const tracking = pathname.match(/^\/theo-doi-bao-gia\/(vn|global)\/[^/]+$/);
   if (tracking) {
     const base = tracking[1] === "vn" ? "/sale-viet-nam" : "/sale-global";
