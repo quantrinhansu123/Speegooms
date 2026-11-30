@@ -18,6 +18,10 @@ const rawSchema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   CLOUDINARY_UPLOAD_FOLDER: z.string().optional(),
+  CUSTOMER_ORDERS_API_SECRET: z.string().min(32).optional(),
+  WP_ACCOUNT_PROVISION_URL: z.string().url().optional(),
+  WP_ACCOUNT_PROVISION_SECRET: z.string().min(32).optional(),
+  CRON_SECRET: z.string().min(32).optional(),
   SESSION_SECRET: z.string().min(32),
   CSRF_SECRET: z.string().min(32),
   CORS_ORIGINS: z.string().min(1).default("http://localhost:3000,http://127.0.0.1:3000"),
@@ -38,6 +42,10 @@ export interface Env {
   CLOUDINARY_API_KEY?: string;
   CLOUDINARY_API_SECRET?: string;
   CLOUDINARY_UPLOAD_FOLDER: string;
+  CUSTOMER_ORDERS_API_SECRET?: string;
+  WP_ACCOUNT_PROVISION_URL?: string;
+  WP_ACCOUNT_PROVISION_SECRET?: string;
+  CRON_SECRET?: string;
   SESSION_SECRET: string;
   CSRF_SECRET: string;
   CORS_ORIGINS: string[];
@@ -63,6 +71,10 @@ function filled(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
     CLOUDINARY_API_KEY: source.CLOUDINARY_API_KEY || undefined,
     CLOUDINARY_API_SECRET: source.CLOUDINARY_API_SECRET || undefined,
     CLOUDINARY_UPLOAD_FOLDER: source.CLOUDINARY_UPLOAD_FOLDER || undefined,
+    CUSTOMER_ORDERS_API_SECRET: source.CUSTOMER_ORDERS_API_SECRET || undefined,
+    WP_ACCOUNT_PROVISION_URL: source.WP_ACCOUNT_PROVISION_URL || undefined,
+    WP_ACCOUNT_PROVISION_SECRET: source.WP_ACCOUNT_PROVISION_SECRET || undefined,
+    CRON_SECRET: source.CRON_SECRET || undefined,
     SESSION_SECRET: source.SESSION_SECRET || (devLike ? DEV_SESSION_SECRET : undefined),
     CSRF_SECRET: source.CSRF_SECRET || (devLike ? DEV_CSRF_SECRET : undefined),
     CORS_ORIGINS: source.CORS_ORIGINS || undefined,
@@ -157,6 +169,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     CLOUDINARY_API_KEY: apiKey,
     CLOUDINARY_API_SECRET: apiSecret,
     CLOUDINARY_UPLOAD_FOLDER: uploadFolder,
+    CUSTOMER_ORDERS_API_SECRET: raw.CUSTOMER_ORDERS_API_SECRET,
+    WP_ACCOUNT_PROVISION_URL: raw.WP_ACCOUNT_PROVISION_URL,
+    WP_ACCOUNT_PROVISION_SECRET: raw.WP_ACCOUNT_PROVISION_SECRET,
+    CRON_SECRET: raw.CRON_SECRET,
     SESSION_SECRET: raw.SESSION_SECRET,
     CSRF_SECRET: raw.CSRF_SECRET,
     CORS_ORIGINS: corsOrigins,

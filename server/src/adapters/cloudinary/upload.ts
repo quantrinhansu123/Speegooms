@@ -19,6 +19,8 @@ export type CloudinaryUploadResult = {
   publicId: string;
 };
 
+export type CloudinaryDocumentUploadResult = CloudinaryUploadResult & { bytes: number; mimeType: string; fileName: string; resourceType: "image" | "raw" };
+
 /** Tránh gọi cloudinary.config() mỗi request. */
 let configuredFingerprint: string | null = null;
 
@@ -114,5 +116,52 @@ export async function uploadImage(
       "UPLOAD_FAILED",
       detail ? `Không tải được ảnh lên Cloudinary: ${detail}` : "Không tải được ảnh lên Cloudinary",
     );
+  }
+}
+
+const DOCUMENT_MIME_EXTENSIONS: Record<string, readonly string[]> = {
+  "image/jpeg": ["jpg", "jpeg"], "image/png": ["png"], "image/webp": ["webp"],
+  "application/pdf": ["pdf"], "application/msword": ["doc"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ["docx"],
+  "application/vnd.ms-excel": ["xls"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["xlsx"],
+  "application/vnd.ms-powerpoint": ["ppt"],
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ["pptx"],
+};
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+
+function matchesFileSignature(buffer: Buffer, mimeType: string): boolean {
+  if (mimeType === "application/pdf") return buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+  if (mimeType === "image/jpeg") return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (mimeType === "image/png") return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (mimeType === "image/webp") return buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP";
+  if (["application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"].includes(mimeType)) {
+    return buffer.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+  }
+  return buffer.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+}
+
+export async function uploadContractDocument(config: CloudinaryConfig | undefined, buffer: Buffer, fileName: string, mimeType: string): Promise<CloudinaryDocumentUploadResult> {
+  if (!config) throw new AppError(503, "UPLOAD_UNAVAILABLE", "Chưa cấu hình Cloudinary");
+  const safeMime = mimeType.trim().toLowerCase();
+  const name = fileName.trim().replaceAll("/", "_").replaceAll("\\", "_").replace(/[\r\n\0]/g, "_").replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/[. ]+$/g, "").slice(0, 180);
+  const extension = name.split(".").pop()?.toLowerCase() ?? "";
+  if (!buffer.length || buffer.length > MAX_DOCUMENT_BYTES) throw new AppError(413, "FILE_TOO_LARGE", "Tài liệu tối đa 10 MB");
+  if (!DOCUMENT_MIME_EXTENSIONS[safeMime]?.includes(extension) || !matchesFileSignature(buffer, safeMime)) {
+    throw new AppError(400, "VALIDATION_ERROR", "Định dạng file không khớp nội dung hoặc không được hỗ trợ");
+  }
+  ensureCloudinary(config);
+  const folder = `${normalizeUploadFolder(config.uploadFolder)}/contract-documents`;
+  try {
+    const result = await new Promise<{ secure_url?: string; public_id?: string; bytes?: number; resource_type?: string }>((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream({ folder, resource_type: "auto", type: "private", use_filename: true, unique_filename: true, overwrite: false, filename_override: name }, (error, uploaded) => error ? reject(error) : resolve(uploaded ?? {}));
+      stream.end(buffer);
+    });
+    if (!result.secure_url || !result.public_id) throw new AppError(502, "UPLOAD_FAILED", "Cloudinary không trả về URL tài liệu");
+    if (result.resource_type !== "image" && result.resource_type !== "raw") throw new AppError(502, "UPLOAD_FAILED", "Cloudinary trả về loại tài nguyên không được hỗ trợ");
+    return { url: result.secure_url, publicId: result.public_id, bytes: Number(result.bytes ?? buffer.length), mimeType: safeMime, fileName: name, resourceType: result.resource_type };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(502, "UPLOAD_FAILED", "Không tải được tài liệu lên Cloudinary");
   }
 }

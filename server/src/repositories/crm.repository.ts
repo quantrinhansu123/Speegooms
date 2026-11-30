@@ -230,11 +230,16 @@ export interface ContractRecord {
   dataLakeDate?: string | null;
   opsStatus: string;
   tracking: string;
+  trackingInternational: string;
+  trackingDomestic: string;
   note1: string;
   note2: string;
   chinaWarehouseOn: string | null;
   containerOn: string | null;
+  shipDepartedOn: string | null;
+  inTransitOn: string | null;
   arrivalOn: string | null;
+  customsClearedOn: string | null;
   deliveryOn: string | null;
   sentToAccountingAt: string | null;
   sentToOpsAt: string | null;
@@ -248,6 +253,50 @@ export interface ContractRecord {
   images: string[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ContractDocumentRecord {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  url: string;
+  publicId: string;
+  resourceType: "image" | "raw";
+  creatorId: string | null;
+  creatorGroup: "sale" | "ops";
+  createdAt: string;
+}
+
+export interface ContractDocumentInput {
+  name: string;
+  mimeType: string;
+  size: number;
+  url: string;
+  publicId: string;
+  resourceType: "image" | "raw";
+  creatorGroup: "sale" | "ops";
+}
+
+export interface CustomerOrderRecord {
+  contractId: string;
+  signedOn: string | null;
+  quantity: string | null;
+  orderId: string;
+  createdAt: string;
+  destination: string | null;
+  product: string | null;
+  status: string | null;
+  tracking: string | null;
+  trackingInternational: string | null;
+  trackingDomestic: string | null;
+  chinaWarehouseOn: string | null;
+  shipDepartedOn: string | null;
+  inTransitOn: string | null;
+  arrivalOn: string | null;
+  customsClearedOn: string | null;
+  expectedDelivery: string | null;
+  documents: Pick<ContractDocumentRecord, "id" | "name" | "mimeType" | "size" | "url" | "createdAt">[];
 }
 
 export interface CrmRepository {
@@ -292,6 +341,9 @@ export interface CrmRepository {
   updateQuoteTemplate(desk: QuoteDesk, id: string, input: QuoteTemplateInput): Promise<QuoteTemplateRecord | "missing" | "duplicate">;
   deleteQuoteTemplate(desk: QuoteDesk, id: string): Promise<"ok" | "missing" | "used">;
   listContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch): Promise<ContractRecord[]>;
+  listCustomerOrdersByPhone(phone: string): Promise<CustomerOrderRecord[]>;
+  listContractDocuments(lane: CrmLane, id: string): Promise<ContractDocumentRecord[] | "missing">;
+  createContractDocument(lane: CrmLane, id: string, input: ContractDocumentInput, creatorId: string): Promise<ContractDocumentRecord | "missing">;
   findContractById(lane: CrmLane, id: string, view: ContractView): Promise<ContractRecord | null>;
   createContract(lane: CrmLane, quoteId: string, input: CreateContractInput, source?: "DATA_LAKE"): Promise<ContractRecord | "missing">;
   createDirectContract(lane: CrmLane, input: CreateDirectContractInput): Promise<ContractRecord>;
