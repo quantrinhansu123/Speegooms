@@ -12,7 +12,7 @@ const draft = () => updateQuoteSchema.parse({
   orders: [{ id: "00000000-0000-0000-0000-000000000001", name: "AUD quote", selected: true, currency: "AUD", lines: [] }],
   notes: { totalLabel: "", weightNote: "", validityNote: "", deposit: [],
     freight: { total: 100, totalManual: true, rate: null, currency: "AUD" },
-    logisticsFees: [{ label: "Phí", labelEn: "Fee", value: "20", currency: "AUD" }],
+    logisticsFees: [{ label: "Phí", labelEn: "Fee", value: "20", currency: "AUD", itemStt: "" }],
     payment: { quoteCurrency: "AUD", currency: "VND", exchangeRate: 16000 } },
   bank: { custom: true, title: "", bankName: "Ngân hàng thử nghiệm", accountName: "Tài khoản thử nghiệm", accountNumber: "0123456789", routingNumber: "" },
 });
@@ -20,9 +20,9 @@ const draft = () => updateQuoteSchema.parse({
 test("negative logistics fee (discount) reduces the total instead of invalidating it", () => {
   const input = draft();
   input.notes.logisticsFees = [
-    { label: "Phí", labelEn: "Fee", value: "20", currency: "AUD" },
-    { label: "Giảm giá khách cũ", labelEn: "Discount", value: "-5,5", currency: "AUD" },
-    { label: "Giảm 1.000", labelEn: "Discount", value: "-1.000", currency: "AUD" },
+    { label: "Phí", labelEn: "Fee", value: "20", currency: "AUD", itemStt: "" },
+    { label: "Giảm giá khách cũ", labelEn: "Discount", value: "-5,5", currency: "AUD", itemStt: "" },
+    { label: "Giảm 1.000", labelEn: "Discount", value: "-1.000", currency: "AUD", itemStt: "" },
   ];
   const total = quoteVndAmount(input, "logistics");
   assert.equal(total.gaps, undefined);
