@@ -7,7 +7,7 @@ import type { CrmRepository, QuoteRecord } from "../repositories/crm.repository"
 const input = updateQuoteSchema.parse({
   templateId: null, opsNote: "", quoteStatus: "CHUA_CO_BAO_GIA", contractStatus: "CHUA_TAO",
   orders: [{ id: "00000000-0000-4000-8000-000000000001", name: "Đơn", selected: true, currency: "VND", rate: null,
-    lines: [{ stt: "1", productName: "Ghế", quantity: 10, pricePerSet: 5, lineTotal: 50, weightKg: 2, unit: "cái", spec: "Gỗ", note: "", packages: [{ count: 10, lengthCm: 10, widthCm: 10, heightCm: 10, actualKg: 2 }] }] }],
+    lines: [{ stt: "1", productName: "Ghế", quantity: 10, pricePerSet: 5, lineTotal: 50, weightKg: 2, unit: "cái", spec: "Gỗ", note: "" }] }],
   notes: { totalLabel: "", weightNote: "", validityNote: "", validityDays: 7, deposit: [] }, bank: defaultQuoteBank,
 });
 const order = input.orders[0] as QuoteOrder;
@@ -21,10 +21,9 @@ const quote = (patch: Partial<QuoteRecord>) => ({
   quoteStatus: "DA_CO_BAO_GIA", contractStatus: "CHUA_TAO", sentQuote: sent, logisticsSheet: sheet("DA_CO_BAO_GIA"), ...patch,
 } as unknown as QuoteRecord);
 
-test("hợp đồng Sourcing không phải chờ báo giá Logistics lần đầu", () => {
+test("hợp đồng cần đủ báo giá đã gửi theo loại khách", () => {
   assert.deepEqual(contractQuoteProblems(quote({})), []);
-  assert.deepEqual(contractQuoteProblems(quote({ logisticsSheet: null })), []);
-  assert.deepEqual(contractQuoteProblems(quote({ logisticsSheet: sheet("CHUA_CO_BAO_GIA", false) })), []);
+  assert.deepEqual(contractQuoteProblems(quote({ logisticsSheet: null })), ["chưa có báo giá Logistics đã gửi"]);
   assert.deepEqual(contractQuoteProblems(quote({ quoteStatus: "CHUA_CO_BAO_GIA", sentQuote: null })), ["chưa có báo giá Sourcing đã gửi"]);
   assert.deepEqual(contractQuoteProblems(quote({ quoteStatus: "CHUA_CO_BAO_GIA_LAI" })), ["Sourcing đang chờ báo giá lại"]);
   assert.deepEqual(contractQuoteProblems(quote({ logisticsSheet: sheet("CHUA_CO_BAO_GIA_LAI") })), ["Logistics đang chờ báo giá lại"]);
@@ -48,26 +47,17 @@ test("service chặn tạo hợp đồng khi thiếu báo giá", async () => {
   assert.equal(created, 1);
 });
 
-test("Sale tạo hợp đồng từ Sourcing đã gửi khi Logistics chưa có giá trên cả hai tuyến", async () => {
-  for (const lane of ["vn", "global"] as const) {
-    for (const logisticsSheet of [null, sheet("CHUA_CO_BAO_GIA", false)]) {
-      const current = quote({ logisticsSheet });
-      let created = false;
-      const service = new CrmService({
-        findQuote: async () => current,
-        createContract: async (savedLane: string, id: string) => {
-          assert.equal(savedLane, lane);
-          assert.equal(id, current.id);
-          created = true;
-          return { code: "HD-1", id: "c" };
-        },
-      } as unknown as CrmRepository);
-      await service.createContract(lane, current.id, {} as never, { id: "sale", role: lane === "vn" ? "sale-vn" : "sale-global" } as PublicUser);
-      assert.equal(created, true);
-      current.sentQuote = null;
-      await assert.rejects(service.createContract(lane, current.id, {} as never), /chưa có báo giá Sourcing đã gửi/);
-    }
-  }
+test("in hợp đồng lấy được báo giá Logistics khi không có Sourcing", async () => {
+  const logistics = quote({ id: "logistics-quote", customerKind: "LOGISTICS", logisticsSheet: null });
+  const service = new CrmService({
+    findQuote: async (_lane: string, desk: string, id: string) => {
+      if (desk === "logistics" && id === logistics.id) return logistics;
+      return null;
+    },
+  } as unknown as CrmRepository);
+  const found = await service.contractSource("vn", "logistics-quote", "sale-vn");
+  assert.equal(found.id, "logistics-quote");
+  await assert.rejects(service.contractSource("vn", "missing", "sale-vn"), /Không tìm thấy báo giá/);
 });
 
 test("chỉ đổi phần ảnh hưởng tới cước mới tính là đơn đổi", () => {
@@ -79,29 +69,14 @@ test("chỉ đổi phần ảnh hưởng tới cước mới tính là đơn đ�
 test("Sourcing gửi lại với đơn đổi thì báo giá Logistics đã gửi chuyển về chờ báo giá lại", async () => {
   const returned: string[] = [];
   const notified: string[] = [];
-  const assignees: (string | undefined)[] = [];
-  let rotations = 0;
   const current = quote({});
   const repo = {
     findQuote: async () => current,
     sendQuote: async () => current,
     returnQuote: async (_lane: string, desk: string) => { returned.push(desk); return current; },
   } as unknown as CrmRepository;
-  const notes = {
-    notifyQuoteSent: async () => undefined,
-    notifyQuoteReturned: async (_a: unknown, _l: string, desk: string, _code: string, _id: string, _kind: unknown, assigneeId?: string) => {
-      notified.push(desk);
-      assignees.push(assigneeId);
-    },
-  };
-  const service = new CrmService(repo, notes as never, null, {
-    assign: async () => { rotations++; return { id: "next-worker", name: "Next" }; },
-    assignees: async (lane, desk) => {
-      assert.equal(lane, "vn");
-      assert.equal(desk, "logistics");
-      return { [current.id]: { id: "previous-logistics", name: "Previous Logistics" } };
-    },
-  });
+  const notes = { notifyQuoteSent: async () => undefined, notifyQuoteReturned: async (_a: unknown, _l: string, desk: string) => { notified.push(desk); } };
+  const service = new CrmService(repo, notes as never);
   const admin = { id: "u", role: "admin", name: "Admin" } as PublicUser;
   await service.sendQuote("vn", "sourcing", "quote", input, admin);
   assert.deepEqual(returned, []);
@@ -109,6 +84,4 @@ test("Sourcing gửi lại với đơn đổi thì báo giá Logistics đã gử
   await service.sendQuote("vn", "sourcing", "quote", changed, admin);
   assert.deepEqual(returned, ["logistics"]);
   assert.deepEqual(notified, ["logistics"]);
-  assert.deepEqual(assignees, ["previous-logistics"]);
-  assert.equal(rotations, 0);
 });

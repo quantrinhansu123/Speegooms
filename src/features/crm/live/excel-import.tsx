@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { crmPath } from "./lane";
 
-type ImportKind = "messages" | "potentials" | "quotes" | "contracts" | "data-lanh";
+type ImportKind = "messages" | "potentials" | "quotes" | "contracts";
 
 type ImportResult = {
   created: number;
@@ -23,7 +23,6 @@ const labels: Record<ImportKind, string> = {
   potentials: "khách tiềm năng",
   quotes: "báo giá",
   contracts: "hợp đồng",
-  "data-lanh": "khách hàng",
 };
 
 export function useExcelImport({
@@ -40,14 +39,13 @@ export function useExcelImport({
   onDone: () => void;
 }): { buttons: ReactNode; banner: ReactNode } {
   const input = useRef<HTMLInputElement>(null);
-  const importDataLake = useRef(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string>();
   const [tone, setTone] = useState<"success" | "warning" | "danger">("success");
   if (!enabled) return { buttons: null, banner: null };
 
-  const uploadPath = kind === "data-lanh" ? "/api/data-lanh/import" : allLanes ? `/api/crm/import/${kind}` : crmPath(`/api/crm/import/${kind}`, lane);
-  const templatePath = kind === "data-lanh" ? "/api/data-lanh/export?template=1" : allLanes
+  const uploadPath = allLanes ? `/api/crm/import/${kind}` : crmPath(`/api/crm/import/${kind}`, lane);
+  const templatePath = allLanes
     ? `/api/crm/import/${kind}/template`
     : crmPath(`/api/crm/import/${kind}/template`, lane);
 
@@ -74,9 +72,8 @@ export function useExcelImport({
     if (!file) return;
     setPending(true);
     setMessage(undefined);
-    const target = importDataLake.current ? `${uploadPath}${uploadPath.includes("?") ? "&" : "?"}source=data-lake` : uploadPath;
     void file.arrayBuffer()
-      .then((body) => api<ImportResult>(target, {
+      .then((body) => api<ImportResult>(uploadPath, {
         method: "POST",
         body,
         headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
@@ -92,7 +89,6 @@ export function useExcelImport({
       .catch((error: unknown) => {
         setTone("danger");
         setMessage(error instanceof ApiError ? error.message : "Không import được file");
-        if (kind === "data-lanh") onDone();
       })
       .finally(() => {
         setPending(false);
@@ -100,19 +96,11 @@ export function useExcelImport({
       });
   };
 
-  const chooseFile = (fromDataLake: boolean) => {
-    importDataLake.current = fromDataLake;
-    input.current?.click();
-  };
-
   return {
     buttons: (
       <>
         <Button type="button" variant="outline" disabled={pending} onClick={download}><FileDown /> Tải mẫu</Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={() => chooseFile(false)}><FileUp /> Import Excel</Button>
-        {kind !== "data-lanh" && (
-          <Button type="button" variant="outline" disabled={pending} onClick={() => chooseFile(true)}><FileUp /> Nhập dữ liệu cũ từ data-lake</Button>
-        )}
+        <Button type="button" variant="outline" disabled={pending} onClick={() => input.current?.click()}><FileUp /> Import Excel</Button>
         <input
           ref={input}
           type="file"

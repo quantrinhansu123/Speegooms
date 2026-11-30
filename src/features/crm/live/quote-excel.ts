@@ -263,10 +263,8 @@ export async function buildQuoteWorkbook(input: QuoteSheetInput): Promise<Workbo
   r += 1;
   const usesKg = model.freight.basis === "kg" || model.freight.basis === "both";
   const usesCbm = model.freight.basis === "cbm" || model.freight.basis === "both";
-  const itemFreight = model.freight.basis === "item";
   const freightColumns: { head: string; value: number | string | undefined }[] = [
-    ...(itemFreight ? [t.product, t.freightRate, t.chargeableWeight].map(head => ({ head, value: undefined })) : []),
-    ...(model.freight.basis === "lump" || model.freight.basis === "item" ? [] : [{
+    ...(model.freight.basis === "lump" ? [] : [{
       head: t.freightRate,
       value: [
         usesKg && model.freight.rate != null ? `${model.freight.rate} ${model.freight.currency}/kg` : "",
@@ -289,27 +287,21 @@ export async function buildQuoteWorkbook(input: QuoteSheetInput): Promise<Workbo
   });
   boxRow(ws.getRow(r), 1, freightColumns.length);
   r += 1;
-  if (!itemFreight) {
-    freightColumns.forEach((column, index) => {
-      const value = column.value;
-      const cell = ws.getRow(r).getCell(index + 1);
-      cell.value = value;
-      if (typeof value === "number") cell.numFmt = NUMBER_FORMAT;
-      cell.font = { bold: true, color: { argb: NAVY } };
-      cell.alignment = { horizontal: "center", vertical: "middle" };
-    });
-    boxRow(ws.getRow(r), 1, freightColumns.length);
-    r += 1;
-  }
+  freightColumns.forEach((column, index) => {
+    const value = column.value;
+    const cell = ws.getRow(r).getCell(index + 1);
+    cell.value = value;
+    if (typeof value === "number") cell.numFmt = NUMBER_FORMAT;
+    cell.font = { bold: true, color: { argb: NAVY } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+  });
+  boxRow(ws.getRow(r), 1, freightColumns.length);
+  r += 1;
   /** Phụ phí vận chuyển nằm trong phần Chi phí vận chuyển, ngay dưới bảng cước. */
   const feeWidth = Math.max(freightColumns.length, 2);
   for (const fee of model.fees) {
     const row = ws.getRow(r);
-    if (feeWidth > 2 && !(itemFreight && fee.itemStt)) ws.mergeCells(r, 1, r, feeWidth - 1);
-    if (itemFreight && fee.itemStt) {
-      row.getCell(2).value = fee.rate == null ? undefined : `${fee.rate} ${fee.currency}/kg`;
-      row.getCell(3).value = fee.weightKg == null ? undefined : `${fee.weightKg} kg`;
-    }
+    if (feeWidth > 2) ws.mergeCells(r, 1, r, feeWidth - 1);
     const label = row.getCell(1);
     label.value = fee.label || t.logisticsFee;
     label.font = { bold: true, color: { argb: NAVY } };
@@ -358,19 +350,14 @@ export async function buildQuoteWorkbook(input: QuoteSheetInput): Promise<Workbo
 
   // Thông tin thanh toán và chữ ký
   r += 1;
-  for (const section of [
-    ...(model.payment ? [{ title: t.paymentInfo, rows: model.payment.rows }] : []),
-    ...(model.bank.sections ?? [{ title: model.bank.title || t.paymentInfo, rows: model.bank.rows }]),
-  ]) {
-    text(r, 1, section.title, { bold: true, color: NAVY, merge: last });
+  text(r, 1, model.bank.title || t.paymentInfo, { bold: true, color: NAVY, merge: last });
+  r += 1;
+  for (const [label, value] of [...(model.payment?.rows ?? []), ...model.bank.rows]) {
+    if (!value.trim()) continue;
+    text(r, 1, label, { bold: true, merge: 3 });
+    text(r, 4, value, { merge: last - 3 });
+    boxRow(ws.getRow(r), 1, last);
     r += 1;
-    for (const [label, value] of section.rows) {
-      if (!value.trim()) continue;
-      text(r, 1, label, { bold: true, merge: 3 });
-      text(r, 4, value, { merge: last - 3 });
-      boxRow(ws.getRow(r), 1, last);
-      r += 1;
-    }
   }
   r += 1;
   const mid = Math.max(2, Math.floor(last / 2));
@@ -394,12 +381,8 @@ async function buildFclWorkbook(input: QuoteSheetInput): Promise<Workbook> {
   if (model.payment?.error) throw new Error(model.payment.error);
   [8, 34, 16, 14, 18, 12, 18, 38].forEach((width, index) => { ws.getColumn(index + 1).width = width; });
   ws.mergeCells("A1:H1");
-  ws.getCell("A1").value = `${model.company.name} · QUOTATION ${input.code ?? ""}`;
+  ws.getCell("A1").value = `SPEEGO LOGISTICS · QUOTATION ${input.code ?? ""}`;
   ws.getCell("A1").font = { bold: true, size: 17, color: { argb: NAVY } };
-  ws.mergeCells("A2:H2");
-  ws.getCell("A2").value = model.company.rows.map(([label, value]) => `${label}: ${value}`).join("\n");
-  ws.getCell("A2").alignment = { wrapText: true, vertical: "top" };
-  ws.getRow(2).height = 60;
   ws.mergeCells("A3:H3");
   ws.getCell("A3").value = "SHIPMENT INFORMATION";
   styleHeader(ws.getRow(3));
@@ -427,16 +410,9 @@ async function buildFclWorkbook(input: QuoteSheetInput): Promise<Workbook> {
   ws.getCell(totalRow + 1, 1).value = `TOTAL IN ${currency} WITH ALL CHARGES`;
   ws.getCell(totalRow + 1, 7).value = { formula: fcl.charges.length ? `SUM(G15:G${totalRow - 1})` : "0", result: totals.all };
   if (fcl.notes) { ws.mergeCells(totalRow + 3, 1, totalRow + 3, 8); ws.getCell(totalRow + 3, 1).value = fcl.notes; ws.getCell(totalRow + 3, 1).alignment = { wrapText: true }; }
-  let row = totalRow + 5;
-  for (const section of [
-    ...(model.payment ? [{ title: model.t.paymentInfo, rows: model.payment.rows }] : []),
-    ...(model.bank.sections ?? [{ title: model.bank.title || model.t.paymentInfo, rows: model.bank.rows }]),
-  ]) {
-    ws.mergeCells(row, 1, row, 8);
-    ws.getCell(row, 1).value = section.title;
-    styleHeader(ws.getRow(row));
-    row += 1;
-    for (const [label, value] of section.rows.filter(([, value]) => value.trim())) {
+  if (model.payment) {
+    let row = totalRow + 5;
+    for (const [label, value] of [...model.payment.rows, ...model.bank.rows].filter(([, value]) => value.trim())) {
       ws.mergeCells(row, 1, row, 3);
       ws.mergeCells(row, 4, row, 8);
       ws.getCell(row, 1).value = label;

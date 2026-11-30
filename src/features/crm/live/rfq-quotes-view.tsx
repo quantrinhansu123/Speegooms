@@ -1,12 +1,5 @@
 "use client";
 
-import { Input } from "@/components/ui/input";
-import { useListData } from "@/features/accounting/live/list-query";
-
-import type { PageInfo } from "@speego/shared";
-import { CrmContactCells, CrmContactHeaders, crmContactColumns } from "../components/crm-contact-columns";
-import { ServerPagination, useServerPagination } from "@/components/shared/server-pagination";
-
 import { quoteVndAmount } from "@speego/shared";
 
 import { contractQuoteMessage, contractQuoteProblems, isCombinedSourcing, logisticsOrderFromSourcing, sourcingHandoffOrder } from "@speego/shared";
@@ -32,18 +25,18 @@ import { ContractCreateDialog } from "./contract-create-dialog";
 import { QuoteEditor, quoteFieldsFromPotential } from "./quote-editor";
 import { useExcelImport } from "./excel-import";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
-import { CustomerKindTabs, dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
+import { dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
 import { QuoteLanguageDialog, quoteOutputActions, quoteOutputIcon, quoteOutputText, type QuoteOutputAction } from "./quote-language-dialog";
 import { quoteOutputRunners } from "./quote-output";
-import { printableRfqQuote, quoteOutputProblem, quoteRecordMissing, saleDraftQuote, type QuotePdfSource } from "./quote-sheet";
+import { printableRfqQuote, quoteRecordMissing, type QuotePdfSource } from "./quote-sheet";
 import { RowMenu } from "./row-menu";
 import { QuoteTracking } from "./quote-tracking";
 import { TableHScroll } from "./table-h-scroll";
 import { ContractStatusBadge, CustomerKindBadge, QuoteStatusBadge, ValidityBadge } from "./status-badges";
 import { contractStatusOptions, customerKindOptions, deskLabels, labelOf, quoteStatusOptions, type PotentialRecord, type RfqQuoteRecord } from "./types";
 
-const writeRoles: Role[] = ["admin", "sale-vn", "sale-global", "sale-global-lead"];
-const contractRoles: Role[] = ["admin", "sale-vn", "sale-global", "sale-global-lead"];
+const writeRoles: Role[] = ["admin", "sale-vn", "sale-global"];
+const contractRoles: Role[] = ["admin", "sale-vn", "sale-global"];
 
 const deskTitles = {
   sourcing: "Sourcing – Báo giá",
@@ -53,7 +46,7 @@ const deskTitles = {
 function logisticsQuote(row: RfqQuoteRecord): RfqQuoteRecord | null {
   const sheet = row.logisticsSheet;
   if (!sheet) return null;
-  const order = sourcingHandoffOrder(row);
+  const order = row.orders.find((item) => item.selected) ?? sourcingHandoffOrder(row);
   return {
     ...row,
     desk: "logistics",
@@ -83,7 +76,7 @@ function laneName(lane: CrmLane): string {
 function shownDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  return date.toLocaleDateString("vi-VN");
 }
 
 function primaryDesk(kind: string | null): RfqQuoteRecord["desk"] | null {
@@ -170,7 +163,6 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const canCreateContract = contractRoles.includes(user.role);
   const contentEditMode = canContent ? "content" as const : "none" as const;
   const [rows, setRows] = useState<RfqQuoteRecord[]>([]);
-  const [listLoading, setListLoading] = useState(true);
   const rowsWithTotals = useMemo(() => rows.map((row) => ({
     row,
     sourcingTotal: row.desk === "sourcing" && quoteIssued(row.quoteStatus) ? quoteVndAmount(row, "sourcing") : null,
@@ -178,8 +170,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
       ? (quoteIssued(row.quoteStatus) ? quoteVndAmount(row, "logistics") : null)
       : row.logisticsSheet && quoteIssued(logisticsQuote(row)?.quoteStatus) ? quoteVndAmount(logisticsQuote(row), "logistics") : null,
   })), [rows]);
-  const [potentialSearch, setPotentialSearch] = useState("");
-  const [potentialChoice, setPotentialChoice] = useState<PotentialRecord | null>(null);
+  const [potentials, setPotentials] = useState<PotentialRecord[]>([]);
   const [error, setError] = useState<string>();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [formError, setFormError] = useState<string>();
@@ -198,18 +189,13 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const [outcomePending, setOutcomePending] = useState(false);
   const [returning, setReturning] = useState<RfqQuoteRecord | null>(null);
   const quoteRequest = useRef(0);
-  const loadedListPath = useRef<string | null>(null);
-  const potentialData = useListData<PotentialRecord>(crmPath("/api/crm/potentials", lane), "potentials", { q: potentialSearch }, "Không tải được khách hàng tiềm năng", true, Boolean(draft));
-  const potentials = potentialChoice && !potentialData.rows.some(row => row.id === potentialChoice.id) ? [potentialChoice, ...potentialData.rows] : potentialData.rows;
+  const potentialRequest = useRef(0);
   const filters = useAppliedSearch({ q: "", from: "", to: "", quoteStatus: "", contractStatus: "", customerKind: "", deskFilter: "" });
-  const paging = useServerPagination(lane + JSON.stringify(filters.applied), "quote");
-  const { query: pageQuery, receive: receivePage } = paging;
   const highlightId = useFocusRow(rows, lane, canPick, setLane, { refTypes: ["quote"] });
 
   const loadQuotes = useCallback(() => {
     const rangeError = dateRangeError(filters.applied.from, filters.applied.to);
     if (rangeError) {
-      setListLoading(false);
       setError(rangeError);
       return;
     }
@@ -221,16 +207,17 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
       customerKind: filters.applied.customerKind,
       deskFilter: filters.applied.deskFilter,
     });
-    const path = `${crmPath("/api/crm/rfq-quotes", lane)}${query}${pageQuery}`;
-    // Keep the current records visible when refreshing the same list.
-    setListLoading(loadedListPath.current !== path);
-    api<{ quotes: RfqQuoteRecord[]; pagination: PageInfo }>(path)
-      .then((body) => { if (quoteRequest.current === id) { loadedListPath.current = path; setRows(body.quotes); receivePage(body.pagination); } })
-      .catch((err: unknown) => { if (quoteRequest.current === id) setError(err instanceof ApiError ? err.message : "Không tải được báo giá"); })
-      .finally(() => { if (quoteRequest.current === id) setListLoading(false); });
-  }, [filters.applied, lane, pageQuery, receivePage]);
+    api<{ quotes: RfqQuoteRecord[] }>(`${crmPath("/api/crm/rfq-quotes", lane)}${query}`)
+      .then((body) => { if (quoteRequest.current === id) setRows(body.quotes); })
+      .catch((err: unknown) => { if (quoteRequest.current === id) setError(err instanceof ApiError ? err.message : "Không tải được báo giá"); });
+  }, [filters.applied, lane]);
 
-  const loadPotentials = potentialData.reload;
+  const loadPotentials = useCallback(() => {
+    const id = ++potentialRequest.current;
+    api<{ potentials: PotentialRecord[] }>(crmPath("/api/crm/potentials", lane))
+      .then((body) => { if (potentialRequest.current === id) setPotentials(body.potentials); })
+      .catch((err: unknown) => { if (potentialRequest.current === id) setError(err instanceof ApiError ? err.message : "Không tải được khách hàng tiềm năng"); });
+  }, [lane]);
 
   const load = useCallback(() => {
     loadQuotes();
@@ -240,6 +227,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const excel = useExcelImport({ kind: "quotes", lane, allLanes: canPick, enabled: canWrite, onDone: load });
 
   useEffect(() => {
+    setRows([]);
     setDraft(null);
     setRemoving(null);
     setOutcomeQuote(null);
@@ -247,6 +235,10 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
     loadQuotes();
   }, [loadQuotes]);
 
+  useEffect(() => {
+    setPotentials([]);
+    loadPotentials();
+  }, [loadPotentials]);
 
   /** Sourcing, Logistics hoặc Sale gửi qua lại: tải lại báo giá và khách tiềm năng mỗi 30 giây, và ngay khi có thông báo mới. */
   usePolling(load);
@@ -269,8 +261,6 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const selected = potentials.find((row) => row.id === draft?.potentialId);
 
   const openCreate = () => {
-    setPotentialSearch("");
-    setPotentialChoice(null);
     setDraft({ id: null, potentialId: "", desk: null });
     setFormError(undefined);
   };
@@ -458,7 +448,6 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
       {error && <InlineAlert className="mb-4">{error}</InlineAlert>}
       {excel.banner}
       <ListSearchBar
-        tabs={<CustomerKindTabs value={filters.applied.customerKind} onChange={(value) => filters.select("customerKind", value)} />}
         q={filters.draft.q}
         from={filters.draft.from}
         to={filters.draft.to}
@@ -466,12 +455,13 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
         onFrom={(value) => filters.set("from", value)}
         onTo={(value) => filters.set("to", value)}
         onSearch={filters.search}
-        onReset={filters.reset} activeCount={filters.activeCount}
-        dateLabel="Ngày yêu cầu từ"
+        onReset={filters.reset}
+        dateLabel="Từ ngày"
       >
         <FilterSelect id="rfq-desk" label="Bàn" value={filters.draft.deskFilter} onChange={(value) => filters.set("deskFilter", value)} options={Object.entries(deskLabels)} />
         <FilterSelect id="rfq-status" label="Trạng thái" value={filters.draft.quoteStatus} onChange={(value) => filters.set("quoteStatus", value)} options={quoteStatusOptions} />
         <FilterSelect id="rfq-contract" label="Hợp đồng" value={filters.draft.contractStatus} onChange={(value) => filters.set("contractStatus", value)} options={contractStatusOptions} />
+        <FilterSelect id="rfq-kind" label="Loại khách" value={filters.draft.customerKind} onChange={(value) => filters.set("customerKind", value)} options={customerKindOptions} />
       </ListSearchBar>
       <TableHScroll stickyIdentity>
         <table className="w-full min-w-[1600px] text-sm">
@@ -479,7 +469,6 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
             <tr className="border-b text-left text-muted-foreground">
               <th className="whitespace-nowrap px-3 py-2 font-medium">Mã</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Khách</th>
-              <CrmContactHeaders />
               <th className="whitespace-nowrap px-3 py-2 font-medium">Loại khách</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hàng hóa</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Ngành hàng</th>
@@ -491,20 +480,19 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
               <th className="whitespace-nowrap px-3 py-2 font-medium">Tổng (VND)</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hợp đồng</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Lý do không/chưa chốt</th>
-              <th className="whitespace-nowrap px-3 py-2 font-medium">Ngày yêu cầu báo giá</th>
+              <th className="whitespace-nowrap px-3 py-2 font-medium">Ngày</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            {listLoading && <tr><td colSpan={15 + crmContactColumns.length} role="status" className="px-3 py-8 text-center text-muted-foreground">Đang tải…</td></tr>}
-            {!listLoading && rows.length === 0 && (
-              <tr><td colSpan={15 + crmContactColumns.length} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : `Chưa có báo giá trên tuyến ${laneName(lane)}.`}</td></tr>
+            {rows.length === 0 && (
+              <tr><td colSpan={15} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : `Chưa có báo giá trên tuyến ${laneName(lane)}.`}</td></tr>
             )}
-            {(listLoading ? [] : rowsWithTotals).map(({ row, sourcingTotal, logisticsTotal }) => {
+            {rowsWithTotals.map(({ row, sourcingTotal, logisticsTotal }) => {
               const canHandleRow = canHandleCrm(user, row);
               const canWriteRow = canWrite && canHandleRow;
               const logistics = isCombinedSourcing(row) ? logisticsQuote(row) : null;
-              const printSource = printableRfqQuote(row) ?? saleDraftQuote(row);
+              const printSource = printableRfqQuote(row) ?? (logistics ? printableRfqQuote(logistics) : null);
               return (
               <tr
                 key={row.id}
@@ -516,7 +504,6 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                   <p>{row.customerName || "—"}</p>
                   <p className="text-xs text-muted-foreground">{row.leadCode}</p>
                 </td>
-                <CrmContactCells contacts={row.contacts} />
                 <td className="px-3 py-3"><CustomerKindBadge value={row.customerKind} /></td>
                 <td className="max-w-56 truncate px-3 py-3" title={row.goods ?? undefined}>{row.goods || "—"}</td>
                 <td className="max-w-56 truncate px-3 py-3" title={labelOf(industryCategoryOptions, row.industry)}>{labelOf(industryCategoryOptions, row.industry)}</td>
@@ -568,7 +555,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                     )}
                   </div>
                 </td>
-                <td className="px-3 py-3">{shownDate(row.requestedAt ?? row.createdAt)}</td>
+                <td className="px-3 py-3">{shownDate(row.createdAt)}</td>
                 <td className="px-3 py-3">
                   <RowMenu
                     label={`Thao tác ${row.code}`}
@@ -582,7 +569,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                           icon: <Icon />,
                           onClick: () => {
                             if (!printSource) {
-                              setError(quoteOutputProblem(row) ?? quoteOutputText[action].noSheet);
+                              setError(quoteOutputText[action].noSheet);
                               return;
                             }
                             setOutput({ action, source: printSource });
@@ -620,7 +607,6 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
           </tbody>
         </table>
       </TableHScroll>
-      <ServerPagination paging={paging} loading={listLoading} />
 
       <Dialog open={draft !== null} onOpenChange={(open) => { if (!open) setDraft(null); }}>
         <DialogContent className="sm:max-w-lg">
@@ -636,14 +622,11 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                 required
                 hint={`Chỉ khách tuyến ${laneName(lane)}${draft.desk ? `, cùng bàn ${deskLabels[draft.desk]}` : ""}.`}
               >
-                <Input aria-label="Tìm khách hàng tiềm năng" placeholder="Tìm mã, tên, SĐT…" value={potentialSearch} maxLength={200} onChange={event => setPotentialSearch(event.target.value)} />
-                <NativeSelect id="rfq-potential" value={draft.potentialId} onChange={(event) => { setPotentialChoice(potentials.find(row => row.id === event.target.value) ?? null); setDraft({ ...draft, potentialId: event.target.value }); }}>
+                <NativeSelect id="rfq-potential" value={draft.potentialId} onChange={(event) => setDraft({ ...draft, potentialId: event.target.value })}>
                   <option value="">Chọn khách</option>
                   {choices.map((row) => <option key={row.id} value={row.id}>{optionLabel(row)}</option>)}
                 </NativeSelect>
               </Field>
-              <ServerPagination paging={potentialData.paging} loading={potentialData.loading} />
-              {potentialData.error && <InlineAlert>{potentialData.error}</InlineAlert>}
               {choices.length === 0 && (
                 <p className="text-sm text-muted-foreground">Chưa có khách hàng tiềm năng phù hợp trên tuyến {laneName(lane)}.</p>
               )}

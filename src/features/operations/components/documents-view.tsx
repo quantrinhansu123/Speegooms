@@ -75,15 +75,15 @@ export function DocumentsView() {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.docId.localeCompare(a.docId))
     .filter((d) => (!status || d.status === status) && matchesQuery(query, d.shipmentId, d.orderId, docTypeLabels[d.type], d.fileName));
   const listTools = useListTools(filtered, { filename: "speego-documents.csv", name: (r) => r.fileName ?? r.type, date: (r) => r.updatedAt, dateLabel: "Ngày cập nhật", columns: [{ label: "Mã", value: (r) => r.docId }, { label: "Tên / nội dung", value: (r) => r.fileName ?? r.type }, { label: "Ngày cập nhật", value: (r) => r.updatedAt }, { label: "order_id", value: (r) => r.orderId }, { label: "shipment_id", value: (r) => r.shipmentId }, { label: "status", value: (r) => r.status }] });
-  const paging = usePagination(listTools.rows, 20, listTools.resetKey);
+  const paging = usePagination(listTools.rows, 15, listTools.resetKey);
   const pending = ops.documents.filter((d) => d.status === "cho-duyet").length;
   const missing = ops.documents.filter((d) => d.status === "thieu").length;
 
   return (
     <>
       <PageHeader title="Chứng từ" description={`Chứng từ các lô hàng: ${pending} chờ duyệt, ${missing} còn thiếu. Tải lên chỉ ghi tên file (demo), không lưu tệp thật.`} />
-      <div className="mb-4 flex flex-wrap items-end gap-x-3 gap-y-4">
-        <div className="relative w-full shrink-0 sm:w-64">
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 shadow-xs">
+        <div className="relative min-w-60 flex-1">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Tìm chứng từ" placeholder="Tìm lô hàng, đơn hàng, loại chứng từ, file…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-10 pl-8" />
         </div>

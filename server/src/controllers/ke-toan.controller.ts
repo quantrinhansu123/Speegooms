@@ -1,7 +1,6 @@
 import type { Request, Response } from "express";
 import { AppError } from "../lib/errors";
-import { readPagination } from "../lib/pagination";
-import { readExpenseSearch, readPaymentSearch, readPayrollSearch, readLedgerSearch, readLedgerOrderQuery, readLedgerReportGroup } from "../search/parse-list-search";
+import { readExpenseSearch, readPaymentSearch, readPayrollSearch } from "../search/parse-list-search";
 import type { KeToanService } from "../services/ke-toan.service";
 
 function actorName(req: Request): string {
@@ -13,33 +12,14 @@ function actorName(req: Request): string {
 export class KeToanController {
   constructor(private readonly keToan: KeToanService) {}
 
-  listLedgerCounterparties = async (_req: Request, res: Response) => {
-    res.status(200).json({ counterparties: await this.keToan.listLedgerCounterparties() });
+  listLedger = async (_req: Request, res: Response) => {
+    res.status(200).json({ entries: await this.keToan.listLedger() });
   };
-
-  listReceivingAccounts = async (_req: Request, res: Response) => {
-    res.status(200).json({ accounts: await this.keToan.listReceivingAccounts() });
+  listStatements = async (_req: Request, res: Response) => {
+    res.status(200).json({ statements: await this.keToan.listStatements() });
   };
-  createReceivingAccount = async (req: Request, res: Response) => {
-    res.status(201).json({ account: await this.keToan.createReceivingAccount(req.body.name) });
-  };
-  listLedger = async (req: Request, res: Response) => {
-    const result = await this.keToan.pageLedger(readLedgerSearch(req), readPagination(req));
-    res.status(200).json({ entries: result.rows, pagination: result.pagination });
-  };
-  listLedgerReport = async (req: Request, res: Response) => {
-    const result = await this.keToan.pageLedgerReport(readLedgerSearch(req), readLedgerReportGroup(req), readPagination(req));
-    res.status(200).json({ report: result.rows, pagination: result.pagination });
-  };
-  listStatements = async (req: Request, res: Response) => {
-    const candidateFor = req.query.candidateFor;
-    if (candidateFor !== undefined && (typeof candidateFor !== "string" || !/^[0-9a-f-]{36}$/i.test(candidateFor))) throw new AppError(400, "VALIDATION_ERROR", "Khoản thu chi không hợp lệ");
-    const result = await this.keToan.pageStatements(readPagination(req), candidateFor);
-    res.status(200).json({ statements: result.rows, pagination: result.pagination });
-  };
-  listLedgerOrders = async (req: Request, res: Response) => {
-    const result = await this.keToan.pageLedgerOrders(readLedgerOrderQuery(req), readPagination(req));
-    res.status(200).json({ orders: result.rows, pagination: result.pagination });
+  listLedgerOrders = async (_req: Request, res: Response) => {
+    res.status(200).json({ orders: await this.keToan.listLedgerOrders() });
   };
   createStatement = async (req: Request, res: Response) => {
     res.status(201).json({ statement: await this.keToan.createStatement(req.body) });
@@ -67,8 +47,7 @@ export class KeToanController {
   };
 
   listPayments = async (req: Request, res: Response) => {
-    const result = await this.keToan.pagePayments(readPaymentSearch(req), readPagination(req));
-    res.status(200).json({ payments: result.rows, pagination: result.pagination });
+    res.status(200).json({ payments: await this.keToan.listPayments(readPaymentSearch(req)) });
   };
 
   createPayment = async (req: Request, res: Response) => {
@@ -76,8 +55,7 @@ export class KeToanController {
   };
 
   listPayroll = async (req: Request, res: Response) => {
-    const result = await this.keToan.pagePayroll(readPayrollSearch(req), readPagination(req));
-    res.status(200).json({ payroll: result.rows, pagination: result.pagination });
+    res.status(200).json({ payroll: await this.keToan.listPayroll(readPayrollSearch(req)) });
   };
 
   createPayroll = async (req: Request, res: Response) => {
@@ -85,8 +63,7 @@ export class KeToanController {
   };
 
   listExpenses = async (req: Request, res: Response) => {
-    const result = await this.keToan.pageExpenses(readExpenseSearch(req), readPagination(req));
-    res.status(200).json({ expenses: result.rows, pagination: result.pagination });
+    res.status(200).json({ expenses: await this.keToan.listExpenses(readExpenseSearch(req)) });
   };
 
   createExpense = async (req: Request, res: Response) => {

@@ -2,7 +2,6 @@
 
 # dependencies
 /node_modules
-/.local/
 node_modules/
 /.pnp
 .pnp.*
@@ -46,6 +45,3 @@ next-env.d.ts
 
 # local agent instructions
 /AGENTS.md
-
-# Local Marketing reference workbooks and platform exports
-/docs/resources/

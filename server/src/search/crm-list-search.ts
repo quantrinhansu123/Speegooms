@@ -5,9 +5,6 @@ import { ExactMatchCriterion } from "./exact-match-criterion";
 import { SearchBuilder } from "./search-builder";
 import { sql, trustedSql, type SqlExpression } from "./sql-expression";
 import { TextSearchCriterion } from "./text-search-criterion";
-import { dataLakeDate } from "../lib/datalake-date";
-
-export const CONTRACT_DATA_LAKE_DATE_SQL = `case when h.du_lieu_nhap_cu->>'source' = 'DATA_LAKE' then date '${dataLakeDate}' end`;
 
 export interface MessageListSearch extends ListSearch {
   status: string;
@@ -15,8 +12,6 @@ export interface MessageListSearch extends ListSearch {
   demand: string;
   customerType: string;
   market: string;
-  saleName?: string;
-  processingStatus?: string;
   /** Chỉ lấy mess do người này tạo. Đặt ở service theo vai trò, không đọc từ query string. */
   creatorId?: string;
 }
@@ -42,13 +37,11 @@ export interface QuoteListSearch extends ListSearch {
   quoteIds?: readonly string[];
   /** Admin xem toàn bộ Logistics. Chỉ đặt tại service, không đọc từ query string. */
   unlimited?: boolean;
-  mode?: string;
 }
 
 export interface ContractListSearch extends ListSearch {
   opsStatus: string;
   accountingStatus: string;
-  customerKind?: string;
   /** Chỉ dùng nội bộ (trang theo dõi), không đọc từ query string. */
   quoteIds?: readonly string[];
 }
@@ -82,10 +75,6 @@ export function messageSearch(input: MessageListSearch): SearchBuilder {
     .add(new ExactMatchCriterion(sql("m.nhu_cau::text"), input.demand))
     .add(new ExactMatchCriterion(sql("m.loai_khach_hang::text"), input.customerType))
     .add(new ExactMatchCriterion(sql("m.thi_truong"), input.market))
-    .add({ apply: (query) => { // một người có thể được lưu bằng vài dạng tên, ngăn cách bằng "|"
-      const names = (input.saleName ?? "").split("|").map((name) => name.trim().toLowerCase()).filter(Boolean);
-      if (names.length) query.where(`lower(btrim(m.nhan_vien_ban)) = any(${query.param(names)}::text[])`);
-    } })
     .add(new ExactMatchCriterion(sql("m.nguoi_tao_id"), input.creatorId ?? ""));
 }
 
@@ -111,10 +100,10 @@ export function potentialSearch(input: PotentialListSearch): SearchBuilder {
     .add(new AnyMatchCriterion(sql("l.nhom_khach::text"), input.allowedKinds === null ? undefined : input.allowedKinds));
 }
 
-export function quoteSearch(input: QuoteListSearch, statusColumn: SqlExpression, contractColumn: SqlExpression, dateColumn: SqlExpression = sql("q.tao_luc")): SearchBuilder {
+export function quoteSearch(input: QuoteListSearch, statusColumn: SqlExpression, contractColumn: SqlExpression): SearchBuilder {
   return new SearchBuilder()
     .add(new TextSearchCriterion(input.q, quoteTextColumns))
-    .add(new DateRangeCriterion(dateColumn, input.from, input.to, "timestamp"))
+    .add(new DateRangeCriterion(sql("q.tao_luc"), input.from, input.to, "timestamp"))
     .add(new ExactMatchCriterion(statusColumn, input.quoteStatus))
     .add(new ExactMatchCriterion(contractColumn, input.contractStatus))
     .add(new ExactMatchCriterion(sql("l.nhom_khach::text"), input.customerKind))
@@ -175,16 +164,16 @@ const contractTextColumns = [
 
 export function contractSearch(view: "sale" | "ops" | "accounting", input: ContractListSearch): SearchBuilder {
   const signedOn = view === "sale"
-    ? "h.ngay_ky"
+    ? sql("h.ngay_ky")
     : view === "ops"
-      ? "(ban_gui_van_hanh->>'signedOn')::date"
-      : "coalesce(nullif(ban_gui_ke_toan->>'signedOn', '')::date, h.ngay_ky)";
+      ? sql("(ban_gui_van_hanh->>'signedOn')::date")
+      : sql("(ban_gui_ke_toan->>'signedOn')::date");
   const accountingStatus = view === "accounting"
     ? sql("h.trang_thai_ke_toan::text")
     : sql("ban_gui_xac_nhan->>'accountingStatus'");
   return new SearchBuilder()
     .add(new TextSearchCriterion(input.q, contractTextColumns))
-    .add(new DateRangeCriterion(trustedSql(`coalesce(${CONTRACT_DATA_LAKE_DATE_SQL}, ${signedOn})`), input.from, input.to, "date"))
+    .add(new DateRangeCriterion(signedOn, input.from, input.to, "date"))
     .add(new ExactMatchCriterion(sql("h.trang_thai_van_hanh"), input.opsStatus))
     .add(new ExactMatchCriterion(accountingStatus, input.accountingStatus))
     .add(new AnyMatchCriterion(sql("h.ma_bao_gia"), input.quoteIds, "uuid"));

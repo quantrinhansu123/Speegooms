@@ -3,11 +3,8 @@ import {
   customerTypeSchema,
   expenseStatuses,
   leadSourceSchema,
-  ledgerCategories,
-  ledgerReportGroups,
   listSearchSchema,
   messageClassificationSchema,
-  messageProcessingOptions,
   messageDemandSchema,
   opsStatusOptions,
   paymentPayeeKinds,
@@ -17,12 +14,11 @@ import {
   quoteStatusSchema,
   contractQuoteStatusSchema,
   type ListSearch,
-  type LedgerReportGroup,
 } from "@speego/shared";
 import type { Request } from "express";
 import { AppError } from "../lib/errors";
 import type { ContractListSearch, MessageListSearch, PotentialListSearch, QuoteListSearch } from "./crm-list-search";
-import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch, LedgerListSearch } from "./ke-toan-list-search";
+import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch } from "./ke-toan-list-search";
 
 const messageStatuses = ["NEW", "CONTACTED", "QUALIFIED", "CONVERTED", "LOST", "DORMANT"] as const;
 const accountingStatuses = ["DA_HOAN_THANH_COC", "DA_HOAN_THANH_THANH_TOAN", "CHUA_HOAN_THANH_COC", "CHUA_HOAN_THANH_THANH_TOAN"] as const;
@@ -61,8 +57,6 @@ export function readMessageSearch(req: Request): MessageListSearch {
     demand: oneOf(req, "demand", messageDemandSchema.options),
     customerType: oneOf(req, "customerType", customerTypeSchema.options),
     market: queryText(req, "market").trim(),
-    saleName: queryText(req, "saleName").trim().slice(0, 2000),
-    processingStatus: oneOf(req, "processingStatus", messageProcessingOptions.map(([value]) => value)),
   };
 }
 
@@ -81,7 +75,6 @@ export function readQuoteSearch(req: Request): QuoteListSearch {
     ...readListSearch(req),
     quoteStatus: oneOf(req, "quoteStatus", quoteStatusSchema.options),
     contractStatus: oneOf(req, "contractStatus", contractQuoteStatusSchema.options),
-    mode: oneOf(req, "mode", ["AIR", "LCL", "FCL"]),
     customerKind: oneOf(req, "customerKind", customerKindSchema.options),
   };
 }
@@ -104,25 +97,6 @@ export function readPayrollSearch(req: Request): PayrollListSearch {
   return { ...readListSearch(req), department: queryText(req, "department").trim().slice(0, 120) };
 }
 
-export function readLedgerSearch(req: Request): LedgerListSearch {
-  const reportMonth = queryText(req, "reportMonth").trim();
-  if (reportMonth && reportMonth !== "missing" && !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(reportMonth)) {
-    throw new AppError(400, "VALIDATION_ERROR", "Tháng báo cáo không hợp lệ");
-  }
-  return { ...readListSearch(req), kind: oneOf(req, "kind", ["THU", "CHI"]), category: oneOf(req, "category", ledgerCategories),
-    dateField: oneOf(req, "dateField", ["transaction"]), counterparty: queryText(req, "counterparty").trim().slice(0, 4000),
-    receivingAccount: queryText(req, "receivingAccount").trim().slice(0, 205), internal: oneOf(req, "scope", ["internal"]) === "internal",
-    reportMonth, customerKey: queryText(req, "customerKey").trim() };
-}
-
-export function readLedgerReportGroup(req: Request): LedgerReportGroup {
-  return (oneOf(req, "group", ledgerReportGroups) || "month") as LedgerReportGroup;
-}
-
-export function readLedgerOrderQuery(req: Request): string {
-  return readListSearch(req).q;
-}
-
 export function readExpenseSearch(req: Request): ExpenseListSearch {
   return {
     ...readListSearch(req),
@@ -136,6 +110,5 @@ export function readContractSearch(req: Request): ContractListSearch {
     ...readListSearch(req),
     opsStatus: oneOf(req, "opsStatus", opsStatusOptions),
     accountingStatus: oneOf(req, "accountingStatus", accountingStatuses),
-    customerKind: oneOf(req, "customerKind", ["SOURCING", "LOGISTICS"]),
   };
 }

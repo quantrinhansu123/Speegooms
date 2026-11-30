@@ -1,9 +1,7 @@
 import type { Request, Response } from "express";
-import { dataLanhListSchema } from "@speego/shared";
 import type { PostgresDataLanhRepository } from "../adapters/postgres/data-lanh.repository";
 import { AppError } from "../lib/errors";
 import type { NotificationService } from "../services/notification.service";
-import { dataLanhWorkbook, importDataLanhWorkbook } from "../services/data-lanh-excel";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -18,32 +16,18 @@ export class DataLanhController {
     return this.repo;
   }
 
-  /** Admin, Ban GĐ và trưởng Sale Global thấy tất cả; người khác chỉ thấy khách được giao hoặc được bàn giao cho mình. */
+  /** Admin và Ban GĐ thấy tất cả; người khác chỉ thấy khách được giao hoặc được bàn giao cho mình. */
   private scope(req: Request): string | null {
     if (!req.user) throw new AppError(401, "UNAUTHENTICATED", "Chưa đăng nhập");
-    return req.user.role === "admin" || req.user.role === "ban-gd" || req.user.role === "sale-global-lead" ? null : req.user.id;
+    return req.user.role === "admin" || req.user.role === "ban-gd" ? null : req.user.id;
   }
 
   list = async (req: Request, res: Response) => {
-    const search = dataLanhListSchema.safeParse(req.query);
-    if (!search.success) throw new AppError(422, "VALIDATION_ERROR", "Bộ lọc hoặc phân trang không hợp lệ");
-    res.status(200).json(await this.ready().listPage(this.scope(req), search.data));
+    res.status(200).json({ rows: await this.ready().list(this.scope(req)) });
   };
 
   sales = async (_req: Request, res: Response) => {
     res.status(200).json({ sales: await this.ready().listSales() });
-  };
-
-  recipients = async (_req: Request, res: Response) => {
-    res.status(200).json({ recipients: await this.ready().listRecipients() });
-  };
-
-  addRecipient = async (req: Request, res: Response) => {
-    res.status(200).json(await this.ready().changeRecipient(req.body.userId, "add"));
-  };
-
-  removeRecipient = async (req: Request, res: Response) => {
-    res.status(200).json(await this.ready().changeRecipient(req.body.userId, "remove"));
   };
 
   handover = async (req: Request, res: Response) => {
@@ -60,21 +44,7 @@ export class DataLanhController {
   };
 
   create = async (req: Request, res: Response) => {
-    res.status(201).json({ row: await this.ready().create(req.body, this.scope(req)) });
-  };
-
-  exportExcel = async (req: Request, res: Response) => {
-    const rows = req.query.template === "1" ? [] : await this.ready().list(this.scope(req), null);
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", 'attachment; filename="data-khach-hang.xlsx"');
-    res.status(200).send(await dataLanhWorkbook(rows));
-  };
-
-  importExcel = async (req: Request, res: Response) => {
-    if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new AppError(422, "VALIDATION_ERROR", "Chọn file Excel .xlsx");
-    const repo = this.ready();
-    const ownerId = this.scope(req);
-    res.status(200).json(await importDataLanhWorkbook(req.body, inputs => repo.importRows(inputs, ownerId)));
+    res.status(201).json({ row: await this.ready().create(req.body) });
   };
 
   remove = async (req: Request, res: Response) => {

@@ -78,23 +78,6 @@ const files = [
   "051_customer_feedback.sql",
   "052_wp_customer_accounts.sql",
   "053_hop_dong_tai_lieu.sql",
-  "050_ledger_receiving_accounts.sql",
-  "051_hop_dong_ten_khach_hang.sql",
-  "052_mess_processing_status.sql",
-  "053_sale_global_lead.sql",
-  "069_marketing.sql",
-  "070_marketing_assignment_roles.sql",
-  "071_department_kpis.sql",
-  "072_marketing_kpi_settings.sql",
-  "073_lead_brand_self_sourced.sql",
-  "074_dau_moc_du_lieu_cu.sql",
-  "075_hop_dong_nguoi_tao.sql",
-  "076_thu_chi_noi_bo.sql",
-  "077_hop_dong_thanh_toan_vuot.sql",
-  "078_muc_tieu_theo_nguoi.sql",
-  "079_lien_ket_sale_du_lieu_cu.sql",
-  "080_muc_tieu_ma_chi_tieu.sql",
-  "081_mess_dia_chi.sql",
 ];
 
 await client.connect();

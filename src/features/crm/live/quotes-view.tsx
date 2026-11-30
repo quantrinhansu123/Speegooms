@@ -1,17 +1,13 @@
 "use client";
 
-import type { PageInfo } from "@speego/shared";
-import { ServerPagination, useServerPagination } from "@/components/shared/server-pagination";
-
-import { quoteMarkupPercent, canViewQuoteOriginalPrice, logisticsQuoteFinancials, isCombinedSourcing } from "@speego/shared";
+import { isCombinedSourcing } from "@speego/shared";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileText, Pencil, Trash2 } from "lucide-react";
-import { canEditQuoteDesk, quoteTemplateSchema, type AssignmentMember, type CrmLane, type QuoteDesk, type UpdateQuoteInput } from "@speego/shared";
+import { canEditQuoteDesk, quoteTemplateSchema, type CrmLane, type QuoteDesk, type UpdateQuoteInput } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
-import { CrmContactCells, CrmContactHeaders, crmContactColumns } from "../components/crm-contact-columns";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -21,21 +17,21 @@ import { usePolling } from "@/lib/use-polling";
 import { useNotificationRefresh } from "@/features/notifications/notifications-changed";
 import { FOCUS_ROW_CLASS, useFocusRow } from "@/features/notifications/use-focus-row";
 import { ApiError, api } from "@/lib/api";
-import { formatMoneyGrouped } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { AssignmentDialog, TransferQuoteDialog } from "./assignment-dialog";
+import { AssignmentDialog } from "./assignment-dialog";
 import { QuoteEditor } from "./quote-editor";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
-import { CustomerKindTabs, dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
+import { dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
 import { QuoteLanguageDialog, quoteOutputText, type QuoteOutputAction } from "./quote-language-dialog";
 import { quoteOutputRunners } from "./quote-output";
-import { printableRfqQuote, quoteOutputProblem, quoteRecordMissing } from "./quote-sheet";
+import { quoteRecordMissing } from "./quote-sheet";
 import { RowMenu } from "./row-menu";
 import { QuoteTracking } from "./quote-tracking";
 import { TableHScroll } from "./table-h-scroll";
 import { ContractStatusBadge, CustomerKindBadge, QuoteStatusBadge, ValidityBadge } from "./status-badges";
 import {
   contractStatusOptions,
+  customerKindOptions,
   quoteStatusOptions,
   type QuoteRecord,
   type QuoteTemplateRecord,
@@ -48,23 +44,13 @@ const titles: Record<QuoteDesk, string> = {
 
 type DeskQuote = QuoteRecord & { lane: CrmLane };
 
-const reportMetrics = [
-  ["requests", "Yêu cầu báo giá"],
-  ["returned", "Báo giá đã trả cho Sale"],
-  ["unanswered", "Yêu cầu chưa được đáp ứng"],
-  ["closing", "Đang chốt"],
-  ["deposited", "Đã cọc"],
-  ["rejected", "Khách không đồng ý / Không đặt"],
-  ["potential", "Tiềm năng"],
-] as const;
-
 function shownDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  return date.toLocaleDateString("vi-VN");
 }
 
-export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; report?: boolean }) {
+export function QuoteDeskView({ desk }: { desk: QuoteDesk }) {
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane();
   const canViewAllLanes = user.role === "admin" && desk === "logistics";
@@ -72,15 +58,14 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
   const showAllLanes = canViewAllLanes && allLanes;
   const selectedLane = showAllLanes ? "all" : lane;
   const loadVersion = useRef(0);
-  const loadedListPath = useRef<string | null>(null);
   const canOps = canEditQuoteDesk(user.role, desk);
   /** Logistics xem bàn Sourcing (khách thuần sourcing) chỉ đọc; Sale sửa nội dung ở màn RFQ. */
   const editMode = canOps ? ("full" as const) : ("none" as const);
   const [rows, setRows] = useState<DeskQuote[]>([]);
-  const [listLoading, setListLoading] = useState(true);
   const [templates, setTemplates] = useState<QuoteTemplateRecord[]>([]);
+  /** quoteId → người được chia đơn (chia xoay vòng giữa nhân sự Vận hành). */
+  const [assignees, setAssignees] = useState<Record<string, { id: string; name: string }>>({});
   const [assignmentOpen, setAssignmentOpen] = useState(false);
-  const [transferring, setTransferring] = useState<DeskQuote | null>(null);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -94,17 +79,13 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
   const [output, setOutput] = useState<{ action: QuoteOutputAction; row: QuoteRecord } | null>(null);
   const [quoteError, setQuoteError] = useState<string>();
   const [modeFilter, setModeFilter] = useState("");
-  const [members, setMembers] = useState<AssignmentMember[]>([]);
-  const filters = useAppliedSearch({ q: "", from: "", to: "", quoteStatus: "", contractStatus: "", customerKind: "", assignee: "" });
-  const paging = useServerPagination(lane + JSON.stringify(filters.applied) + selectedLane + desk + modeFilter, "quote");
-  const { query: pageQuery, receive: receivePage } = paging;
+  const filters = useAppliedSearch({ q: "", from: "", to: "", quoteStatus: "", contractStatus: "", customerKind: "" });
   const highlightId = useFocusRow(rows, lane, canPick, setLane, { refTypes: ["quote"] });
 
   const loadQuotes = useCallback(() => {
     const version = ++loadVersion.current;
     const rangeError = dateRangeError(filters.applied.from, filters.applied.to);
     if (rangeError) {
-      setListLoading(false);
       setError(rangeError);
       return;
     }
@@ -113,18 +94,18 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
       quoteStatus: filters.applied.quoteStatus,
       contractStatus: filters.applied.contractStatus,
       customerKind: filters.applied.customerKind,
-      assignee: filters.applied.assignee,
-      mode: desk === "logistics" ? modeFilter : "",
-      allLanes: selectedLane === "all" ? "1" : "",
     });
-    const path = `${crmPath(`/api/crm/quotes?desk=${desk}`, selectedLane === "all" ? "vn" : selectedLane)}${query}${pageQuery}`;
-    // Keep the current records visible when refreshing the same list.
-    setListLoading(loadedListPath.current !== path);
-    api<{ quotes: DeskQuote[]; pagination: PageInfo }>(path)
-      .then((body) => { if (version === loadVersion.current) { loadedListPath.current = path; setRows(body.quotes); receivePage(body.pagination); } })
-      .catch((err: unknown) => { if (version === loadVersion.current) setError(err instanceof ApiError ? err.message : "Không tải được báo giá"); })
-      .finally(() => { if (version === loadVersion.current) setListLoading(false); });
-  }, [desk, filters.applied, selectedLane, modeFilter, pageQuery, receivePage]);
+    const lanes: CrmLane[] = selectedLane === "all" ? ["vn", "global"] : [selectedLane];
+    Promise.all(lanes.map(async (quoteLane) => {
+      const body = await api<{ quotes: QuoteRecord[] }>(`${crmPath(`/api/crm/quotes?desk=${desk}`, quoteLane)}${query}`);
+      return body.quotes.map((row) => ({ ...row, lane: quoteLane }));
+    }))
+      .then((groups) => { if (version === loadVersion.current) setRows(groups.flat().sort((left, right) => right.createdAt.localeCompare(left.createdAt))); })
+      .catch((err: unknown) => { if (version === loadVersion.current) setError(err instanceof ApiError ? err.message : "Không tải được báo giá"); });
+    Promise.all(lanes.map((quoteLane) => api<{ assignees: Record<string, { id: string; name: string }> }>(`/api/chia-don/${desk}/assignees?lane=${quoteLane}`)))
+      .then((bodies) => { if (version === loadVersion.current) setAssignees(Object.assign({}, ...bodies.map((body) => body.assignees))); })
+      .catch(() => undefined); // cột người phụ trách chỉ là thông tin thêm, lỗi thì để trống
+  }, [desk, filters.applied, selectedLane]);
 
   const loadTemplates = useCallback(() => {
     if (!canOps) return;
@@ -135,11 +116,8 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
 
   useEffect(() => {
     loadQuotes();
-  }, [loadQuotes]);
-  useEffect(() => { loadTemplates(); }, [loadTemplates]);
-  useEffect(() => {
-    api<{ members: AssignmentMember[] }>(`/api/chia-don/${desk}/members`).then((body) => setMembers(body.members)).catch(() => undefined); // chỉ để dựng bộ lọc
-  }, [desk]);
+    loadTemplates();
+  }, [loadQuotes, loadTemplates]);
 
   useNotificationRefresh(loadQuotes);
   usePolling(loadQuotes);
@@ -211,20 +189,15 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
       .catch((err: unknown) => setTemplateError(err instanceof ApiError ? err.message : "Không xóa được mẫu"));
   };
 
-  const visibleRows = listLoading ? [] : rows;
-  const askOutput = (action: QuoteOutputAction, row: QuoteRecord) => {
-    const record = { ...row, desk };
-    const source = printableRfqQuote(record);
-    if (!source) { setError(quoteOutputProblem(record) ?? quoteOutputText[action].noSheet); return; }
-    setOutput({ action, row: source });
-  };
-  const showFinancials = desk === "logistics" && canViewQuoteOriginalPrice(user.role);
-  const columnCount = 14 + crmContactColumns.length + (canViewAllLanes ? 1 : 0) + (showFinancials ? 4 : 0);
+  const visibleRows = desk === "logistics" && modeFilter
+    ? rows.filter((row) => (row.shippingMode === "AIR" ? "AIR" : row.logisticsClass) === modeFilter)
+    : rows;
+  const columnCount = 13 + (canViewAllLanes ? 1 : 0);
 
   return (
     <>
       <PageHeader
-        title={report ? "Báo cáo Vận hành" : titles[desk]}
+        title={titles[desk]}
         description={
           desk === "sourcing"
             ? "Sale điền ảnh/quy cách; mua hàng bổ sung chi tiết xưởng; vận hành báo giá. Sau khi gửi đơn hàng → chuyển Logistics."
@@ -250,8 +223,12 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
         </InlineAlert>
       )}
       {error && <InlineAlert className="mb-4">{error}</InlineAlert>}
+      {desk === "logistics" && <Field label="Tuyến Logistics" htmlFor="logistics-mode-filter" className="mb-4 max-w-56">
+        <NativeSelect id="logistics-mode-filter" value={modeFilter} onChange={(event) => setModeFilter(event.target.value)}>
+          <option value="">Tất cả</option><option value="AIR">Đường bay</option><option value="LCL">Đường biển LCL</option><option value="FCL">Đường biển FCL</option>
+        </NativeSelect>
+      </Field>}
       <ListSearchBar
-        tabs={<CustomerKindTabs value={filters.applied.customerKind} onChange={(value) => filters.select("customerKind", value)} />}
         q={filters.draft.q}
         from={filters.draft.from}
         to={filters.draft.to}
@@ -259,29 +236,13 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
         onFrom={(value) => filters.set("from", value)}
         onTo={(value) => filters.set("to", value)}
         onSearch={filters.search}
-        onReset={() => { filters.reset(); setModeFilter(""); }} activeCount={filters.activeCount + Number(!!modeFilter)}
-        dateLabel="Ngày yêu cầu từ"
+        onReset={filters.reset}
+        dateLabel="Từ ngày"
       >
-      {desk === "logistics" && <Field label="Tuyến Logistics" htmlFor="logistics-mode-filter">
-        <NativeSelect id="logistics-mode-filter" value={modeFilter} onChange={(event) => setModeFilter(event.target.value)}>
-          <option value="">Tất cả</option><option value="AIR">Đường bay</option><option value="LCL">Đường biển LCL</option><option value="FCL">Đường biển FCL</option>
-        </NativeSelect>
-      </Field>}
         <FilterSelect id={`${desk}-quote-status`} label="Trạng thái báo giá" value={filters.draft.quoteStatus} onChange={(value) => filters.set("quoteStatus", value)} options={quoteStatusOptions} />
         <FilterSelect id={`${desk}-quote-contract`} label="Hợp đồng" value={filters.draft.contractStatus} onChange={(value) => filters.set("contractStatus", value)} options={contractStatusOptions} />
-        <FilterSelect id={`${desk}-quote-assignee`} label="Người phụ trách" value={filters.draft.assignee} onChange={(value) => filters.set("assignee", value)} options={members.map((member) => [member.id, member.name] as const)} />
+        <FilterSelect id={`${desk}-quote-kind`} label="Loại khách" value={filters.draft.customerKind} onChange={(value) => filters.set("customerKind", value)} options={customerKindOptions} />
       </ListSearchBar>
-      {report && <>
-        <p className="mb-2 text-xs text-muted-foreground">Số liệu Logistics theo bộ lọc, tính trên tất cả trang. Trạng thái chốt do Sale cập nhật.</p>
-        <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-7">
-          {reportMetrics.map(([key, label]) => (
-            <div key={key} className="flex flex-col justify-between gap-1 rounded-md border bg-card px-2.5 py-1.5">
-              <dt className="text-xs leading-tight text-muted-foreground">{label}</dt>
-              <dd className="text-lg leading-tight font-semibold tabular-nums">{listLoading || error ? "—" : String(paging.summary[key] ?? 0)}</dd>
-            </div>
-          ))}
-        </dl>
-      </>}
       <TableHScroll stickyIdentity>
         <table className="w-full min-w-[1250px] text-sm">
           <thead>
@@ -289,36 +250,30 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
               <th className="whitespace-nowrap px-3 py-2 font-medium">Mã</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Khách</th>
               {canViewAllLanes && <th className="whitespace-nowrap px-3 py-2 font-medium">Thị trường</th>}
-              <CrmContactHeaders />
               <th className="whitespace-nowrap px-3 py-2 font-medium">Loại khách</th>
               {desk === "logistics" && <th className="whitespace-nowrap px-3 py-2 font-medium">Tuyến</th>}
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hàng hóa</th>
-              {showFinancials && ["Giá gốc (VND)", "Doanh thu (VND)", "Lợi nhuận (VND)", "Markup (%)"].map(label => <th key={label} className="whitespace-nowrap px-3 py-2 font-medium text-right">{label}</th>)}
               <th className="whitespace-nowrap px-3 py-2 font-medium">Mẫu báo giá</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Ghi chú VH</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Trạng thái báo giá</th>
-              <th className="whitespace-nowrap px-3 py-2 font-medium">Trạng thái chốt</th>
-              <th className="whitespace-nowrap px-3 py-2 font-medium">Lý do không/chưa chốt</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hiệu lực</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hợp đồng</th>
               {desk === "sourcing" && <th className="whitespace-nowrap px-3 py-2 font-medium">Logistics</th>}
-              <th className="whitespace-nowrap px-3 py-2 font-medium">Ngày yêu cầu báo giá</th>
+              <th className="whitespace-nowrap px-3 py-2 font-medium">Người phụ trách</th>
+              <th className="whitespace-nowrap px-3 py-2 font-medium">Ngày</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {visibleRows.length === 0 && (
-              <tr><td colSpan={columnCount} className="px-3 py-8 text-center text-muted-foreground">{listLoading ? "Đang tải…" : filters.active ? "Không có kết quả." : "Chưa có báo giá."}</td></tr>
+              <tr><td colSpan={columnCount} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : "Chưa có báo giá."}</td></tr>
             )}
             {visibleRows.map((row) => {
-              const financials = showFinancials ? logisticsQuoteFinancials(row) : null;
-              const markup = financials ? quoteMarkupPercent(financials.cost, financials.revenue) : null;
               const items: { key: string; label: string; onClick: () => void; icon?: React.ReactNode }[] = [
                 { key: "quote", label: "Báo giá", icon: <FileText />, onClick: () => { setQuoteError(undefined); setEditing(row); } },
-                { key: "pdf", label: "Tải PDF", icon: <Download />, onClick: () => askOutput("pdf", row) },
-                { key: "excel", label: "Tải Excel", icon: <Download />, onClick: () => askOutput("excel", row) },
+                { key: "pdf", label: "Tải PDF", icon: <Download />, onClick: () => setOutput({ action: "pdf", row }) },
+                { key: "excel", label: "Tải Excel", icon: <Download />, onClick: () => setOutput({ action: "excel", row }) },
               ];
-              if (canOps) items.push({ key: "transfer", label: "Chuyển người phụ trách", onClick: () => setTransferring(row) });
               return (
                 <tr
                   key={`${row.lane}-${row.id}`}
@@ -334,17 +289,12 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
                     <p className="text-xs text-muted-foreground">{row.leadCode}</p>
                   </td>
                   {canViewAllLanes && <td className="whitespace-nowrap px-3 py-3">{row.lane === "vn" ? "Việt Nam" : "Global"}</td>}
-                  <CrmContactCells contacts={row.contacts} />
                   <td className="px-3 py-3"><CustomerKindBadge value={row.customerKind} /></td>
                   {desk === "logistics" && <td className="px-3 py-3 whitespace-nowrap">{row.shippingMode === "AIR" ? "Đường bay" : row.logisticsClass === "FCL" ? "Đường biển FCL" : row.logisticsClass === "LCL" ? "Đường biển LCL" : "—"}</td>}
                   <td className="max-w-48 truncate px-3 py-3" title={row.goods ?? undefined}>{row.goods || "—"}</td>
-                  {showFinancials && Object.entries(financials!).map(([key, value]) => <td key={key} className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{value == null ? "Chưa đủ dữ liệu" : formatMoneyGrouped(value)}</td>)}
-                  {showFinancials && <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{markup == null ? "—" : formatMoneyGrouped(markup, 2) + "%"}</td>}
                   <td className="px-3 py-3">{row.templateName || "—"}</td>
                   <td className="max-w-56 truncate px-3 py-3" title={row.opsNote ?? undefined}>{row.opsNote || "—"}</td>
                   <td className="px-3 py-3"><QuoteStatusBadge value={row.quoteStatus} /></td>
-                  <td className="whitespace-nowrap px-3 py-3">{({ POTENTIAL: "Tiềm năng", CLOSING: "Đang chốt", DEPOSITED: "Đã cọc", NOT_ORDERED: "Khách không đồng ý / Không đặt" } as Record<string, string>)[row.potential ?? ""] ?? "—"}</td>
-                  <td className="min-w-56 max-w-80 whitespace-pre-wrap break-words px-3 py-3">{row.nonCloseReason || "—"}</td>
                   <td className="px-3 py-3">
                     {desk === "sourcing" && isCombinedSourcing(row) ? (
                       <div className="grid gap-1">
@@ -361,7 +311,8 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
                         : <span className="text-muted-foreground">—</span>}
                     </td>
                   )}
-                  <td className="px-3 py-3">{shownDate(row.requestedAt ?? row.createdAt)}</td>
+                  <td className="px-3 py-3 whitespace-nowrap">{assignees[row.id]?.name ?? <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-3 py-3">{shownDate(row.createdAt)}</td>
                   <td className="px-3 py-3">
                     <RowMenu label={`Thao tác ${row.code}`} items={items} />
                   </td>
@@ -371,9 +322,7 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
           </tbody>
         </table>
       </TableHScroll>
-      <ServerPagination paging={paging} loading={listLoading} />
 
-      {transferring && <TransferQuoteDialog desk={desk} lane={transferring.lane} quoteId={transferring.id} code={transferring.code} members={members} onClose={() => setTransferring(null)} onDone={(name) => { setNotice(`Đã chuyển báo giá ${transferring.code} cho ${name}`); loadQuotes(); }} />}
       {assignmentOpen && <AssignmentDialog desk={desk} onClose={() => setAssignmentOpen(false)} onChanged={loadQuotes} />}
 
       {editing && (

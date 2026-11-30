@@ -50,7 +50,7 @@ export function ShipmentsView() {
     [ops.shipments, mode, status, partner, onlyDelayed, query, today, customerOf],
   );
   const listTools = useListTools(filtered, { filename: "speego-shipments.csv", name: (r) => r.destination, date: (r) => r.etd, dateLabel: "ETD", columns: [{ label: "Mã", value: (r) => r.shipmentId }, { label: "Tên / nội dung", value: (r) => r.destination }, { label: "ETD", value: (r) => r.etd }, { label: "order_id", value: (r) => r.orderId }, { label: "eta", value: (r) => r.eta }, { label: "status", value: (r) => shipmentStatus(r) }] });
-  const paging = usePagination(listTools.rows, 20, listTools.resetKey);
+  const paging = usePagination(listTools.rows, 15, listTools.resetKey);
 
   const columns: Column<Shipment>[] = [
     { key: "id", header: "Lô hàng", cell: (s) => <Link href={`/van-hanh/logistics/${s.shipmentId}`} className="font-mono text-xs font-medium text-primary hover:underline">{s.shipmentId}</Link> },
@@ -83,8 +83,8 @@ export function ShipmentsView() {
   return (
     <>
       <PageHeader title="Logistics – Lô hàng" description={`Lô hàng air/sea, LCL/FCL. ${delayedCount} lô đang chậm tiến độ. Tracking là dữ liệu demo hoặc nhập tay, không theo dõi thời gian thực.`} />
-      <div className="mb-4 flex flex-wrap items-end gap-x-3 gap-y-4">
-        <div className="relative w-full shrink-0 sm:w-64">
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 shadow-xs">
+        <div className="relative min-w-60 flex-1">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Tìm lô hàng" placeholder="Tìm mã lô, order_id, điểm đi/đến, khách…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-10 pl-8" />
         </div>

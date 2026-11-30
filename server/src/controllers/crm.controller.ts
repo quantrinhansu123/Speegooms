@@ -1,10 +1,8 @@
 import type { CrmLane, PublicUser, QuoteDesk, Role } from "@speego/shared";
 import type { Request, Response } from "express";
-import { readPagination } from "../lib/pagination";
 import { can, type Permission } from "../config/permissions";
 import { isImportKind } from "../services/crm-import-sheets";
 import { AppError } from "../lib/errors";
-import { contractAgentCost } from "../services/contract-cost";
 import type { ContractView } from "../repositories/crm.repository";
 import { readContractSearch, readMessageSearch, readPotentialSearch, readQuoteDeskFilter, readQuoteSearch } from "../search/parse-list-search";
 import type { CrmService } from "../services/crm.service";
@@ -38,7 +36,7 @@ function assertImport(req: Request, kind: keyof typeof importPermissions) {
 function importLanes(req: Request): CrmLane[] {
   const role = req.user?.role;
   if (role === "sale-vn") return ["vn"];
-  if (role === "sale-global" || role === "sale-global-lead") return ["global"];
+  if (role === "sale-global") return ["global"];
   const raw = req.query.lane;
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (value === "vn" || value === "global") return [value];
@@ -53,7 +51,7 @@ function laneOf(req: Request): CrmLane {
   }
   const role = req.user?.role;
   if (role === "sale-vn" && value !== "vn") throw new AppError(403, "FORBIDDEN", "Sale Việt Nam chỉ thao tác tuyến Việt Nam");
-  if ((role === "sale-global" || role === "sale-global-lead") && value !== "global") throw new AppError(403, "FORBIDDEN", "Sale Global chỉ thao tác tuyến Global");
+  if (role === "sale-global" && value !== "global") throw new AppError(403, "FORBIDDEN", "Sale Global chỉ thao tác tuyến Global");
   return value;
 }
 
@@ -95,16 +93,11 @@ export class CrmController {
   };
 
   listMessages = async (req: Request, res: Response) => {
-    const result = await this.crm.pageMessages(laneOf(req), readMessageSearch(req), readPagination(req), actorOf(req));
-    res.status(200).json({ messages: result.rows, pagination: result.pagination });
+    res.status(200).json({ messages: await this.crm.listMessages(laneOf(req), readMessageSearch(req), actorOf(req)) });
   };
 
   createMessage = async (req: Request, res: Response) => {
     res.status(201).json({ message: await this.crm.createMessage(laneOf(req), req.body, roleOf(req), actorOf(req).id) });
-  };
-
-  updateMessageProcessing = async (req: Request, res: Response) => {
-    res.json({ message: await this.crm.updateMessageProcessing(laneOf(req), one(req.params.id), req.body.processingStatus, actorOf(req)) });
   };
 
   updateMessage = async (req: Request, res: Response) => {
@@ -121,8 +114,7 @@ export class CrmController {
   };
 
   listPotentials = async (req: Request, res: Response) => {
-    const result = await this.crm.pagePotentials(laneOf(req), readPotentialSearch(req), readPagination(req), roleOf(req));
-    res.status(200).json({ potentials: result.rows, pagination: result.pagination });
+    res.status(200).json({ potentials: await this.crm.listPotentials(laneOf(req), readPotentialSearch(req), roleOf(req)) });
   };
 
   updatePotential = async (req: Request, res: Response) => {
@@ -139,8 +131,7 @@ export class CrmController {
   };
 
   listQuotes = async (req: Request, res: Response) => {
-    const result = await this.crm.pageQuotes(laneOf(req), deskOf(req), readQuoteSearch(req), readPagination(req), roleOf(req), req.query.allLanes === "1", typeof req.query.assignee === "string" ? req.query.assignee : "");
-    res.status(200).json({ quotes: result.rows, pagination: result.pagination });
+    res.status(200).json({ quotes: await this.crm.listQuotes(laneOf(req), deskOf(req), readQuoteSearch(req), roleOf(req)) });
   };
 
   contractSource = async (req: Request, res: Response) => {
@@ -148,8 +139,7 @@ export class CrmController {
   };
 
   listRfqQuotes = async (req: Request, res: Response) => {
-    const result = await this.crm.pageRfqQuotes(laneOf(req), readQuoteSearch(req), readQuoteDeskFilter(req), readPagination(req));
-    res.status(200).json({ quotes: result.rows, pagination: result.pagination });
+    res.status(200).json({ quotes: await this.crm.listRfqQuotes(laneOf(req), readQuoteSearch(req), readQuoteDeskFilter(req)) });
   };
 
   reassignRfqQuote = async (req: Request, res: Response) => {
@@ -223,19 +213,8 @@ export class CrmController {
 
   listContracts = async (req: Request, res: Response) => {
     const view = contractView(req);
-    // Accounting needs every contract for reconciliation, including older clients sending sent=1.
-    const sentOnly = view !== "accounting" && req.query.sent === "1";
-    const result = await this.crm.pageContracts(laneOf(req), sentOnly, view, readContractSearch(req), readPagination(req));
-    const lane = laneOf(req);
-    const rows = view === "accounting" ? await Promise.all(result.rows.map(async row => {
-      if (!row.quoteId) return row;
-      return { ...row, agentCost: contractAgentCost(await this.crm.findQuoteAnyDesk(lane, row.quoteId)) };
-    })) : result.rows;
-    res.status(200).json({ contracts: rows, pagination: result.pagination });
-  };
-
-  createDirectContract = async (req: Request, res: Response) => {
-    res.status(201).json({ contract: await this.crm.createDirectContract(laneOf(req), req.body, actorOf(req)) });
+    const sentOnly = req.query.sent === "1" || view === "accounting";
+    res.status(200).json({ contracts: await this.crm.listContracts(laneOf(req), sentOnly, view, readContractSearch(req)) });
   };
 
   createContract = async (req: Request, res: Response) => {
@@ -250,8 +229,9 @@ export class CrmController {
     res.status(200).json({ contract: await this.crm.updateAccountingContract(laneOf(req), one(req.params.id), req.body) });
   };
 
-  updateDirectContract = async (req: Request, res: Response) => {
-    res.status(200).json({ contract: await this.crm.updateDirectContract(laneOf(req), one(req.params.id), req.body, actorOf(req)) });
+  deleteContract = async (req: Request, res: Response) => {
+    await this.crm.deleteContract(laneOf(req), one(req.params.id));
+    res.status(204).end();
   };
 
   updateCommercialContract = async (req: Request, res: Response) => {
@@ -293,11 +273,7 @@ export class CrmController {
     const kind = importKindOf(req.params.kind);
     assertImport(req, kind);
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new AppError(400, "VALIDATION_ERROR", "Chọn file Excel");
-    const creatorId = actorOf(req).id;
-    const result = req.query?.source === "data-lake"
-      ? await this.crm.importWorkbook(kind, req.body, importLanes(req), creatorId, "DATA_LAKE")
-      : await this.crm.importWorkbook(kind, req.body, importLanes(req), creatorId);
-    res.status(200).json(result);
+    res.status(200).json(await this.crm.importWorkbook(kind, req.body, importLanes(req), actorOf(req).id));
   };
 }
 
@@ -306,7 +282,7 @@ function contractView(req: Request): ContractView {
   const value = Array.isArray(raw) ? raw[0] : raw;
   const role = req.user?.role;
   const allowed = (candidate: ContractView) => {
-    if (candidate === "sale") return role === "admin" || role === "sale-vn" || (role === "sale-global" || role === "sale-global-lead");
+    if (candidate === "sale") return role === "admin" || role === "sale-vn" || role === "sale-global";
     if (candidate === "ops") return role === "admin" || role === "van-hanh" || role === "sourcing";
     return role === "admin" || role === "ke-toan";
   };
@@ -316,17 +292,16 @@ function contractView(req: Request): ContractView {
   }
   if (role === "ke-toan") return "accounting";
   if (role === "van-hanh" || role === "sourcing") return "ops";
-  if (role === "sale-vn" || (role === "sale-global" || role === "sale-global-lead") || role === "admin") return "sale";
+  if (role === "sale-vn" || role === "sale-global" || role === "admin") return "sale";
   throw new AppError(403, "FORBIDDEN", "Không xem hợp đồng ở bên này");
 }
 
-function resendTarget(req: Request) {
+function resendTarget(req: Request): "ops" | "accounting" | "parties" {
   const raw = req.query.to;
   const value = Array.isArray(raw) ? raw[0] : raw;
   const role = req.user?.role;
-  if (value === "ops-review" && role && can(role, "contract.accounting")) return "ops-review";
-  if (value === "ops" && (role === "admin" || role === "sale-vn" || (role === "sale-global" || role === "sale-global-lead"))) return "ops";
-  if (value === "accounting" && (role === "admin" || role === "sale-vn" || (role === "sale-global" || role === "sale-global-lead") || role === "van-hanh" || role === "sourcing")) return "accounting";
+  if (value === "ops" && (role === "admin" || role === "sale-vn" || role === "sale-global")) return "ops";
+  if (value === "accounting" && (role === "admin" || role === "sale-vn" || role === "sale-global" || role === "van-hanh" || role === "sourcing")) return "accounting";
   if (value === "parties" && role === "ke-toan") return "parties";
   throw new AppError(403, "FORBIDDEN", "Không gửi lại hợp đồng cho bên này");
 }

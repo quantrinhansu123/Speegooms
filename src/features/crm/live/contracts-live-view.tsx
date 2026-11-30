@@ -1,15 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { WpAccountPanel } from "./wp-account-panel";
 import { CustomerFeedbackTab } from "./customer-feedback-tab";
 import { ContractDocumentsPanel } from "./contract-documents-panel";
 import { Eye, FileText, Pencil, Plus, Send, Trash2 } from "lucide-react";
-import type { CrmContacts, PageInfo } from "@speego/shared";
-import { CrmContactCells, CrmContactHeaders, crmContactColumns } from "../components/crm-contact-columns";
-import { ServerPagination, useServerPagination } from "@/components/shared/server-pagination";
-
 import { accountingContractSchema, contractPaymentFlags, contractVndSummary, defaultQuoteBank, industryCategoryOptions, quoteNotesSchema, quoteOrderSchema, receivedLineInMain, vndRateOf, opsContractSchema, opsStatusOptions, paymentsInMain, quoteCurrencies, remainderAfterPayments, saleContractPaymentSchema, sumByCurrency, totalsInMain, type ContractAmounts, type CrmLane, type IndustryCategory, type MoneyAmount, type QuoteCurrency } from "@speego/shared";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -35,10 +32,9 @@ import { formatMoney, formatMoneyGrouped, formatMoneyInput, parseMoneyInput } fr
 import { cn } from "@/lib/utils";
 import type { Role } from "@/types/role";
 import { ContractDocDialog } from "./contract-doc-dialog";
-import { DirectContractCreateDialog } from "./direct-contract-create-dialog";
 import { useExcelImport } from "./excel-import";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
-import { CustomerKindTabs, dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
+import { dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
 import { RowMenu } from "./row-menu";
 import { TableHScroll } from "./table-h-scroll";
 import { labelOf, type QuoteRecord } from "./types";
@@ -61,7 +57,6 @@ export type ContractConfirmationLine = {
 };
 
 export type ContractRecord = {
-  contacts?: CrmContacts;
   id: string;
   code: string;
   lane: CrmLane;
@@ -83,7 +78,6 @@ export type ContractRecord = {
   payments: ContractPaymentLine[];
   balance: number;
   signedOn: string | null;
-  dataLakeDate?: string | null;
   opsStatus: string;
   tracking: string;
   trackingInternational: string;
@@ -102,8 +96,6 @@ export type ContractRecord = {
   confirmedBackAt: string | null;
   confirmedAmount: number | null;
   accountingStatus: string | null;
-  /** Giá gốc trả agent (chỉ Kế toán nhận từ server, không in). */
-  agentCost?: { label: string; currency: string; amount: number }[];
   confirmations: ContractConfirmationLine[];
   images: string[];
   createdAt: string;
@@ -222,7 +214,7 @@ const accountingStatusOptions = [
 
 const opsRoles: Role[] = ["admin", "van-hanh", "sourcing"];
 const accountingRoles: Role[] = ["admin", "ke-toan"];
-const saleRoles: Role[] = ["admin", "sale-vn", "sale-global", "sale-global-lead"];
+const saleRoles: Role[] = ["admin", "sale-vn", "sale-global"];
 const quoteDeskLabels = { sourcing: "Sourcing", logistics: "Logistics" };
 
 function enteredAmounts(row: ContractRecord): ContractAmounts {
@@ -425,14 +417,12 @@ export function ContractsLiveView({
   const canAccounting = mode === "accounting" && accountingRoles.includes(user.role);
   const canSale = mode === "sale" && saleRoles.includes(user.role);
   const canResend = canSale || canOps || canAccounting;
-  const loadVersion = useRef(0);
-  const loadedListPath = useRef<string | null>(null);
+  const canDelete = mode === "accounting" && user.role === "ke-toan";
   const [rows, setRows] = useState<ContractRecord[]>([]);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [selected, setSelected] = useState<ContractRecord | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<ContractRecord | null>(null);
+  const [removing, setRemoving] = useState<ContractRecord | null>(null);
   const [printing, setPrinting] = useState<{ row: ContractRecord; quote: QuoteRecord } | null>(null);
   const printContract = async (row: ContractRecord) => {
     try {
@@ -452,10 +442,7 @@ export function ContractsLiveView({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [focusLane, setFocusLane] = useState<CrmLane | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const filters = useAppliedSearch({ q: "", from: "", to: "", opsStatus: "", accountingStatus: "", customerKind: "" });
-  const paging = useServerPagination(lane + JSON.stringify(filters.applied) + mode, "contract");
-  const { query: pageQuery, receive: receivePage } = paging;
-  const shown = listLoading ? [] : rows;
+  const filters = useAppliedSearch({ q: "", from: "", to: "", opsStatus: "", accountingStatus: "" });
   const opsStatusFilterOptions = opsStatusOptions.map((status) => [status, status] as const);
 
   useEffect(() => {
@@ -496,7 +483,6 @@ export function ContractsLiveView({
   }, [user.id]);
 
   const load = useCallback(async () => {
-    const version = ++loadVersion.current;
     const rangeError = dateRangeError(filters.applied.from, filters.applied.to);
     if (rangeError) {
       setError(rangeError);
@@ -504,28 +490,23 @@ export function ContractsLiveView({
       return;
     }
     setError(undefined);
+    setListLoading(true);
     try {
       const path = crmPath(`/api/crm/contracts?view=${mode}`, lane);
+      const sent = mode === "accounting" ? "&sent=1" : "";
       const query = searchParams(filters.applied, {
         opsStatus: filters.applied.opsStatus,
         accountingStatus: filters.applied.accountingStatus,
-        customerKind: filters.applied.customerKind,
       });
-      const listPath = `${path}${query}${pageQuery}`;
-      // Keep the current records visible when refreshing the same list.
-      setListLoading(loadedListPath.current !== listPath);
-      const body = await api<{ contracts: ContractRecord[]; pagination: PageInfo }>(listPath);
-      if (version !== loadVersion.current) return;
-      loadedListPath.current = listPath;
+      const body = await api<{ contracts: ContractRecord[] }>(`${path}${sent}${query}`);
       setRows(body.contracts);
-      receivePage(body.pagination);
       if (mode === "sale") setSeen(seedSeenIfNeeded(user.id, body.contracts));
     } catch (cause) {
-      if (version === loadVersion.current) setError(cause instanceof ApiError ? cause.message : "Không tải được hợp đồng");
+      setError(cause instanceof ApiError ? cause.message : "Không tải được hợp đồng");
     } finally {
-      if (version === loadVersion.current) setListLoading(false);
+      setListLoading(false);
     }
-  }, [filters.applied, lane, mode, user.id, pageQuery, receivePage]);
+  }, [filters.applied, lane, mode, user.id]);
 
   const excel = useExcelImport({ kind: "contracts", lane, allLanes: canPick, enabled: canSale, onDone: () => { void load(); } });
 
@@ -585,19 +566,32 @@ export function ContractsLiveView({
     }
   };
 
+  const remove = async () => {
+    if (!removing) return;
+    const target = removing;
+    setRemoving(null);
+    try {
+      await api(crmPath(`/api/crm/contracts/${target.id}`, lane), { method: "DELETE" });
+      setSelected((current) => current?.id === target.id ? null : current);
+      setNotice(`Đã xóa hợp đồng ${target.code}.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Không xóa được hợp đồng");
+    }
+  };
+
   return (
     <>
       <PageHeader
         title="Hợp đồng"
         description={
           mode === "accounting"
-            ? "Toàn bộ hợp đồng để đối soát thanh toán, gồm cả hợp đồng chưa gửi sang kế toán."
+            ? "Hợp đồng vận hành đã gửi sang kế toán."
             : lane === "vn" ? "Hợp đồng tuyến Việt Nam." : "Hợp đồng tuyến Global."
         }
         actions={
           <>
             {canPick ? <LaneSwitch lane={lane} onChange={setLane} /> : null}
-            {canSale && <Button type="button" onClick={() => setCreating(true)}><Plus />Tạo hợp đồng trực tiếp</Button>}
             {excel.buttons}
           </>
         }
@@ -606,7 +600,6 @@ export function ContractsLiveView({
       {error && <InlineAlert className="mb-4">{error}</InlineAlert>}
       {excel.banner}
       <ListSearchBar
-        tabs={<CustomerKindTabs value={filters.applied.customerKind} onChange={(value) => filters.select("customerKind", value)} />}
         q={filters.draft.q}
         from={filters.draft.from}
         to={filters.draft.to}
@@ -614,8 +607,8 @@ export function ContractsLiveView({
         onFrom={(value) => filters.set("from", value)}
         onTo={(value) => filters.set("to", value)}
         onSearch={filters.search}
-        onReset={filters.reset} activeCount={filters.activeCount}
-        dateLabel="Từ ngày ký / ngày dữ liệu cũ"
+        onReset={filters.reset}
+        dateLabel="Từ ngày ký"
         searchPlaceholder="Tìm mọi trường: mã, khách, sản phẩm, trạng thái, tracking, ghi chú…"
       >
         <FilterSelect id="contract-ops-status" label="Trạng thái vận hành" value={filters.draft.opsStatus} onChange={(value) => filters.set("opsStatus", value)} options={opsStatusFilterOptions} />
@@ -626,9 +619,7 @@ export function ContractsLiveView({
           <thead>
             <tr className="border-b text-left text-muted-foreground">
               <th className="px-3 py-2 font-medium whitespace-nowrap">Mã</th>
-              <th className="px-3 py-2 font-medium whitespace-nowrap">Ngày ký / ngày dữ liệu cũ</th>
               <th className="px-3 py-2 font-medium whitespace-nowrap">Khách</th>
-              <CrmContactHeaders />
               <th className="px-3 py-2 font-medium whitespace-nowrap">Báo giá</th>
               <th className="px-3 py-2 font-medium whitespace-nowrap">Loại đơn</th>
               <th className="px-3 py-2 font-medium whitespace-nowrap">Sản phẩm</th>
@@ -650,10 +641,10 @@ export function ContractsLiveView({
             </tr>
           </thead>
           <tbody>
-            {shown.length === 0 && (
-              <tr><td colSpan={21 + crmContactColumns.length} className="px-3 py-8 text-center text-muted-foreground">{listLoading ? "Đang tải…" : filters.active ? "Không có kết quả." : "Chưa có hợp đồng."}</td></tr>
+            {rows.length === 0 && (
+              <tr><td colSpan={20} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : "Chưa có hợp đồng."}</td></tr>
             )}
-            {shown.map((row) => {
+            {rows.map((row) => {
               const { amounts, paidLines, summary } = rowVnd(row);
               const totals = totalsInMain(amounts, row.currency);
               const paidTotals = sumByCurrency([paidLines]);
@@ -677,13 +668,9 @@ export function ContractsLiveView({
                 )}
               >
                 <td className="px-3 py-3 font-medium whitespace-nowrap">{row.code}</td>
-                <td className="px-3 py-3 whitespace-nowrap">
-                  {shownDate(row.dataLakeDate ?? row.signedOn)}{row.dataLakeDate ? " · Data-lake" : ""}
-                </td>
                 <td className="px-3 py-3 whitespace-nowrap" title={row.customerName}>{row.customerName}</td>
-                <CrmContactCells contacts={row.contacts ?? { sale: row.saleName, sourcing: null, operations: null }} />
                 <td className="px-3 py-3 whitespace-nowrap">{row.quoteCode || "—"}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{row.quoteDesk ? quoteDeskLabels[row.quoteDesk] : row.quoteId ? "Chưa xác định" : "Trực tiếp"}</td>
+                <td className="px-3 py-3 whitespace-nowrap">{row.quoteDesk ? quoteDeskLabels[row.quoteDesk] : "Chưa xác định"}</td>
                 <td className="max-w-48 truncate px-3 py-3" title={row.product ?? undefined}>{row.product || "—"}</td>
                 <td className="max-w-56 truncate px-3 py-3" title={industryCategoryOptions.find(([value]) => value === row.industry)?.[1]}>{industryCategoryOptions.find(([value]) => value === row.industry)?.[1] || "—"}</td>
                 <td className="px-3 py-3 whitespace-nowrap"><VndMoney vnd={summary.product} fallback={amounts.product} /></td>
@@ -723,7 +710,7 @@ export function ContractsLiveView({
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap">
                   {(() => {
-                    const pendingSend = !row.sentToAccountingAt;
+                    const pendingSend = mode !== "accounting" && !row.sentToAccountingAt;
                     const label = pendingSend
                       ? "Chưa gửi"
                       : labelOf(accountingStatusOptions, row.accountingStatus);
@@ -762,12 +749,6 @@ export function ContractsLiveView({
                           setSelected(row);
                         },
                       },
-                ...(canSale && !row.quoteId ? [{
-                        key: "edit-direct",
-                        label: "Sửa thông tin hợp đồng",
-                        icon: <Pencil />,
-                        onClick: () => setEditing(row),
-                      }] : []),
                       ...(canSale ? [{
                         key: "print",
                         label: "In hợp đồng",
@@ -780,11 +761,18 @@ export function ContractsLiveView({
                         icon: <Send />,
                         onClick: () => { void resend(row, "ops"); },
                       }] : []),
-                      ...(canResend && (mode !== "accounting" || row.sentToAccountingAt) ? [{
+                      ...(canResend ? [{
                         key: "resend",
                         label: mode === "accounting" ? "Gửi lại cho Sale và Vận hành" : "Gửi lại cho Kế toán",
                         icon: <Send />,
                         onClick: () => { void resend(row); },
+                      }] : []),
+                      ...(canDelete ? [{
+                        key: "delete",
+                        label: "Xóa",
+                        icon: <Trash2 />,
+                        destructive: true,
+                        onClick: () => setRemoving(row),
                       }] : []),
                     ]}
                   />
@@ -795,30 +783,6 @@ export function ContractsLiveView({
           </tbody>
         </table>
       </TableHScroll>
-      <ServerPagination paging={paging} loading={listLoading} />
-      {creating && canSale && <DirectContractCreateDialog
-        lane={lane}
-        onClose={() => setCreating(false)}
-        onCreated={(contract) => {
-          setCreating(false);
-          setNotice(`Đã tạo hợp đồng ${contract.code}`);
-          markSeen(contract);
-          setSelected(contract);
-          void load();
-        }}
-      />}
-      {editing && canSale && <DirectContractCreateDialog
-        lane={editing.lane}
-        contract={editing}
-        onClose={() => setEditing(null)}
-        onCreated={(contract) => {
-          setEditing(null);
-          setNotice(`Đã cập nhật hợp đồng ${contract.code}`);
-          markSeen(contract);
-          if (selected?.id === contract.id) setSelected(contract);
-          void load();
-        }}
-      />}
       {printing && (
         <ContractDocDialog
           code={printing.row.code}
@@ -827,6 +791,15 @@ export function ContractsLiveView({
           onClose={() => setPrinting(null)}
         />
       )}
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => { if (!open) setRemoving(null); }}
+        destructive
+        title="Xóa hợp đồng?"
+        description={removing ? `${removing.code} sẽ bị xóa. Báo giá ${removing.quoteCode || ""} trở lại trạng thái chưa tạo hợp đồng.` : ""}
+        confirmLabel="Xóa"
+        onConfirm={() => { void remove(); }}
+      />
       <Dialog open={billPreview !== null} onOpenChange={(open) => { if (!open) setBillPreview(null); }}>
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
@@ -916,7 +889,6 @@ function ContractDialog({
   const [accountingStatus, setAccountingStatus] = useState(contract.accountingStatus ?? "");
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
-  const [opsReviewSent, setOpsReviewSent] = useState(false);
   const savedAmounts = enteredAmounts(contract);
   /** Tỷ giá quy đổi VND cho từng loại tiền ngoại tệ của hợp đồng (Sale sửa được). */
   const contractCurrencies = [...new Set([...savedAmounts.product, ...savedAmounts.shipping].map((line) => line.currency))].filter((code) => code !== "VND");
@@ -939,8 +911,7 @@ function ContractDialog({
   const confirmedLines = confirmations.map((line) => ({ amount: numberValue(line.amount) ?? 0, currency: line.currency, exchangeRate: rateValue(line.exchangeRate) }));
   const confirmedValue = sumByCurrency([paymentsInMain(confirmedLines, amounts, contract.currency)])
     .find((line) => line.currency === contract.currency)?.amount ?? 0;
-  // Âm = khách trả dư.
-  const balanceValue = contract.totalValue - paidValue;
+  const balanceValue = Math.max(0, contract.totalValue - paidValue);
   const amountTotals = totalsInMain(amounts, contract.currency);
   const currencies = amountTotals.map((item) => item.currency).join(", ") || contract.currency;
   const vnd = contractVndSummary(amounts, paidLines, contract.currency);
@@ -1007,6 +978,11 @@ function ContractDialog({
       && (contract.payments[index]?.amount !== line.amount || contract.payments[index]?.currency !== line.currency));
     if (missingRate) {
       setError(`Nhập tỷ giá (${rateLabel(contract.currency, missingRate.currency)}) cho khoản thanh toán bằng ${missingRate.currency}`);
+      return;
+    }
+    const over = sumByCurrency([paymentsInMain(parsed.data.payments, amounts, contract.currency)]).find((group) => group.amount > (amountTotals.find((item) => item.currency === group.currency)?.amount ?? 0) + 0.01);
+    if (over) {
+      setError(`Tổng đã thanh toán (${over.currency}) lớn hơn tổng giá trị hợp đồng`);
       return;
     }
     setPending(true);
@@ -1091,19 +1067,6 @@ function ContractDialog({
     }
   };
 
-  const requestOpsReview = async () => {
-    setPending(true);
-    setError(undefined);
-    try {
-      await api(`${crmPath(`/api/crm/contracts/${contract.id}/resend`, contract.lane)}&to=ops-review`, { method: "POST" });
-      setOpsReviewSent(true);
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Không gửi lại được hợp đồng cho Vận hành");
-    } finally {
-      setPending(false);
-    }
-  };
-
   const addConfirmationImages = async (confirmationIndex: number, files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setError(undefined);
@@ -1154,7 +1117,7 @@ function ContractDialog({
     await addPaymentImages(paymentIndex, files);
   };
 
-  const defaultTab = canAccounting && !canSale && !canOps && contract.sentToAccountingAt
+  const defaultTab = canAccounting && !canSale && !canOps
     ? "ke-toan"
     : canOps && !canSale
       ? "van-hanh"
@@ -1169,12 +1132,9 @@ function ContractDialog({
           <DialogTitle>{contract.code} · {contract.customerName}</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          {canAccounting && !contract.sentToAccountingAt
-            ? "Vận hành chưa gửi hợp đồng sang Kế toán. Bạn có thể gửi hợp đồng cho Vận hành rà soát."
-            : "Lưu chỉ giữ thông tin ở bên đang sửa. Gửi lại mới chuyển thông tin sang bên nhận, và gửi kèm trạng thái. Trạng thái vận hành cập nhật cho các bên ngay khi lưu."}
+          Lưu chỉ giữ thông tin ở bên đang sửa. Gửi lại mới chuyển thông tin sang bên nhận, và gửi kèm trạng thái. Trạng thái vận hành cập nhật cho các bên ngay khi lưu.
         </p>
         {error && <InlineAlert>{error}</InlineAlert>}
-        {opsReviewSent && <InlineAlert tone="success">Đã gửi hợp đồng cho Vận hành rà soát.</InlineAlert>}
         <Tabs defaultValue={defaultTab} className="min-h-0 flex-1 overflow-hidden">
           <TabsList className="h-auto min-h-0 w-full shrink-0 flex-wrap items-center justify-start gap-1.5 rounded-xl border border-foreground/10 bg-muted p-1.5 group-data-horizontal/tabs:h-auto">
             {([
@@ -1199,7 +1159,7 @@ function ContractDialog({
             <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
               <h3 className="font-medium sm:col-span-2">Thông tin hợp đồng</h3>
               <p className="sm:col-span-2"><span className="text-muted-foreground">Báo giá: </span>{contract.quoteCode || "—"}</p>
-              <p className="sm:col-span-2"><span className="text-muted-foreground">Loại đơn: </span>{contract.quoteDesk ? quoteDeskLabels[contract.quoteDesk] : contract.quoteId ? "Chưa xác định" : "Trực tiếp"}</p>
+              <p className="sm:col-span-2"><span className="text-muted-foreground">Loại đơn: </span>{contract.quoteDesk ? quoteDeskLabels[contract.quoteDesk] : "Chưa xác định"}</p>
               <p><span className="text-muted-foreground">Nhân viên bán: </span>{contract.saleName || "—"}</p>
               <p><span className="text-muted-foreground">Loại tiền: </span>{currencies}</p>
               <p className="sm:col-span-2"><span className="text-muted-foreground">Vận chuyển đến: </span>{contract.shipTo || "—"}</p>
@@ -1211,7 +1171,6 @@ function ContractDialog({
               <p><span className="text-muted-foreground">Tổng giá trị: </span><VndOnly value={vnd.total} /></p>
               <p><span className="text-muted-foreground">Còn lại: </span><VndOnly value={vnd.remaining} /></p>
               <p><span className="text-muted-foreground">Đã thanh toán: </span><VndOnly value={paidVnd} /></p>
-              {canAccounting && contract.agentCost?.map(cost => <p key={cost.label} className="rounded bg-amber-50 px-2 py-1"><span className="text-muted-foreground">{cost.label} (chi trả agent): </span><strong>{formatMoneyGrouped(cost.amount)} {cost.currency}</strong></p>)}
             </section>
             <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-3">
               <div>
@@ -1244,7 +1203,6 @@ function ContractDialog({
               <p><span className="text-muted-foreground">Chi phí vận chuyển: </span><VndOnly value={vnd.shipping} /></p>
               <p><span className="text-muted-foreground">Tổng giá trị: </span><VndOnly value={vnd.total} /></p>
               <p><span className="text-muted-foreground">Còn lại: </span><VndOnly value={vnd.remaining} /></p>
-              {canAccounting && contract.agentCost?.map(cost => <p key={cost.label} className="rounded bg-amber-50 px-2 py-1"><span className="text-muted-foreground">{cost.label} (chi trả agent): </span><strong>{formatMoneyGrouped(cost.amount)} {cost.currency}</strong></p>)}
             </section>
             {canSale && contractCurrencies.length > 0 && (
               <section className="space-y-3 rounded-xl border p-4">
@@ -1613,11 +1571,6 @@ function ContractDialog({
           </TabsContent>
         </Tabs>
         <DialogFooter>
-          {canAccounting && !contract.sentToAccountingAt && (
-            <Button type="button" disabled={pending || opsReviewSent} onClick={() => { void requestOpsReview(); }}>
-              <Send /> Gửi lại cho Vận hành
-            </Button>
-          )}
           <Button type="button" variant="outline" disabled={pending} onClick={onClose}>Đóng</Button>
         </DialogFooter>
       </DialogContent>

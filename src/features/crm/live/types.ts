@@ -1,10 +1,9 @@
-import type { CrmContacts, CrmHandler, IndustryCategory, QuoteWorkflow } from "@speego/shared";
+import type { CrmHandler, IndustryCategory, QuoteWorkflow } from "@speego/shared";
 import type { QuoteBank, QuoteDesk, QuoteNotes, QuoteOrder, SentQuote } from "@speego/shared";
 
 export interface MessageRecord extends CrmHandler {
   id: string;
   messCode: string;
-  processingStatus: import("@speego/shared").MessageProcessingStatus;
   source: string;
   customerName: string | null;
   phone: string | null;
@@ -20,7 +19,6 @@ export interface MessageRecord extends CrmHandler {
   saleName: string | null;
   painPoint: string | null;
   linkMess: string | null;
-  address: string | null;
   /** Nguồn của mess; khách tiềm năng chuyển từ mess lấy nguồn này. */
   brand: string | null;
   /** Nháp thông tin sản phẩm/đơn hàng do Sale nhập trên mess. */
@@ -78,11 +76,7 @@ export const brandOptions = [
   ["SPEEGO_RETAIL", "SPEEGO RETAIL", "bg-[#dcfce7] text-[#166534]"],
   ["SOURCING", "SOURCING", "bg-[#e0f2fe] text-[#075985]"],
   ["LOGISTICS", "LOGISTICS", "bg-[#ffe4e6] text-[#be123c]"],
-  ["SELF_SOURCED", "Tự tìm", "bg-[#f1f5f9] text-[#334155]"],
 ] as const;
-
-/** Tạo thẳng khách tiềm năng (không từ Mess) luôn là khách tự tìm. */
-export const leadCreateBrandOptions = brandOptions.filter(([value]) => value === "SELF_SOURCED");
 
 export const demandOptions = [
   ["SHIPPING", "Vận chuyển"],
@@ -124,7 +118,6 @@ export interface RfqQuoteRecord extends QuoteRecord {
 }
 
 export interface QuoteRecord extends CrmHandler {
-  contacts?: CrmContacts;
   id: string;
   code: string;
   potentialId: string;
@@ -166,11 +159,10 @@ export interface QuoteRecord extends CrmHandler {
   sentQuote: SentQuote | null;
   logisticsQuoteId: string | null;
   logisticsSheet: QuoteSheet | null;
-  sourcingContext: { order: QuoteOrder; opsNote: string | null; draftChanged?: boolean } | null;
+  sourcingContext: { order: QuoteOrder; opsNote: string | null } | null;
   requirements: string | null;
   requirementImages: string[];
   createdAt: string;
-  requestedAt?: string;
 }
 
 export interface QuoteSheet {

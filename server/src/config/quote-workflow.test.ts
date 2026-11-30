@@ -11,7 +11,7 @@ import { preserveQuotePrices, quoteDeskPatch } from "../services/quote-edit-poli
 import { accountingContractSchema, createContractSchema, createMessageSchema, contractPaymentFlags, fclChargeTotal, fclTotals, paymentsInMain, productAmounts, quoteAmount, quoteVndAmount, remainderAfterPayments, remainderByCurrency, shippingAmount, shippingInCurrency, sumByCurrency, totalsInMain } from "@speego/shared";
 import type { CrmRepository, QuoteRecord } from "../repositories/crm.repository";
 import type { NotificationService } from "../services/notification.service";
-import { defaultQuoteBank, logisticsOrderFromSourcing, updateMessageSchema, updatePotentialSchema, updateQuoteSchema, withInsuranceCurrency, type PublicUser, type QuoteDesk } from "@speego/shared";
+import { defaultQuoteBank, logisticsOrderFromSourcing, updateMessageSchema, updateQuoteSchema, withInsuranceCurrency, type PublicUser, type QuoteDesk } from "@speego/shared";
 import { orderPackageMetrics } from "../../../src/services/crm/quote-lines";
 
 test("conversion requires complete potential information, including logistics fields", () => {
@@ -25,38 +25,6 @@ test("conversion requires complete potential information, including logistics fi
   assert.equal(customerKindSchema.safeParse("SOURCING_LOGISTICS").success, false);
   assert.equal(convertMessageSchema.safeParse({ ...base, shippingMode: "SEA" }).success, false);
   assert.equal(convertMessageSchema.safeParse({ ...base, shippingMode: "SEA", logisticsClass: "FCL", weightKg: "20", shipToAddress: "Địa chỉ", reason: "Có nhu cầu" }).success, true);
-});
-
-test("CRM keeps international phone formatting on message creation, editing, conversion and profile updates", () => {
-  const message = { customerName: "Khách", email: "", goods: "Hàng", note: "Ghi chú", market: "Mỹ", saleName: "Sale", painPoint: "", linkMess: "" };
-  const conversion = { customerType: "INDIVIDUAL", careChannel: "ZALO", productInterest: "Hàng", address: "", saleNote: "Ghi chú", requirements: "Giao hàng" };
-  const potential = { fullName: "Khách", companyName: "", email: "", productInterest: "Hàng", quantityNote: "", address: "", saleNote: "Ghi chú", potential: "POTENTIAL" };
-  for (const phone of ["0346612345", "(+84)0346612345", "+1 (234) 567-8900", "(+84) 034.661.2345"]) {
-    assert.equal(createMessageSchema.parse({ ...message, phone }).phone, phone);
-    assert.equal(updateMessageSchema.parse({ ...message, phone }).phone, phone);
-    assert.equal(convertMessageSchema.parse({ ...conversion, phone }).phone, phone);
-    assert.equal(updatePotentialSchema.parse({ ...potential, phone }).phone, phone);
-  }
-  for (const phone of ["phone", "(+84)abc", "+() -.", "123<script>", "1".repeat(31)]) {
-    assert.equal(createMessageSchema.safeParse({ ...message, phone }).success, false);
-    assert.equal(updateMessageSchema.safeParse({ ...message, phone }).success, false);
-    assert.equal(convertMessageSchema.safeParse({ ...conversion, phone }).success, false);
-    assert.equal(updatePotentialSchema.safeParse({ ...potential, phone }).success, false);
-  }
-  assert.equal(createMessageSchema.safeParse({ ...message, phone: "" }).success, true);
-  assert.equal(convertMessageSchema.safeParse({ ...conversion, phone: "" }).success, false);
-  assert.equal(updatePotentialSchema.safeParse({ ...potential, phone: "" }).success, false);
-});
-
-test("conversion defers weight and dimensions to the order or FCL form", () => {
-  const base = { phone: "(+84)0346612345", customerType: "INDIVIDUAL", careChannel: "ZALO", productInterest: "Hàng", quantityNote: "1 kiện", address: "", saleNote: "Ghi chú", requirements: "Giao hàng", shipToAddress: "US", reason: "Cần gửi" };
-  for (const routing of [{ shippingMode: "AIR" }, { shippingMode: "SEA", logisticsClass: "LCL" }, { shippingMode: "SEA", logisticsClass: "FCL" }]) {
-    assert.equal(convertMessageSchema.safeParse({ ...base, ...routing }).success, true);
-    assert.equal(convertMessageSchema.safeParse({ ...base, ...routing, weightKg: "", packageDimensions: "" }).success, true);
-    for (const field of ["quantityNote", "shipToAddress", "reason", "requirements"] as const) {
-      assert.equal(convertMessageSchema.safeParse({ ...base, ...routing, [field]: "" }).success, false);
-    }
-  }
 });
 
 test("FCL charges include VAT and optional trucking only in the full total", () => {
@@ -207,7 +175,6 @@ test("Sale can still hand a filled sourcing order to Sourcing", async () => {
   const service = new CrmService({
     requestQuote: async () => ({ quote, created: true, desk: "sourcing" }),
     findQuote: async () => quote,
-    recordQuoteRequest: async () => quote,
   } as unknown as CrmRepository, {
     notifyQuoteRequested: async (_actor: PublicUser, _lane: string, desk: QuoteDesk) => { desks.push(desk); },
   } as unknown as NotificationService);
@@ -367,49 +334,8 @@ const handoffInput = () => updateQuoteSchema.parse({
   orders: [{ id: "00000000-0000-0000-0000-000000000001", name: "Mẫu khách chọn", selected: true, currency: "VND", rate: null,
     lines: [{ stt: "1", image: "https://example.com/product.png", quantity: 12, pricePerSet: 500, lineTotal: 6000,
       weightKg: 20, cbm: 0.4, unit: "thùng", basis: "unit", spec: "Kích thước sản phẩm", note: "Không xếp chồng",
-      attrs: [{ key: "Chất liệu", value: "Thủy tinh" }], packages: [{ count: 12, lengthCm: 40, widthCm: 30, heightCm: 30, actualKg: 20 }] }] }],
+      attrs: [{ key: "Chất liệu", value: "Thủy tinh" }], packages: [] }] }],
   notes: { totalLabel: "", weightNote: "", validityNote: "", deposit: [] }, bank: defaultQuoteBank,
-});
-
-test("sending rejects incomplete package measurements without fallback weight while saving the draft is allowed", async () => {
-  for (const desk of ["sourcing", "logistics"] as const) {
-    for (const missing of ["lengthCm", "widthCm", "heightCm", "actualKg"] as const) {
-      const input = handoffInput();
-      input.notes.validityDays = 7;
-      input.orders[0].lines[0].weightKg = null;
-      input.orders[0].lines[0].packages = [{ count: 10, lengthCm: 242, widthCm: 17, heightCm: 15, actualKg: 30, [missing]: 0 }];
-      input.orders[0].lines[0].weightKg = null; // có cân quy đổi thì được thay kg/kiện (xem test riêng)
-      const current = { ...input, id: "quote", customerKind: desk === "logistics" ? "LOGISTICS" : "SOURCING", quoteWorkflow: "LEGACY" } as QuoteRecord;
-      let saved = 0, sent = 0;
-      const service = new CrmService({
-        findQuote: async () => current,
-        updateQuote: async () => { saved++; return current; },
-        sendQuote: async () => { sent++; return current; },
-      } as unknown as CrmRepository);
-      await service.updateQuote("global", desk, "quote", input, { contentOnly: false, role: "admin" });
-      assert.equal(saved, 1);
-      const send = service.sendQuote("global", desk, "quote", input, { id: "admin", role: "admin" } as PublicUser);
-      // Khách thuần Logistics không phải nhập số đo; chỉ Sourcing bị chặn.
-      if (desk === "sourcing") { await assert.rejects(send, /lớn hơn 0/); assert.equal(sent, 0); }
-      else { await send; assert.equal(sent, 1); }
-    }
-  }
-});
-
-test("Logistics projection uses sent Sourcing goods even when the current draft has changed", async () => {
-  for (const lane of ["vn", "global"] as const) {
-    const input = handoffInput();
-    const sent = { sentAt: "2026-11-12T07:41:59Z", order: structuredClone(input.orders[0]), notes: input.notes, bank: input.bank };
-    input.orders[0].lines[0].quantity = 999;
-    const repository = new PostgresCrmRepository({ query: async (sql: string) => {
-      if (/from crm\.bao_gia_logistics_/.test(sql)) return { rowCount: 0, rows: [] };
-      return { rowCount: 1, rows: [{ id: "quote", customer_kind: "SOURCING", quote_workflow: "COMBINED", order_lines: input.orders,
-        sent_copy: sent, logistics_sheet: { ...input, sentQuote: sent }, created_at: new Date() }] };
-    } } as unknown as pg.Pool);
-    const projected = await repository.findQuote(lane, "logistics", "quote");
-    assert.equal(projected!.orders[0].lines[0].quantity, 12);
-    assert.equal(projected!.sourcingContext!.order.lines[0].quantity, 12);
-  }
 });
 
 test("Sale enters insured Logistics values; Logistics owns currency and exchange rate", () => {
@@ -711,7 +637,7 @@ test("Sourcing send atomically includes a Logistics handoff on both lanes", asyn
   }
 });
 
-test("Logistics keeps sent Sourcing packaging until Sourcing sends its changed draft again", async () => {
+test("Logistics uses current Sourcing packaging while preserving shipping prices", async () => {
   const input = handoffInput();
   for (const existing of [false, true]) {
     const source = input.orders[0];
@@ -730,11 +656,11 @@ test("Logistics keeps sent Sourcing packaging until Sourcing sends its changed d
     } as unknown as pg.Pool);
     const quote = await repository.findQuote("vn", "logistics", "quote");
     assert.equal(quote?.sourcingContext?.order.lines[0].pricePerSet, 500);
-    assert.deepEqual(quote?.sourcingContext?.order.lines[0].packages, source.lines[0].packages);
+    assert.deepEqual(quote?.sourcingContext?.order.lines[0].packages, currentSource.lines[0].packages);
     assert.equal(quote?.sourcingContext?.opsNote, "Giao hàng dễ vỡ");
     assert.equal(quote?.orders[0].lines[0].quantity, 12);
     assert.equal(quote?.orders[0].lines[0].pricePerSet, existing ? 77 : null);
-    assert.deepEqual(quote?.orders[0].lines[0].packages, source.lines[0].packages);
+    assert.deepEqual(quote?.orders[0].lines[0].packages, currentSource.lines[0].packages);
   }
 });
 
@@ -783,19 +709,14 @@ test("FCL handoff validates the shipment form and manual kg can hand off without
   const current = { ...input, id: "quote", code: "BG", customerKind: "LOGISTICS", shippingMode: "SEA", logisticsClass: "FCL",
     orders: [], notes: { ...input.notes, fcl: { to: "", pol: "", pod: "", etd: "", stuffingDate: "", weight: "25 kg", volume: "1 x 40HC", commodity: "Clothes", charges: [], notes: "" } },
   } as unknown as QuoteRecord;
-  const service = new CrmService({ findQuote: async () => current, recordQuoteRequest: async () => current } as unknown as CrmRepository);
+  const service = new CrmService({ findQuote: async () => current } as unknown as CrmRepository);
   const actor = { id: "sale", role: "sale-vn" } as PublicUser;
   assert.equal(await service.handoffLogisticsOrder("vn", "quote", actor), current);
-  for (const field of ["commodity", "weight", "volume"] as const) {
-    const value = current.notes.fcl![field];
-    current.notes.fcl![field] = "";
-    await assert.rejects(service.handoffLogisticsOrder("vn", "quote", actor), { status: 400 });
-    current.notes.fcl![field] = value;
-  }
+  current.notes.fcl!.volume = "";
+  await assert.rejects(service.handoffLogisticsOrder("vn", "quote", actor), { status: 400 });
   current.logisticsClass = "LCL";
   current.orders = input.orders;
   assert.equal(await service.handoffLogisticsOrder("vn", "quote", actor), current);
-  current.orders[0].lines[0].packages = [];
   current.orders[0].lines[0].weightKg = null;
   await assert.rejects(service.handoffLogisticsOrder("vn", "quote", actor), { status: 400 });
 });
@@ -899,20 +820,19 @@ test("contract source desk survives every contract view on both lanes, including
 test("both lanes show live payments and logistics details to Sale", async () => {
   for (const lane of ["vn", "global"] as const) {
     const raw = {
-      id: "contract", lane, customer_name: "Tên khách đã sửa", currency: "VND", total_value: 1000, paid_amount: 500, balance: 500,
+      id: "contract", lane, customer_name: "Khách", currency: "VND", total_value: 1000, paid_amount: 500, balance: 500,
       confirmed_amount: 500, accounting_status: "DA_HOAN_THANH_COC", ops_status: "Đang vận chuyển", delivery_on: "2026-11-03",
       tracking: "TRACK-NEW", note_1: "Đã nhập kho", note_2: "Chờ container",
       china_warehouse_on: "2026-10-31", container_on: "2026-11-01", arrival_on: "2026-11-02",
       payments: [{ amount: 200, paidOn: "2026-10-30", note: "Lần 1", images: [] }, { amount: 300, paidOn: "2026-10-31", note: "Lần 2", images: [] }],
-      sent_ops_body: { customerName: "Tên khách cũ", totalValue: 1000, paidAmount: 200, currency: "VND" },
-      sent_accounting_body: { customerName: "Tên khách cũ", totalValue: 1000, paidAmount: 200, currency: "VND", deliveryOn: "2026-12-20" },
+      sent_ops_body: { totalValue: 1000, paidAmount: 200, currency: "VND" },
+      sent_accounting_body: { totalValue: 1000, paidAmount: 200, currency: "VND", deliveryOn: "2026-12-20" },
       sent_parties_body: { tracking: "TRACK-OLD", note1: "Cũ", deliveryOn: "2026-12-20" },
       created_at: new Date(), updated_at: new Date(),
     };
     const repository = new PostgresCrmRepository({ query: async () => ({ rowCount: 1, rows: [raw] }) } as unknown as pg.Pool);
     for (const view of ["sale", "ops", "accounting"] as const) {
       const [contract] = await repository.listContracts(lane, false, view, { q: "", from: "", to: "", opsStatus: "", accountingStatus: "" });
-      assert.equal(contract.customerName, "Tên khách đã sửa");
       assert.deepEqual(contract.payments.map((line) => line.amount), [200, 300]);
       assert.equal(contract.paidAmount, 500);
       assert.equal(contract.deliveryOn, "2026-11-03");
@@ -938,40 +858,7 @@ test("explicit handoff notifies Logistics even when its draft already exists", a
   assert.equal(notified, true);
 });
 
-test("a Sourcing contract excludes missing, empty, priced and invalid Logistics drafts on both lanes", async () => {
-  const sourcing = handoffInput();
-  const priced = handoffInput();
-  priced.notes.shippingLabel = "1.250";
-  const invalid = handoffInput();
-  invalid.notes.logisticsFees = [{ label: "Cước", labelEn: "", value: "Chưa chốt", currency: "USD", itemStt: "" }];
-  for (const lane of ["vn", "global"] as const) {
-    for (const logisticsSheet of [null, handoffInput(), priced, invalid]) {
-      let inserted: unknown[] | undefined;
-      const repository = new PostgresCrmRepository({
-        query: async (sql: string, values: unknown[]) => {
-          if (sql.includes("select ma_hien_thi as code")) return { rowCount: 1, rows: [{ code: "BGS" }] };
-          if (sql.includes("select q.id")) return { rowCount: 1, rows: [{
-            customer_kind: "SOURCING", quote_workflow: "COMBINED", order_lines: sourcing.orders,
-            sent_copy: { sentAt: "2026-11-13", order: sourcing.orders[0], notes: sourcing.notes, bank: sourcing.bank },
-            logistics_sheet: logisticsSheet, created_at: new Date(),
-          }] };
-          if (sql.includes("insert into crm.hop_dong (")) inserted = values;
-          return { rowCount: 0, rows: [] };
-        },
-      } as unknown as pg.Pool);
-      await repository.createContract(lane, "quote", createContractSchema.parse({
-        currency: "VND", customerName: "Khách", saleName: "Sale", shipTo: "", product: "Hàng", quantity: 1,
-        productValue: 6000, shippingCost: 999, totalValue: 6999, paidAmount: 0, signedOn: "",
-      }));
-      assert.equal(inserted?.[9], 0);
-      assert.equal(inserted?.[10], 6000);
-      const stored = JSON.parse(String(inserted?.[16]));
-      assert.deepEqual(stored.shipping, [{ currency: "VND", amount: 0 }]);
-    }
-  }
-});
-
-test("creating a contract uses sent Logistics costs instead of a submitted shipping override", async () => {
+test("creating a contract uses persisted Logistics costs instead of a submitted shipping override", async () => {
   for (const lane of ["vn", "global"] as const) {
     let inserted: unknown[] | undefined;
     const shipping = handoffInput();
@@ -979,9 +866,7 @@ test("creating a contract uses sent Logistics costs instead of a submitted shipp
     const repository = new PostgresCrmRepository({
       query: async (sql: string, values: unknown[]) => {
         if (sql.includes("select ma_hien_thi as code")) return { rowCount: 1, rows: [{ code: "BGS" }] };
-        if (sql.includes("select q.id")) return { rowCount: 1, rows: [{ customer_kind: "SOURCING", quote_workflow: "COMBINED", logistics_sheet: {
-          ...shipping, quoteStatus: "DA_CO_BAO_GIA", sentQuote: { sentAt: "2026-11-13", order: shipping.orders[0], notes: shipping.notes, bank: shipping.bank },
-        }, created_at: new Date() }] };
+        if (sql.includes("select q.id")) return { rowCount: 1, rows: [{ customer_kind: "SOURCING", quote_workflow: "COMBINED", logistics_sheet: shipping, created_at: new Date() }] };
         if (sql.includes("insert into crm.hop_dong (")) inserted = values;
         return { rowCount: 0, rows: [] };
       },
@@ -1025,9 +910,7 @@ test("creating a contract keeps the logistics currency and totals in the main cu
   const repository = new PostgresCrmRepository({
     query: async (sql: string, values: unknown[]) => {
       if (sql.includes("select ma_hien_thi as code")) return { rowCount: 1, rows: [{ code: "BGS" }] };
-      if (sql.includes("select q.id")) return { rowCount: 1, rows: [{ customer_kind: "SOURCING", quote_workflow: "COMBINED", logistics_sheet: {
-        ...sheet, quoteStatus: "DA_CO_BAO_GIA", sentQuote: { sentAt: "2026-11-13", order: sheet.orders[0], notes: sheet.notes, bank: sheet.bank },
-      }, created_at: new Date() }] };
+      if (sql.includes("select q.id")) return { rowCount: 1, rows: [{ customer_kind: "SOURCING", quote_workflow: "COMBINED", logistics_sheet: sheet, created_at: new Date() }] };
       if (sql.includes("insert into crm.hop_dong (")) inserted = values;
       return { rowCount: 0, rows: [] };
     },
@@ -1188,17 +1071,4 @@ test("missing VND rate names the quote field that still needs a rate", () => {
   const notes = { ...handoffInput().notes, totalLabel: "200", logisticsFees: [], freight: { rate: null, cbmRate: null, basis: "lump" as const, currency: "AUD", total: 100, totalManual: true, vndRate: null } };
   assert.equal(quoteVndAmount({ orders: [order], notes }, "sourcing").rateGap, "Đơn hàng, ô Quy đổi VND: 1 USD =");
   assert.equal(quoteVndAmount({ orders: [{ ...order, currency: "VND", rate: 25_000 }], notes }, "logistics").rateGap, "Chi phí vận chuyển, ô Quy đổi VND: 1 AUD =");
-});
-
-test("quote list can be filtered by assignee across lanes", async () => {
-  let seen: readonly string[] | undefined;
-  const service = new CrmService({
-    pageQuotes: async (_lanes: unknown, _desk: unknown, search: { quoteIds?: readonly string[] }) => { seen = search.quoteIds; return { rows: [], pagination: {} }; },
-  } as unknown as CrmRepository, null, null, {
-    assignees: async (lane: string) => lane === "vn" ? { q1: { id: "a", name: "A" }, q2: { id: "b", name: "B" } } : { q3: { id: "a", name: "A" } },
-  } as never);
-  await service.pageQuotes("vn", "logistics", {} as never, {} as never, "admin", true, "a");
-  assert.deepEqual(seen, ["q1", "q3"]);
-  await service.pageQuotes("vn", "logistics", {} as never, {} as never, "admin", false, "a");
-  assert.deepEqual(seen, ["q1"]);
 });

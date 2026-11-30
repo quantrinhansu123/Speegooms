@@ -97,8 +97,8 @@ function displayDate(value: string): string {
 
 type Column = { key: string; width: number };
 
-/** Số cột cố định đứng trước cột Thành tiền chính: STT, Mặt hàng, Hình ảnh, Số lượng, Đơn giá. */
-const COLUMNS_BEFORE_TOTAL = 5;
+/** Số cột cố định đứng trước cột Thành tiền chính: STT, Mặt hàng, Hình ảnh, Số lượng, Kg/CBM/m2, Đơn giá. */
+const COLUMNS_BEFORE_TOTAL = 6;
 
 /** Các cột bảng hàng: tiền thêm (đơn giá + thành tiền) chèn sau cột Thành tiền chính. */
 function sheetColumns(model: QuoteSheetModel): Column[] {
@@ -107,6 +107,7 @@ function sheetColumns(model: QuoteSheetModel): Column[] {
     { key: "product", width: 15 },
     { key: "image", width: 16 },
     { key: "qty", width: 7 },
+    { key: "metric", width: 8 },
     ...(model.showPricing ? [{ key: "price", width: 9 }, { key: "total", width: 11 }] : []),
   ];
   for (const code of model.extraCurrencies) {
@@ -123,27 +124,39 @@ function colgroupHtml(cols: Column[]): string {
 }
 
 /** Tài khoản nhận tiền cố định của Speego, in ở cuối phiếu báo giá. */
-function bankInfoBlock(model: QuoteSheetModel): string {
-  const rowsHtml = (rows: [string, string][]) => rows.filter(([, value]) => value.trim()).map(([label, value]) => `<div class="r"><span>${escapeHtml(label)}</span>${escapeHtml(value)}</div>`).join("");
-  const payment = model.payment ? `<h3>${escapeHtml(model.t.paymentInfo)}</h3>${model.payment.error ? `<p>${escapeHtml(model.payment.error)}</p>` : ""}${rowsHtml(model.payment.rows)}` : "";
-  if (!model.bank.sections) {
-    // Hai cột (thanh toán | tài khoản nhận) cho ngắn lại, tránh tràn sang trang 2; bỏ tiêu đề lặp.
-    const title = model.bank.title || model.t.paymentInfo;
-    const left = model.payment ? `${model.payment.error ? `<p>${escapeHtml(model.payment.error)}</p>` : ""}${rowsHtml(model.payment.rows)}` : "";
-    const sub = model.payment && title !== model.t.paymentInfo ? `<h3>${escapeHtml(model.t.paymentInfo)}</h3>` : "";
-    return `<section class="bank"><h2>${escapeHtml(title)}</h2><div class="bank-cols"><div>${sub}${left}</div><div>${rowsHtml(model.bank.rows)}</div></div></section>`;
+function bankInfoBlock(lang: QuoteLang, model?: QuoteSheetModel): string {
+  if (model?.payment) {
+    const rows = [...model.payment.rows, ...model.bank.rows].filter(([, value]) => value.trim());
+    return `<section class="bank"><h2>${escapeHtml(model.t.paymentInfo)}</h2>${model.payment.error ? `<p>${escapeHtml(model.payment.error)}</p>` : ""}${rows.map(([label, value]) => `<div class="r"><span>${escapeHtml(label)}</span>${escapeHtml(value)}</div>`).join("")}</section>`;
   }
-  const [company, wire, ach] = model.bank.sections;
-  const group = (section: typeof company) => `<h3>${escapeHtml(section.title)}</h3>${rowsHtml(section.rows)}`;
+  const vi = lang === "vi";
+  const rowsHtml = (rows: [string, string][]) => rows.map(([label, value]) => `<div class="r"><span>${label}</span>${escapeHtml(value)}</div>`).join("");
+  const group = (title: string, rows: [string, string][]) => `<h3>${title}</h3>${rowsHtml(rows)}`;
+  const company: [string, string][] = [
+    [vi ? "Tên công ty" : "Company", "SPEEGO LOGISTICS CORPORATION"],
+    [vi ? "Địa chỉ" : "Address", "7303 Breen Dr, Suite D2, Houston, TX 77086, US."],
+    [vi ? "Ngân hàng" : "Bank", "REGIONS BANK"],
+    [vi ? "Địa chỉ ngân hàng" : "Bank address", vi ? "2730 Gessner Rd, Houston, TX 77080, Hoa Kỳ." : "2730 Gessner Rd, Houston, TX 77080, USA."],
+  ];
+  const wire = group(vi ? "CHUYỂN TIỀN NGÂN HÀNG WIRE TRANSFER" : "WIRE TRANSFER", [
+    [vi ? "Tên chủ tài khoản" : "Account name", "SPEEGO LOGISTICS CORPORATION"],
+    [vi ? "Số tài khoản" : "Account number", "0379414656"],
+    ["Routing Number", "062005690"],
+    [vi ? "Mã SWIFT" : "SWIFT code", "UPNBUS44"],
+  ]);
+  const ach = group(vi ? "CHUYỂN TIỀN ACH (ACH TRANSFER)" : "ACH TRANSFER", [
+    [vi ? "Tài khoản" : "Account", "SPEEGO LOGISTICS CORPORATION"],
+    [vi ? "Số tài khoản" : "Account number", "0379414656"],
+    ["Routing Number", "111900785"],
+  ]);
   return `<section class="bank">
-    <h2>${escapeHtml(company.title)}</h2>${payment}
-    <div class="bank-cols"><div>${rowsHtml(company.rows)}${group(ach)}</div><div>${group(wire)}</div></div>
+    <h2>${vi ? "TÀI KHOẢN NGÂN HÀNG" : "BANK INFORMATION"}</h2>
+    <div class="bank-cols"><div>${rowsHtml(company)}${ach}</div><div>${wire}</div></div>
   </section>`;
 }
 
 function quoteItemsHtml(model: QuoteSheetModel): string {
-  // Thuần Logistics không bảo hiểm: không in giá, chỉ in bảng hàng khi Sale đã điền hình hoặc kích thước kiện (dòng nào có thì in dòng đó).
-  if (!model.showPricing && !model.lines.some((line) => line.images.length > 0 || line.spec.trim())) return "";
+  if (!model.showPricing) return "";
   const { t, lang } = model;
   const fmt = (value: number | null, digits = 2) => value == null ? "" : formatQuoteNumber(value, lang, digits);
   const cols = sheetColumns(model);
@@ -161,6 +174,7 @@ function quoteItemsHtml(model: QuoteSheetModel): string {
       ${cell(line.productName, "wrap info")}
       <td class="image"><div class="image-stack">${images}</div></td>
       ${numCell(fmt(line.quantity), "")}
+      ${numCell(fmt(line.metric, 3), line.metricUnit)}
       ${model.showPricing ? `${numCell(fmt(line.price, 3), line.priceUnit)}${numCell(fmt(line.total, 3), "", "num money")}` : ""}
       ${extras}
       ${cell(line.spec, "wrap info")}
@@ -178,6 +192,7 @@ function quoteItemsHtml(model: QuoteSheetModel): string {
         <th>${escapeHtml(t.product)}</th>
         <th>${escapeHtml(t.image)}</th>
         <th>${escapeHtml(model.quantityUnit ? `${t.quantity} (${model.quantityUnit})` : t.quantity)}</th>
+        <th>${escapeHtml(t.metric)}</th>
         ${model.showPricing ? `<th>${escapeHtml(t.unitPrice)}<br><span class="th-sub">(${escapeHtml(model.currency)})</span></th><th>${escapeHtml(t.lineTotal)}<br><span class="th-sub">(${escapeHtml(model.currency)})</span></th>` : ""}
         ${model.extraCurrencies.map((code) => `<th>${escapeHtml(t.unitPrice)}<br><span class="th-sub">(${escapeHtml(code)})</span></th><th>${escapeHtml(t.lineTotal)}<br><span class="th-sub">(${escapeHtml(code)})</span></th>`).join("")}
         <th>${escapeHtml(t.spec)}</th>
@@ -188,8 +203,7 @@ function quoteItemsHtml(model: QuoteSheetModel): string {
       ${rows || `<tr><td colspan="${colCount}" class="empty">${escapeHtml(t.empty)}</td></tr>`}
     </tbody>
   </table>
-
-`;
+`;
 }
 
 export function quoteSheetHtml(input: QuoteSheetInput & {
@@ -217,18 +231,21 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
   const companyTable = kvTableWide(model.company.rows, 2);
 
 
-  /** Dòng tổng: nhãn | trống (đơn giá) | thành tiền | tiền thêm | quy cách | note. */
-  const summaryRow = (label: string, values: { total?: string; extra?: Record<string, string> }, note = "") => {
+  /** Dòng tổng: nhãn | tổng CBM (cột Kg/CBM/m2) | trống (đơn giá) | thành tiền | tiền thêm | quy cách | note. */
+  const summaryRow = (label: string, values: { total?: string; extra?: Record<string, string>; cbm?: string }, note = "") => {
     if (!model.showPricing && values.total) return `<tr><td class="sum-label" colspan="${colCount - 1}">${escapeHtml(label)}</td><td class="sum-value">${values.total}</td></tr>`;
     const extraCells = model.extraCurrencies.map((code) => `<td class="sum-gap"></td><td class="sum-value">${values.extra?.[code] ?? ""}</td>`).join("");
     return `<tr>
       <td class="sum-label" colspan="4">${escapeHtml(label)}</td>
+      <td class="sum-value">${values.cbm ?? ""}</td>
       ${model.showPricing ? `<td></td><td class="sum-value">${values.total ?? ""}</td>` : ""}
       ${extraCells}
       <td class="sum-spec"></td>
       <td class="sum-note">${note ? escapeHtml(note).replaceAll("\n", "<br>") : ""}</td>
     </tr>`;
   };
+
+  const cbmCell = model.totals.cbm > 0 ? numRow(fmt(model.totals.cbm, 3), "") : "";
 
   const goodsRow = (model.totals.priced || model.weightNote)
     ? summaryRow(model.totalLabel, {
@@ -237,21 +254,20 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
           const total = model.totals.extra[code];
           return [code, total != null ? numRow(fmt(total), "") : ""];
         })),
+        cbm: cbmCell,
       }, model.weightNote)
     : "";
   const freightTotal = model.freight.total;
   const shippingDuplicatesFreight = model.shippingAmount != null && freightTotal != null && model.shippingAmount === freightTotal;
   const shippingRow = model.shippingText && model.feeSubtotals.length === 0 && !shippingDuplicatesFreight
-    ? summaryRow(t.shippingTotal, { total: model.shippingAmount != null ? numRow(fmt(model.shippingAmount), model.currency) : escapeHtml(model.shippingText) }, model.validityNote)
+    ? summaryRow(t.shippingTotal, { total: model.shippingAmount != null ? numRow(fmt(model.shippingAmount), model.currency) : escapeHtml(model.shippingText), cbm: cbmCell }, model.validityNote)
     : "";
   const summaryRows = [goodsRow, shippingRow].filter(Boolean).join("");
   const freightCell = (amount: string, unit = "", total = false) => `<td${total ? ' class="freight-total"' : ""}>${amount || unit ? numRow(amount, unit) : ""}</td>`;
   const usesKg = model.freight.basis === "kg" || model.freight.basis === "both";
   const usesCbm = model.freight.basis === "cbm" || model.freight.basis === "both";
-  const itemFreight = model.freight.basis === "item";
   const freightColumns: { head: string; cell: string }[] = [
-    ...(itemFreight ? [t.product, t.freightRate, t.chargeableWeight].map(head => ({ head, cell: "" })) : []),
-    ...(model.freight.basis === "lump" || model.freight.basis === "item" ? [] : [{
+    ...(model.freight.basis === "lump" ? [] : [{
       head: t.freightRate,
       cell: freightCell([
         usesKg && model.freight.rate != null ? `${fmt(model.freight.rate, 3)} ${model.freight.currency}/kg` : "",
@@ -269,7 +285,6 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
   const feeAmount = (fee: QuoteSheetModel["fees"][number]) => (fee.amount != null ? numRow(fmt(fee.amount, 3), fee.currency) : escapeHtml(fee.text));
   const feeRows = model.fees.map((fee) => {
     const label = escapeHtml(fee.label || t.logisticsFee);
-    if (itemFreight && fee.itemStt) return `<tr class="fee-row"><td class="fee-label">${label}</td>${freightCell(fee.rate == null ? "" : fmt(fee.rate, 3), fee.currency + "/kg")}${freightCell(fee.weightKg == null ? "" : fmt(fee.weightKg, 3), "kg")}<td class="fee-value">${feeAmount(fee)}</td></tr>`;
     return freightColumns.length > 1
       ? `<tr class="fee-row"><td class="fee-label" colspan="${freightColumns.length - 1}">${label}</td><td class="fee-value">${feeAmount(fee)}</td></tr>`
       : `<tr class="fee-row"><td class="fee-value"><span class="fee-label-inline">${label}</span> ${feeAmount(fee)}</td></tr>`;
@@ -290,19 +305,20 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
     <h2>${escapeHtml(t.freightTitle)}</h2>
     <table class="freight-table">
       <thead><tr>${freightColumns.map((column) => `<th>${escapeHtml(column.head)}</th>`).join("")}</tr></thead>
-      <tbody>${itemFreight ? "" : `<tr>${freightColumns.map((column) => column.cell).join("")}</tr>`}${feeRows}${subtotalRows}</tbody>
+      <tbody><tr>${freightColumns.map((column) => column.cell).join("")}</tr>${feeRows}${subtotalRows}</tbody>
     </table>
     ${freightNotes}
   </section>`;
 
-  const blankAfterTotal = model.showPricing ? colCount - COLUMNS_BEFORE_TOTAL - 1 : colCount - 4;
+  const blankAfterTotal = model.showPricing ? colCount - COLUMNS_BEFORE_TOTAL - 1 : colCount - 5;
   const depositRows = model.deposit.map((line, index) => `<tr>
     <td class="dep-label" colspan="4">${escapeHtml(line)}</td>
+    <td></td>
     ${model.showPricing ? `<td></td><td class="dep-value">${index === 0 && model.totals.goods != null ? numRow(fmt(model.totals.goods), "") : ""}</td>` : ""}
     ${"<td></td>".repeat(Math.max(blankAfterTotal, 0))}
   </tr>`).join("");
 
-  const bankBlock = bankInfoBlock(model);
+  const bankBlock = bankInfoBlock(lang, model);
 
   return `<article class="sheet ${input.compact ? "sheet-compact" : ""}">
   ${input.compact ? "" : `
@@ -364,7 +380,7 @@ function fclSheetHtml(input: QuoteSheetInput): string {
   const cell = (value: string | number) => `<td>${escapeHtml(String(value))}</td>`;
   const totals = fclTotals(fcl.charges);
   return `<article class="sheet fcl-sheet">
-    <header class="masthead"><div class="brand"><img class="logo" src="${SPEEGO_LOGO_DATA_URL}" alt="SpeeGo Logistics" width="168" height="50"><div class="company"><strong>${escapeHtml(model.company.name)}</strong>${kvTableWide(model.company.rows, 2)}</div></div></header>
+    <header class="masthead"><div class="brand"><img class="logo" src="${SPEEGO_LOGO_DATA_URL}" alt="SpeeGo Logistics" width="168" height="50"><div class="company"><strong>${escapeHtml(quoteCompany.name)}</strong><p>${escapeHtml(quoteCompany.values.join(" · "))}</p></div></div></header>
     <div class="accent-bar" aria-hidden="true"></div>
     <h1 class="doc-title">QUOTATION ${escapeHtml(input.code ?? "")}</h1>
     <h2 class="banner">SHIPMENT INFORMATION</h2>
@@ -375,7 +391,7 @@ function fclSheetHtml(input: QuoteSheetInput): string {
     <tbody>${fcl.charges.map((row, index) => `<tr>${cell(index + 1)}${cell(row.name)}${cell(fmt(row.rate))}${cell(row.quantity ?? "")}${cell(row.unit)}${cell(fmt(row.vatAmount))}${cell(fmt(fclChargeTotal(row)))}${cell(row.note)}</tr>`).join("")}</tbody></table>
     <table class="items"><tbody><tr><th style="text-align:left" colspan="7">TOTAL IN ${currency} WITHOUT OPTIONAL CHARGES</th>${cell(fmt(totals.base))}</tr><tr><th style="text-align:left" colspan="7">TOTAL IN ${currency} WITH ALL CHARGES</th>${cell(fmt(totals.all))}</tr></tbody></table>
     ${fcl.notes ? `<p style="white-space:pre-wrap;padding:12px">${escapeHtml(fcl.notes)}</p>` : ""}
-    ${bankInfoBlock(model)}
+    ${model.payment ? bankInfoBlock(input.lang ?? "vi", model) : ""}
   </article>`;
 }
 
@@ -401,7 +417,7 @@ export const quotePrintCss = `
 
   .masthead {
     display: block;
-    padding-bottom: 6px;
+    padding-bottom: 10px;
   }
   .accent-bar { display: none; }
   .brand {
@@ -709,6 +725,12 @@ export const quotePrintCss = `
     color: #082A59;
     font-weight: 700;
   }
+  /* Chỉ cột Tổng chi phí tô vàng: tiền cước, phụ phí và dòng tổng. */
+  table.freight-table td.freight-total:not(:empty),
+  table.freight-table tr.fee-row td.fee-value,
+  table.freight-table tr.sum-row td.sum-row-value {
+    background: #FFF200;
+  }
   table.freight-table .amt,
   table.freight-table .unit { color: #082A59; }
   table.freight-table tr.fee-row td.fee-label {
@@ -741,12 +763,7 @@ export const quotePrintCss = `
     margin: 2px 0 0;
     padding-left: 18px;
   }
-  .freight-note li {
-    margin: 1px 0;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .freight-note > strong { display: block; break-after: avoid; page-break-after: avoid; }
+  .freight-note li { margin: 1px 0; }
 
   table.summary.deposit { margin-top: 10px; }
   table.summary.deposit td { padding: 4px 8px; }
@@ -779,13 +796,17 @@ export const quotePrintCss = `
   table.summary .sum-gap { border-right: 0; background: #fff; }
   .payment-signatures {
     display: flow-root;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
   .bank {
-    margin-top: 6px;
-    padding: 6px 10px 6px 12px;
+    margin-top: 12px;
+    padding: 8px 10px 8px 12px;
     border: 1px solid #c5d0de;
     border-left: 4px solid #F26522;
     background: #F6F8FC;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
   .bank h2 {
     margin: 0 0 6px;
@@ -801,22 +822,15 @@ export const quotePrintCss = `
     margin: 2px 0;
     font-size: 9.5pt;
     color: #1e293b;
-    break-inside: avoid;
-    page-break-inside: avoid;
   }
-  .bank h2, .bank h3 { break-after: avoid; page-break-after: avoid; }
   .bank span { color: #082A59; font-weight: 600; }
   .bank h3 { margin: 8px 0 2px; font-size: 9.5pt; color: #082A59; }
-  /* Hai cột cùng nhịp dòng để PDF tìm được chỗ ngắt giữa các hàng. */
-  .bank-cols .r, .bank-cols h3 { margin: 0 0 2px; line-height: 18px; }
-  /* Cột nhãn rộng hơn để "Tên tài khoản (Account Name)" không xuống dòng. */
-  .bank-cols .r { grid-template-columns: 190px 1fr; }
 
   .sign {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 24px;
-    margin-top: 8px;
+    margin-top: 18px;
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -833,7 +847,7 @@ export const quotePrintCss = `
   .sign div::after {
     content: "";
     display: block;
-    height: 12mm;
+    height: 28mm;
   }
   .sign span {
     display: block;
@@ -866,16 +880,6 @@ export const quotePrintFrameCss = `
   .frame-foot { padding-top: 3mm !important; padding-bottom: 8mm !important; border-top: 1px solid #cbd5e1; }
   .frame-foot .print-foot { color: #082A59; font-size: 8pt; line-height: 1.35; }
   .page-break { page-break-after: always; break-after: page; }
-  /* Báo giá chỉ vừa 1 trang sau khi thu gọn khoảng cách (xem fitFramesToOnePage). */
-  .fit-one .sign { margin-top: 4px; }
-  .fit-one .sign div { padding-top: 4px; }
-  .fit-one .sign div::after { height: 6mm; }
-  .fit-one .bank { margin-top: 4px; padding-top: 4px; padding-bottom: 4px; }
-  .fit-one .freight-note { margin-top: 3px; }
-  .fit-one .freight-note li { margin: 0; }
-  .fit-one .bank-cols .r, .fit-one .bank-cols h3 { margin-bottom: 0; line-height: 16px; }
-  .fit-one .doc-title { margin: 4px 0 3px; }
-  .fit-one .masthead { padding-bottom: 3px; }
 `;
 
 export function quotePrintFootHtml(): string {
@@ -906,20 +910,6 @@ export function mountQuotePrintFrames(doc: Document, footHtml = quotePrintFootHt
       headCell.innerHTML = `<div style="height:8mm"></div>`;
     }
     if (footCell) footCell.innerHTML = footHtml;
-  });
-}
-
-/**
- * Mỗi báo giá tràn sang trang 2 chỉ vì phần chữ ký: thu gọn khoảng cách cho vừa 1 trang.
- * Thu gọn rồi vẫn tràn (báo giá dài thật) thì trả về như cũ để chảy sang trang 2 bình thường.
- * Phải gọi khi khung có bề ngang đúng khổ giấy in (A4 ngang 297mm), nên iframe in 0×0 cần mở rộng tạm.
- */
-export function fitFramesToOnePage(doc: Document, pageHeightPx: number): void {
-  doc.querySelectorAll<HTMLElement>("table.frame").forEach((table) => {
-    const height = () => table.getBoundingClientRect().height;
-    if (height() <= pageHeightPx) return;
-    table.classList.add("fit-one");
-    if (height() > pageHeightPx) table.classList.remove("fit-one");
   });
 }
 
@@ -974,13 +964,6 @@ export async function printQuoteSheet(html: string | string[]): Promise<void> {
   mountQuotePrintFrames(doc);
   await waitForImages(doc);
   await doc.fonts.ready;
-  // Đo ở đúng khổ A4 ngang (iframe in rộng 0 nên mở rộng tạm), trừ 1px cho sai số làm tròn.
-  frame.style.width = "297mm";
-  frame.style.height = "210mm";
-  frame.style.visibility = "hidden";
-  fitFramesToOnePage(doc, (210 / 25.4) * 96 - 1);
-  frame.style.width = "0";
-  frame.style.height = "0";
   win.focus();
   win.print();
   win.addEventListener("afterprint", () => frame.remove());
@@ -1044,12 +1027,10 @@ export async function downloadQuotePdf(html: string, filename: string): Promise<
     const pagePixels = Math.floor((pageHeight - topMargin * 2) * pixelsPerMm);
     const hostTop = host.getBoundingClientRect().top;
     const scale = canvas.width / host.getBoundingClientRect().width;
-    // Giữ từng dòng/mục ngắn, tránh đẩy cả khối lưu ý hoặc ngân hàng/chữ ký sang trang sau.
-    const protectedBlocks = Array.from(host.querySelectorAll(".masthead, tr, .closing, .freight-note li, .freight-note > strong, .bank .r, .bank h2, .bank h3, .sign")).map((element) => {
+    // Keep masthead, rows, closing totals and bank/signature blocks together where they fit a page.
+    const protectedBlocks = Array.from(host.querySelectorAll(".masthead, tr, .closing, .payment-signatures")).map((element) => {
       const rect = element.getBoundingClientRect();
-      const next = element.matches(".bank h2, .bank h3, .freight-note > strong") ? element.nextElementSibling : null;
-      const nextRect = (next?.querySelector(".r, li") ?? next)?.getBoundingClientRect();
-      return { top: Math.floor((rect.top - hostTop) * scale), bottom: Math.ceil((Math.max(rect.bottom, nextRect?.bottom ?? rect.bottom) - hostTop) * scale) };
+      return { top: Math.floor((rect.top - hostTop) * scale), bottom: Math.ceil((rect.bottom - hostTop) * scale) };
     });
     const pageCanvas = document.createElement("canvas");
     pageCanvas.width = canvas.width;

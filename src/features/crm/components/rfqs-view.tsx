@@ -36,7 +36,7 @@ export function RfqsView({ routeScope }: { routeScope?: RouteCode } = {}) {
       matchesQuery(query, r.rfqId, r.messId, r.goodsName, customerName.get(r.customerId)),
   );
   const listTools = useListTools(filtered, { filename: "speego-rfqs.csv", name: (r) => r.goodsName, date: (r) => r.createdAt, dateLabel: "Ngày tạo", columns: [{ label: "Mã", value: (r) => r.rfqId }, { label: "Tên / nội dung", value: (r) => r.goodsName }, { label: "Ngày tạo", value: (r) => r.createdAt }, { label: "route", value: (r) => r.route }, { label: "status", value: (r) => r.status }, { label: "quantity", value: (r) => r.quantity }] });
-  const paging = usePagination(listTools.rows, 20, listTools.resetKey);
+  const paging = usePagination(listTools.rows, 15, listTools.resetKey);
 
   const columns: Column<Rfq>[] = [
     { key: "id", header: "rfq_id", cell: (r) => <Link href={`/crm/rfq/${r.rfqId}`} className="font-mono text-xs font-medium text-primary hover:underline">{r.rfqId}</Link> },
@@ -72,8 +72,8 @@ export function RfqsView({ routeScope }: { routeScope?: RouteCode } = {}) {
           )
         }
       />
-      <div className="mb-4 flex flex-wrap items-end gap-x-3 gap-y-4">
-        <div className="relative w-full shrink-0 sm:w-64">
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 shadow-xs">
+        <div className="relative min-w-60 flex-1">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Tìm RFQ" placeholder="Tìm rfq_id, mess_id, hàng hóa, khách…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-10 pl-8" />
         </div>

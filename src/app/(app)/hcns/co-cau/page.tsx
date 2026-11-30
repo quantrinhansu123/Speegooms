@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { OrganizationView } from "@/features/hrm/hrm-view";
 
 export default function Page() {
-  redirect("/hcns");
+  return <OrganizationView />;
 }
