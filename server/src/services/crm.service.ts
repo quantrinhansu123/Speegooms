@@ -609,7 +609,7 @@ export class CrmService {
     const parsed = createDirectContractSchema.parse({ ...input, saleName: actor.name });
     const result = await this.ready().updateDirectContract(lane, id, parsed);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
-    if (result === "invalid") throw new AppError(400, "VALIDATION", "Chỉ sửa được hợp đồng tạo trực tiếp");
+    if (result === "invalid") throw new AppError(400, "VALIDATION", "Hợp đồng đã quá ngày xuất container, không thể chỉnh sửa");
     return result;
   }
 

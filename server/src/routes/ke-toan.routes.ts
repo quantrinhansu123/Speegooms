@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createReceivingAccountSchema, createInternalExpenseSchema, createLedgerEntrySchema, createPaymentRequestSchema, createPayrollSchema, createStatementSchema, reconcileLedgerEntrySchema } from "@speego/shared";
+import { createReceivingAccountSchema, createInternalExpenseSchema, createLedgerEntrySchema, createPaymentRequestSchema, createPayrollSchema, createReceiptRequestSchema, confirmReceiptSchema, createPaymentRecipientSchema, updatePayrollSchema, createStatementSchema, reconcileLedgerEntrySchema } from "@speego/shared";
 import { asyncHandler } from "../lib/async-handler";
 import { requirePermission } from "../middlewares/authorize";
 import { validate } from "../middlewares/validate";
@@ -24,12 +24,18 @@ export function keToanRoutes(container: AppContainer) {
   router.post("/statements", requirePermission("ledger.write"), validate({ body: createStatementSchema }), asyncHandler(keToan.createStatement));
 
   router.get("/payment-orders", requirePermission("payment.create"), asyncHandler(keToan.listPaymentOrders));
+  router.get("/receipts", requirePermission("payment.read"), asyncHandler(keToan.listReceipts));
+  router.post("/receipts", requirePermission("payment.create"), validate({ body: createReceiptRequestSchema }), asyncHandler(keToan.createReceipt));
+  router.post("/receipts/:id/confirm", requirePermission("payment.create"), validate({ body: confirmReceiptSchema }), asyncHandler(keToan.confirmReceipt));
+  router.get("/payment-recipients", requirePermission("payment.create"), asyncHandler(keToan.listPaymentRecipients));
+  router.post("/payment-recipients", requirePermission("payment.create"), validate({ body: createPaymentRecipientSchema }), asyncHandler(keToan.createPaymentRecipient));
   router.get("/payment-employees", requirePermission("payment.create"), asyncHandler(keToan.listPaymentEmployees));
   router.get("/payments", requirePermission("payment.read"), asyncHandler(keToan.listPayments));
   router.post("/payments", requirePermission("payment.create"), validate({ body: createPaymentRequestSchema }), asyncHandler(keToan.createPayment));
 
   router.get("/payroll-employees", requirePermission("payroll.write"), asyncHandler(keToan.listPaymentEmployees));
   router.get("/payroll", requirePermission("payroll.read"), asyncHandler(keToan.listPayroll));
+  router.patch("/payroll/:id", requirePermission("payroll.write"), validate({ body: updatePayrollSchema }), asyncHandler(keToan.updatePayroll));
   router.post("/payroll", requirePermission("payroll.write"), validate({ body: createPayrollSchema }), asyncHandler(keToan.createPayroll));
 
   router.get("/expenses", requirePermission("expense.read"), asyncHandler(keToan.listExpenses));

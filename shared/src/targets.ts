@@ -3,16 +3,19 @@ import { salesReportMetricCodes, salesReportPeriods } from "./sales-report";
 import type { Role } from "./user";
 
 /** Mục tiêu giao theo từng người, theo tháng hoặc tuần. Dùng chung cho Sale và Marketing. */
-export const targetDepartments = ["sale-vn", "sale-global", "marketing"] as const;
+export const targetDepartments = ["sale-vn", "sale-global", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"] as const;
 export type TargetDepartment = typeof targetDepartments[number];
 export const targetDepartmentLabels: Record<TargetDepartment, string> = {
   "sale-vn": "Sale Việt Nam", "sale-global": "Sale Global", marketing: "Marketing",
+  "van-hanh": "Vận hành", sourcing: "Sourcing", kho: "Kho", "ke-toan": "Kế toán", "nhan-su": "Nhân sự",
 };
 export const targetPeriods = ["month", "week"] as const;
 export type TargetPeriod = typeof targetPeriods[number];
 export const targetPeriodLabels: Record<TargetPeriod, string> = { month: "Mục tiêu tháng được giao", week: "Mục tiêu tuần" };
 
 export type TargetMetric = {
+  /** true: loại mục tiêu do người dùng tự tạo (sửa/xóa được). */
+  custom?: boolean;
   code: string; name: string; unit: string; kind: "count" | "rate" | "money";
   /** Chỉ KPI Marketing: "at-most" là trần (chi phí/mess…), kết quả càng thấp càng tốt. */
   direction?: "at-least" | "at-most";
@@ -32,6 +35,11 @@ export const targetRoles: Record<TargetDepartment, readonly Role[]> = {
   "sale-vn": ["sale-vn"],
   "sale-global": ["sale-global", "sale-global-lead"],
   marketing: ["marketing", "marketing-lead", "marketing-content"],
+  "van-hanh": ["van-hanh"],
+  sourcing: ["sourcing"],
+  kho: ["logistics"],
+  "ke-toan": ["ke-toan"],
+  "nhan-su": ["hcns"],
 };
 
 export function manageableTargetDepartments(role: Role): readonly TargetDepartment[] {
@@ -106,3 +114,11 @@ export function targetCompletion(actual: number, target: number | undefined, dir
   if (direction === "at-most") return actual > 0 ? target / actual * 100 : 100;
   return actual / target * 100;
 }
+
+export const customMetricSchema = z.object({
+  department: z.enum(targetDepartments),
+  name: z.string().trim().min(1, "Nhập tên loại mục tiêu").max(120),
+  unit: z.string().trim().max(30).default(""),
+  kind: z.enum(["count", "money", "rate"]).default("count"),
+}).strict();
+export type CustomMetricInput = z.infer<typeof customMetricSchema>;

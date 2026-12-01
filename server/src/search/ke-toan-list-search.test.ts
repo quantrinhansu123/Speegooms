@@ -48,6 +48,8 @@ const validPayment = {
   payeeKind: "NHA_CUNG_CAP",
   purpose: "DAT_COC_XUONG",
   payeeName: "Xưởng ABC",
+  accountNumber: "0123456789",
+  bankName: "Vietcombank",
   content: "Đặt cọc đợt 1",
   amount: 5_000_000,
 };

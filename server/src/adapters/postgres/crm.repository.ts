@@ -2729,8 +2729,9 @@ export class PostgresCrmRepository implements CrmRepository {
     if (!this.connection.getStore() && saleOwnerId()) return this.transaction(() => this.updateDirectContract(lane, id, input));
     const current = await this.findContractById(lane, id, "sale");
     if (!current) return "missing" as const;
-    // Chỉ hợp đồng trực tiếp (không gắn báo giá) mới sửa được thông tin gốc; thanh toán sửa riêng ở tab Thanh toán.
-    if (current.quoteId) return "invalid" as const;
+    // Sale sửa được mọi hợp đồng; quá ngày xuất container thì khóa.
+    const locked = await this.query(`select 1 from crm.hop_dong where id = $1::uuid and ngay_xuat_container < current_date`, [id]);
+    if (locked.rowCount) return "invalid" as const;
     const vndRates = { ...(current.amounts.vndRates ?? {}), ...input.vndRates };
     delete vndRates.VND;
     const amounts = {
@@ -2745,7 +2746,7 @@ export class PostgresCrmRepository implements CrmRepository {
       `update crm.hop_dong h set ten_khach_hang = $3, van_chuyen_den = $4, san_pham = $5, so_luong = $6,
          gia_tri_san_pham = $7, chi_phi_van_chuyen = $8, tong_gia_tri = $9, ngay_ky = $10::date,
          loai_tien = $11, loai_tien_van_chuyen = $11, nganh_hang = $12, khoan_tien = $13::jsonb
-       where id = $1::uuid and tuyen = $2 and ma_bao_gia is null${ownership}`,
+       where id = $1::uuid and tuyen = $2${ownership}`,
       values,
     );
     if (!updated.rowCount) return "missing" as const;

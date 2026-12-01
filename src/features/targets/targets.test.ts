@@ -20,7 +20,7 @@ test("month starts on the 1st and week starts on Sunday", () => {
   assert.equal(isTargetPeriodStart("week", "2026-11-23"), false);
   assert.equal(targetQuerySchema.safeParse({ department: "sale-vn", period: "week", start: "2026-11-23" }).success, false);
   assert.equal(targetQuerySchema.safeParse({ department: "sale-vn", period: "week", start: "2026-11-22" }).success, true);
-  assert.equal(targetQuerySchema.safeParse({ department: "kho", period: "month", start: "2026-11-01" }).success, false);
+  assert.equal(targetQuerySchema.safeParse({ department: "bo-phan-la", period: "month", start: "2026-11-01" }).success, false);
 });
 
 test("saving rejects negative values and unknown fields; null clears a cell", () => {
@@ -33,8 +33,8 @@ test("saving rejects negative values and unknown fields; null clears a cell", ()
 
 test("who may assign targets to which team", () => {
   const allowed = Object.fromEntries(roleSchema.options.map((role) => [role, manageableTargetDepartments(role)]));
-  assert.deepEqual(allowed.admin, ["sale-vn", "sale-global", "marketing"]);
-  assert.deepEqual(allowed["ban-gd"], ["sale-vn", "sale-global", "marketing"]);
+  assert.deepEqual(allowed.admin, ["sale-vn", "sale-global", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"]);
+  assert.deepEqual(allowed["ban-gd"], ["sale-vn", "sale-global", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"]);
   assert.deepEqual(allowed["sale-global-lead"], ["sale-global"]);
   assert.deepEqual(allowed["marketing-lead"], ["marketing"]);
   for (const role of ["sale-vn", "sale-global", "marketing", "marketing-content", "ke-toan", "hcns", "sale-intern"]) assert.deepEqual(allowed[role], [], role);

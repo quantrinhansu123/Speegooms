@@ -1,4 +1,4 @@
-import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateStatementInput } from "@speego/shared";
+import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch, LedgerListSearch } from "../search/ke-toan-list-search";
 import type { LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 
@@ -15,6 +15,9 @@ export interface PaymentRequestRecord {
   payeeName: string | null;
   refCode: string | null;
   references: { source: string; code: string }[];
+  accountNumber: string | null;
+  bankName: string | null;
+  transferFee: number;
   content: string;
   amount: number;
   currency: string;
@@ -129,6 +132,12 @@ export interface KeToanRepository {
   createPayment(input: CreatePaymentRequestInput, actor: string): Promise<CreatePaymentResult>;
   listPayroll(search: PayrollListSearch): Promise<PayrollRecord[]>;
   createPayroll(input: CreatePayrollInput): Promise<PayrollRecord>;
+  listPaymentRecipients(kind?: string): Promise<PaymentRecipient[]>;
+  createPaymentRecipient(input: CreatePaymentRecipientInput): Promise<PaymentRecipient>;
+  listReceipts(): Promise<ReceiptRequestRecord[]>;
+  createReceipt(input: CreateReceiptRequestInput, actor: string): Promise<ReceiptRequestRecord>;
+  confirmReceipt(id: string, input: ConfirmReceiptInput, actor: string): Promise<ReceiptRequestRecord | null>;
+  updatePayroll(id: string, input: UpdatePayrollInput): Promise<PayrollRecord | null>;
   listExpenses(search: ExpenseListSearch): Promise<InternalExpenseRecord[]>;
   createExpense(input: CreateInternalExpenseInput): Promise<InternalExpenseRecord>;
 }

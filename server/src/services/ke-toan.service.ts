@@ -1,4 +1,4 @@
-import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateStatementInput } from "@speego/shared";
+import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import { AppError } from "../lib/errors";
 import type { LedgerReportGroup, PageRequest } from "@speego/shared";
 import type {
@@ -64,6 +64,30 @@ export class KeToanService {
 
   createPayroll(input: CreatePayrollInput): Promise<PayrollRecord> {
     return this.repository().createPayroll(input);
+  }
+
+  listPaymentRecipients(kind?: string): Promise<PaymentRecipient[]> {
+    return this.repository().listPaymentRecipients(kind);
+  }
+
+  createPaymentRecipient(input: CreatePaymentRecipientInput): Promise<PaymentRecipient> {
+    return this.repository().createPaymentRecipient(input);
+  }
+
+  listReceipts(): Promise<ReceiptRequestRecord[]> {
+    return this.repository().listReceipts();
+  }
+
+  createReceipt(input: CreateReceiptRequestInput, actor: string): Promise<ReceiptRequestRecord> {
+    return this.repository().createReceipt(input, actor);
+  }
+
+  confirmReceipt(id: string, input: ConfirmReceiptInput, actor: string): Promise<ReceiptRequestRecord | null> {
+    return this.repository().confirmReceipt(id, input, actor);
+  }
+
+  updatePayroll(id: string, input: UpdatePayrollInput): Promise<PayrollRecord | null> {
+    return this.repository().updatePayroll(id, input);
   }
 
   listExpenses(search: ExpenseListSearch): Promise<InternalExpenseRecord[]> {

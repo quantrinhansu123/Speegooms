@@ -48,7 +48,8 @@ export function ledgerSearch(input: LedgerListSearch): SearchBuilder {
       if (names.length) query.where(`lower(l.doi_tuong) = any(${query.param(names)}::text[])`);
     } });
   if (account === "missing") search.add({ apply: (query) => query.where("l.tai_khoan_nhan is null") });
-  if (input.internal) search.add({ apply: (query) => query.where(ledgerInternalCondition) });
+  // Thu chi nội bộ tách riêng: sổ Thu chi & đối soát không hiện, chỉ xem ở Lương & chi phí nội bộ.
+  search.add({ apply: (query) => query.where(input.internal ? ledgerInternalCondition : `not (${ledgerInternalCondition})`) });
   if (input.reportMonth === "missing") search.add({ apply: (query) => query.where(`${date} is null`) });
   else if (input.reportMonth) {
     const firstDay = `${input.reportMonth}-01`;

@@ -5,7 +5,7 @@ import { ServerPagination } from "@/components/shared/server-pagination";
 import { useEffect, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Banknote, ChevronDown, Hourglass, Plus, Receipt, Save, Users, X } from "lucide-react";
-import { createInternalExpenseSchema, createPayrollSchema, expenseStatusLabels, payrollNet } from "@speego/shared";
+import { createInternalExpenseSchema, createPayrollSchema, updatePayrollSchema, expenseStatusLabels, payrollNet } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { MoneyInput } from "@/components/shared/money-input";
 import { PageHeader } from "@/components/shared/page-header";
@@ -207,6 +207,45 @@ function CreatePayrollDialog({ onClose, onCreated }: { onClose: () => void; onCr
   );
 }
 
+function EditPayrollDialog({ row, onClose, onSaved }: { row: PayrollRecord; onClose: () => void; onSaved: (row: PayrollRecord) => void }) {
+  const [baseSalary, setBaseSalary] = useState<number | null>(row.baseSalary);
+  const [allowance, setAllowance] = useState<number | null>(row.allowance);
+  const [insurance, setInsurance] = useState<number | null>(row.insuranceDeduction);
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const net = payrollNet({ baseSalary: baseSalary ?? 0, allowance: allowance ?? 0, insuranceDeduction: insurance ?? 0 });
+  const submit = async () => {
+    const parsed = updatePayrollSchema.safeParse({ baseSalary: baseSalary ?? 0, allowance: allowance ?? 0, insuranceDeduction: insurance ?? 0 });
+    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ"); return; }
+    setSaving(true); setError(undefined);
+    try {
+      const body = await api<{ payroll: PayrollRecord }>(`/api/ke-toan/payroll/${row.id}`, { method: "PATCH", body: JSON.stringify(parsed.data) });
+      onSaved(body.payroll);
+    } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Không lưu được dòng lương"); setSaving(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Sửa dòng lương {row.code}</DialogTitle>
+          <DialogDescription>{row.fullName} · kỳ {row.period.split("-").reverse().join("/")}. Thực nhận = lương cơ bản + phụ cấp − khấu trừ bảo hiểm.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Lương cơ bản (VND)" htmlFor="pr-edit-base" required><MoneyInput id="pr-edit-base" value={baseSalary} onValueChange={setBaseSalary} fractionDigits={0} /></Field>
+          <Field label="Phụ cấp (VND)" htmlFor="pr-edit-allowance"><MoneyInput id="pr-edit-allowance" value={allowance} onValueChange={setAllowance} fractionDigits={0} /></Field>
+          <Field label="Khấu trừ bảo hiểm (VND)" htmlFor="pr-edit-insurance"><MoneyInput id="pr-edit-insurance" value={insurance} onValueChange={setInsurance} fractionDigits={0} /></Field>
+          <p className="self-end text-sm">Thực nhận: <strong>{formatVnd(net)}</strong></p>
+        </div>
+        {error && <InlineAlert>{error}</InlineAlert>}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving}><X /> Hủy</Button>
+          <Button onClick={submit} disabled={saving}><Save aria-hidden /> {saving ? "Đang lưu…" : "Lưu thay đổi"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function CreateExpenseDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (row: ExpenseRecord) => void }) {
   const [spentOn, setSpentOn] = useState(today());
   const [department, setDepartment] = useState("");
@@ -272,6 +311,7 @@ function PayrollSection({ canWrite }: { canWrite: boolean }) {
   const { rows, loading, error, reload, paging } = useListData<PayrollRecord>("/api/ke-toan/payroll", "payroll", filters.applied, "Không tải được bảng lương", true);
   const [notice, setNotice] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<PayrollRecord | null>(null);
 
   const totalNet = Number(paging.summary.totalNet ?? 0);
 
@@ -314,6 +354,7 @@ function PayrollSection({ canWrite }: { canWrite: boolean }) {
               <th className="px-3 py-2 text-right font-medium">Phụ cấp</th>
               <th className="px-3 py-2 text-right font-medium">Khấu trừ BH</th>
               <th className="px-3 py-2 text-right font-medium">Thực nhận</th>
+              {canWrite && <th className="px-3 py-2 font-medium">Thao tác</th>}
             </tr>
           </thead>
           <tbody>
@@ -332,12 +373,14 @@ function PayrollSection({ canWrite }: { canWrite: boolean }) {
                 <td className="px-3 py-3 text-right whitespace-nowrap">{formatVnd(row.allowance)}</td>
                 <td className="px-3 py-3 text-right whitespace-nowrap">−{formatVnd(row.insuranceDeduction)}</td>
                 <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">{formatVnd(row.netPay)}</td>
+                {canWrite && <td className="px-3 py-3"><Button variant="ghost" size="sm" onClick={() => setEditing(row)}>Sửa</Button></td>}
               </tr>
             ))}
           </tbody>
         </table>
       </TableHScroll>
       <ServerPagination paging={paging} loading={loading} />
+      {editing && <EditPayrollDialog row={editing} onClose={() => setEditing(null)} onSaved={(row) => { setEditing(null); setNotice(`Đã cập nhật dòng lương ${row.code}.`); reload(); }} />}
       {creating && (
         <CreatePayrollDialog
           onClose={() => setCreating(false)}

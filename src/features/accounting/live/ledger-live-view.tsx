@@ -293,7 +293,7 @@ export function LedgerLiveView() {
           value={filters.draft.counterparty ? filters.draft.counterparty.split("|") : []} onChange={(names) => filters.set("counterparty", names.join("|"))} />
       </Field>
       <FilterSelect id="ledger-kind-filter" label="Loại" value={filters.draft.kind} onChange={(v) => filters.set("kind", v)} options={[["THU", "Thu"], ["CHI", "Chi"]]} />
-      <FilterSelect id="ledger-category-filter" label="Khoản mục" value={filters.draft.category} onChange={(v) => filters.set("category", v)} options={ledgerCategories.map((v) => [v, ledgerCategoryLabels[v]])} />
+      <FilterSelect id="ledger-category-filter" label="Khoản mục" value={filters.draft.category} onChange={(v) => filters.set("category", v)} options={ledgerCategories.filter((v) => !isInternalLedgerCategory(v)).map((v) => [v, ledgerCategoryLabels[v]])} />
       <FilterSelect id="ledger-account-filter" label="Tài khoản nhận" value={filters.draft.receivingAccount} onChange={(v) => filters.set("receivingAccount", v)}
         options={[["missing", "Chưa gán tài khoản"], ...accounts.rows.map((account) => [`name:${account}`, account] as const)]} />
     </ListSearchBar>

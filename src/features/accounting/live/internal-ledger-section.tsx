@@ -21,8 +21,12 @@ export function InternalLedgerSection({ canWrite }: { canWrite: boolean }) {
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-muted-foreground">Ghi nhận khoản đã thu hoặc đã chi. Các dòng này tự xuất hiện trong sổ Thu chi &amp; đối soát.</p>
+      <p className="text-sm text-muted-foreground">Ghi nhận khoản đã thu hoặc đã chi. Tách riêng, không nằm trong sổ Thu chi &amp; đối soát.</p>
       {canWrite && <Button onClick={() => { setNotice(false); setEditing("new"); }}><Plus aria-hidden /> Nhập thu chi nội bộ</Button>}
+    </div>
+    <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      {[["Tổng thu", ledger.paging.summary.thu], ["Tổng chi", ledger.paging.summary.chi], ["Còn lại (thu − chi)", Number(ledger.paging.summary.thu ?? 0) - Number(ledger.paging.summary.chi ?? 0)]].map(([label, value]) =>
+        <div key={String(label)} className="rounded-lg border p-4"><p className="text-sm text-muted-foreground">{String(label)}</p><p className="text-xl font-semibold">{formatMoney(Number(value ?? 0), "VND")}</p></div>)}
     </div>
     {notice && <InlineAlert tone="success" className="mb-4">Đã lưu khoản thu chi nội bộ.</InlineAlert>}
     {(ledger.error || accounts.error) && <InlineAlert className="mb-4">{ledger.error || accounts.error}</InlineAlert>}

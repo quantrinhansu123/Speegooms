@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { Plus, Save, X } from "lucide-react";
 import {
   createPaymentRequestSchema,
+  createPaymentRecipientSchema,
+  type PaymentRecipient,
   paymentPayeeKindLabels,
   paymentPayeeKinds,
   paymentPurposeLabels,
@@ -44,6 +46,9 @@ export type PaymentRecord = {
   content: string;
   amount: number;
   currency: string;
+  accountNumber: string | null;
+  bankName: string | null;
+  transferFee: number;
   note: string | null;
   status: keyof typeof paymentStatusLabels;
   enteredBy: string | null;
@@ -85,8 +90,34 @@ function CreatePaymentDialog({ onClose, onCreated }: { onClose: () => void; onCr
   const [content, setContent] = useState("");
   const [amount, setAmount] = useState<number | null>(null);
   const [note, setNote] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [transferFee, setTransferFee] = useState<number | null>(0);
+  const [recipients, setRecipients] = useState<PaymentRecipient[]>([]);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const bankKind = payeeKind === "NHA_CUNG_CAP" || payeeKind === "DOI_TAC_VAN_CHUYEN" ? payeeKind : null;
+
+  useEffect(() => {
+    if (!bankKind) return;
+    let cancelled = false;
+    api<{ recipients: PaymentRecipient[] }>(`/api/ke-toan/payment-recipients?kind=${bankKind}`)
+      .then((body) => { if (!cancelled) setRecipients(body.recipients); })
+      .catch(() => { if (!cancelled) setRecipients([]); });
+    return () => { cancelled = true; };
+  }, [bankKind]);
+
+  /** Tạo người nhận mới trong danh bạ để chọn lại cho các đề nghị sau. */
+  const saveRecipient = async () => {
+    if (!bankKind) return;
+    const parsed = createPaymentRecipientSchema.safeParse({ kind: bankKind, name: payeeName, accountNumber, bankName });
+    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ"); return; }
+    setError(undefined);
+    try {
+      const body = await api<{ recipient: PaymentRecipient }>("/api/ke-toan/payment-recipients", { method: "POST", body: JSON.stringify(parsed.data) });
+      setRecipients((current) => [...current.filter((item) => item.code !== body.recipient.code), body.recipient]);
+    } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Không tạo được người nhận"); }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -117,6 +148,9 @@ function CreatePaymentDialog({ onClose, onCreated }: { onClose: () => void; onCr
       amount: amount ?? 0,
       currency: "VND",
       note,
+      accountNumber: bankKind ? accountNumber : undefined,
+      bankName: bankKind ? bankName : undefined,
+      transferFee: transferFee ?? 0,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
@@ -156,6 +190,8 @@ function CreatePaymentDialog({ onClose, onCreated }: { onClose: () => void; onCr
               setPurpose(next === "NHA_CUNG_CAP" ? "DAT_COC_XUONG" : next === "NHAN_VIEN" ? "KHAC" : "CUOC_VAN_CHUYEN");
               setPayeeCode("");
               setPayeeName("");
+              setAccountNumber("");
+              setBankName("");
             }}>
               {kindOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
@@ -165,6 +201,18 @@ function CreatePaymentDialog({ onClose, onCreated }: { onClose: () => void; onCr
               {purposeOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
           </Field>
+          {bankKind && (
+            <Field label="Người nhận đã lưu" htmlFor="pay-recipient" className="sm:col-span-2">
+              <NativeSelect id="pay-recipient" value="" onChange={(event) => {
+                const recipient = recipients.find((item) => item.code === event.target.value);
+                if (!recipient) return;
+                setPayeeName(recipient.name); setAccountNumber(recipient.accountNumber); setBankName(recipient.bankName);
+              }}>
+                <option value="">{recipients.length === 0 ? "Chưa có người nhận đã lưu" : "Chọn để điền tự động"}</option>
+                {recipients.map((item) => <option key={item.code} value={item.code}>{item.name} · {item.bankName} · {item.accountNumber}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
           <Field label="Người nhận" htmlFor="pay-payee" required>
             {payeeKind === "NHAN_VIEN" ? (
               <NativeSelect id="pay-payee" value={payeeCode} onChange={(event) => {
@@ -180,6 +228,17 @@ function CreatePaymentDialog({ onClose, onCreated }: { onClose: () => void; onCr
           <Field label="Mã người nhận" htmlFor="pay-payee-code">
             <Input id="pay-payee-code" value={payeeKind === "NHAN_VIEN" ? payeeCode : "Tự động tạo khi lưu"} readOnly disabled />
           </Field>
+          {bankKind && <>
+            <Field label="Số tài khoản" htmlFor="pay-account" required>
+              <Input id="pay-account" value={accountNumber} maxLength={64} inputMode="numeric" onChange={(event) => setAccountNumber(event.target.value)} />
+            </Field>
+            <Field label="Tên ngân hàng" htmlFor="pay-bank" required>
+              <Input id="pay-bank" value={bankName} maxLength={200} onChange={(event) => setBankName(event.target.value)} />
+            </Field>
+            <div className="sm:col-span-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => void saveRecipient()}><Plus aria-hidden /> Tạo người nhận (lưu vào danh bạ)</Button>
+            </div>
+          </>}
           <div className="space-y-2 sm:col-span-2">
             <p className="text-sm font-medium">Mã tham chiếu theo nguồn</p>
             {references.map((reference, index) => (
@@ -196,6 +255,9 @@ function CreatePaymentDialog({ onClose, onCreated }: { onClose: () => void; onCr
           </Field>
           <Field label="Số tiền (VND)" htmlFor="pay-amount" required>
             <MoneyInput id="pay-amount" value={amount} onValueChange={setAmount} fractionDigits={0} />
+          </Field>
+          <Field label="Phí chuyển tiền (VND)" htmlFor="pay-fee">
+            <MoneyInput id="pay-fee" value={transferFee} onValueChange={setTransferFee} fractionDigits={0} />
           </Field>
           <Field label="Ghi chú" htmlFor="pay-note">
             <Input id="pay-note" value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} />
@@ -277,10 +339,11 @@ export function PaymentsLiveView() {
                 <td className="px-3 py-3">
                   <p className="max-w-52 truncate font-medium" title={row.payeeName ?? undefined}>{row.payeeName || "—"}</p>
                   <p className="text-xs text-muted-foreground">{paymentPayeeKindLabels[row.payeeKind]} · {paymentPurposeLabels[row.purpose]}</p>
+                  {row.accountNumber && <p className="text-xs text-muted-foreground">{row.bankName} · STK {row.accountNumber}</p>}
                   {row.references?.map((reference, index) => <p key={index} className="font-mono text-xs text-muted-foreground">{reference.source}: {reference.code}</p>)}
                 </td>
                 <td className="min-w-56 max-w-80 px-3 py-3 whitespace-pre-line" title={row.content}>{row.content}</td>
-                <td className="px-3 py-3 text-right whitespace-nowrap">{formatMoney(row.amount, row.currency)}</td>
+                <td className="px-3 py-3 text-right whitespace-nowrap">{formatMoney(row.amount, row.currency)}{row.transferFee > 0 && <p className="text-xs text-muted-foreground">Phí CK: {formatMoney(row.transferFee, row.currency)}</p>}</td>
                 <td className="px-3 py-3 whitespace-nowrap"><StatusBadge tone={statusTone[row.status]}>{paymentStatusLabels[row.status]}</StatusBadge></td>
                 <td className="px-3 py-3 text-xs whitespace-nowrap">{row.enteredBy ?? "—"}<br /><span className="text-muted-foreground">{day(row.enteredAt)}</span></td>
                 <td className="px-3 py-3 text-xs whitespace-nowrap">{row.approvedBy ? <>{row.approvedBy}<br /><span className="text-muted-foreground">{day(row.approvedAt)}</span></> : "—"}</td>

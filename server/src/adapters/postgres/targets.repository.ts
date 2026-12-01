@@ -1,4 +1,5 @@
-import { saleTargetMetrics, targetRoles, type TargetDepartment, type TargetGrid, type TargetMember, type TargetMetric, type TargetPeriod } from "@speego/shared";
+import { saleTargetMetrics, type CustomMetricInput, targetRoles, type TargetDepartment, type TargetGrid, type TargetMember, type TargetMetric, type TargetPeriod } from "@speego/shared";
+import { randomUUID } from "node:crypto";
 import type pg from "pg";
 
 export class PostgresTargetsRepository {
@@ -6,12 +7,34 @@ export class PostgresTargetsRepository {
 
   /** Chỉ tiêu có thể giao: Sale cố định, Marketing theo loại KPI giao việc đang sử dụng (cùng loại với Tổng hợp KPI). */
   async metrics(department: TargetDepartment): Promise<TargetMetric[]> {
-    if (department !== "marketing") return [...saleTargetMetrics];
+    const custom = await this.pool.query<{ code: string; name: string; unit: string; kind: TargetMetric["kind"] }>(
+      `select code, name, unit, kind from app.target_metrics where department = $1 order by created_at, code`, [department]);
+    const extra: TargetMetric[] = custom.rows.map((row) => ({ ...row, custom: true }));
+    if (department === "sale-vn" || department === "sale-global") return [...saleTargetMetrics, ...extra];
+    if (department !== "marketing") return extra;
     const result = await this.pool.query<{ types: { id: string; name: string; unit: string; direction?: "at-least" | "at-most"; active?: boolean }[] }>(
       `select types from app.marketing_kpi_settings where id = true`,
     );
     return (result.rows[0]?.types ?? []).filter((type) => type.active !== false)
-      .map((type) => ({ code: type.id, name: type.name, unit: type.unit, kind: "count" as const, direction: type.direction ?? "at-least" }));
+      .map((type): TargetMetric => ({ code: type.id, name: type.name, unit: type.unit, kind: "count", direction: type.direction ?? "at-least" }))
+      .concat(extra);
+  }
+
+  async createMetric(input: CustomMetricInput) {
+    const code = `c${randomUUID().replace(/-/g, "")}`;
+    await this.pool.query(`insert into app.target_metrics (code, department, name, unit, kind) values ($1, $2, $3, $4, $5)`, [code, input.department, input.name, input.unit, input.kind]);
+  }
+
+  async updateMetric(code: string, input: CustomMetricInput) {
+    const result = await this.pool.query(`update app.target_metrics set name = $3, unit = $4, kind = $5 where code = $1 and department = $2`, [code, input.department, input.name, input.unit, input.kind]);
+    if (!result.rowCount) throw new TargetInputError("Không tìm thấy loại mục tiêu");
+  }
+
+  /** Xóa loại mục tiêu cùng các mục tiêu đã giao theo loại đó. */
+  async deleteMetric(code: string, department: TargetDepartment) {
+    const result = await this.pool.query(`delete from app.target_metrics where code = $1 and department = $2`, [code, department]);
+    if (!result.rowCount) throw new TargetInputError("Không tìm thấy loại mục tiêu");
+    await this.pool.query(`delete from app.kpi_targets where code = $1 and department = $2`, [code, department]);
   }
 
   async members(department: TargetDepartment): Promise<TargetMember[]> {

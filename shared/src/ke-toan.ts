@@ -176,11 +176,56 @@ export const createPaymentRequestSchema = z.object({
   amount: money.positive("Số tiền phải lớn hơn 0"),
   currency: z.string().trim().length(3).toUpperCase().default("VND"),
   note: optionalText(1000),
+  accountNumber: optionalText(64),
+  bankName: optionalText(200),
+  transferFee: money.min(0, "Phí chuyển tiền không được âm").default(0),
 }).superRefine((value, ctx) => {
+  if (value.payeeKind !== "NHAN_VIEN") {
+    if (!value.accountNumber) ctx.addIssue({ code: "custom", message: "Nhập số tài khoản", path: ["accountNumber"] });
+    if (!value.bankName) ctx.addIssue({ code: "custom", message: "Nhập tên ngân hàng", path: ["bankName"] });
+  }
   if (value.payeeKind === "NHAN_VIEN" && !value.payeeCode) {
     ctx.addIssue({ code: "custom", message: "Chọn nhân viên công ty", path: ["payeeCode"] });
   }
 });
+
+/** Người nhận (xưởng / đối tác) lưu trong danh bạ để chọn lại. */
+export const createPaymentRecipientSchema = z.object({
+  kind: z.enum(["NHA_CUNG_CAP", "DOI_TAC_VAN_CHUYEN"]),
+  name: z.string().trim().min(1, "Nhập tên người nhận").max(200),
+  accountNumber: z.string().trim().min(1, "Nhập số tài khoản").max(64),
+  bankName: z.string().trim().min(1, "Nhập tên ngân hàng").max(200),
+});
+export type CreatePaymentRecipientInput = z.infer<typeof createPaymentRecipientSchema>;
+export type PaymentRecipient = CreatePaymentRecipientInput & { code: string };
+
+const billImages = z.array(z.string().trim().url().max(2000)).min(1, "Đính kèm ít nhất một ảnh bill").max(10, "Tối đa 10 ảnh");
+
+/** VN gửi đề nghị xác nhận tiền về. */
+export const createReceiptRequestSchema = z.object({
+  customerName: z.string().trim().min(1, "Nhập tên khách hàng").max(200),
+  product: z.string().trim().min(1, "Nhập tên hàng hóa").max(300),
+  amount: money.positive("Số tiền phải lớn hơn 0"),
+  currency: z.string().trim().length(3).toUpperCase().default("VND"),
+  billImages,
+});
+export type CreateReceiptRequestInput = z.infer<typeof createReceiptRequestSchema>;
+
+/** US xác nhận tiền về. */
+export const confirmReceiptSchema = z.object({
+  billImages,
+  receivedAmount: money.min(0, "Số tiền thực nhận không được âm"),
+  transferFee: money.min(0, "Phí chuyển tiền không được âm").default(0),
+  feedback: optionalText(1000),
+});
+export type ConfirmReceiptInput = z.infer<typeof confirmReceiptSchema>;
+
+export type ReceiptRequestRecord = {
+  id: string; code: string; customerName: string; product: string; amount: number; currency: string;
+  billImages: string[]; status: "CHO_XAC_NHAN" | "DA_XAC_NHAN"; sentBy: string | null; sentAt: string;
+  confirmBillImages: string[]; receivedAmount: number | null; transferFee: number; feedback: string | null;
+  confirmedBy: string | null; confirmedAt: string | null;
+};
 
 export type CreatePaymentRequestInput = z.infer<typeof createPaymentRequestSchema>;
 
@@ -201,6 +246,16 @@ export const createPayrollSchema = z.object({
 });
 
 export type CreatePayrollInput = z.infer<typeof createPayrollSchema>;
+
+/** Sửa số tiền của dòng lương đã lưu (nhân sự và kỳ giữ nguyên). */
+export const updatePayrollSchema = z.object({
+  baseSalary: money.min(0, "Không được âm"),
+  allowance: money.min(0, "Không được âm").default(0),
+  insuranceDeduction: money.min(0, "Không được âm").default(0),
+}).refine((value) => value.insuranceDeduction <= value.baseSalary + value.allowance, {
+  message: "Khấu trừ bảo hiểm không được vượt lương cơ bản cộng phụ cấp", path: ["insuranceDeduction"],
+});
+export type UpdatePayrollInput = z.infer<typeof updatePayrollSchema>;
 
 /** Chi phí nội bộ theo phòng ban, không gồm thanh toán nhà cung cấp. */
 export const createInternalExpenseSchema = z.object({

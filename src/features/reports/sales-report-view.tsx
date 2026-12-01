@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { usePolling } from "@/lib/use-polling";
+import { AccountingSalesReport } from "@/features/accounting/live/accounting-sales-report";
 import { useSession } from "@/features/auth/session-provider";
 import { percentOf, performanceRows, salesMetrics } from "./sales-report-metrics";
 
@@ -167,6 +168,11 @@ function ProcessingTable({ report, members }: { report: SalesProcessingReport; m
 }
 
 export function SalesReportView() {
+  const user = useSession();
+  return user.role === "ke-toan" ? <AccountingSalesReport /> : <SalesReportBody />;
+}
+
+function SalesReportBody() {
   const [today] = useState(salesReportToday);
   const [view, setView] = useState<View>("week");
   const [dates, setDates] = useState({ week: today, month: today });

@@ -32,6 +32,9 @@ export function registerRoutes(app: Express, container: AppContainer) {
   api.get("/targets/scope", container.authenticate, asyncHandler(container.targetsController.scope));
   api.get("/targets", container.authenticate, asyncHandler(container.targetsController.read));
   api.put("/targets", container.authenticate, asyncHandler(container.targetsController.write));
+  api.post("/targets/metrics", container.authenticate, asyncHandler(container.targetsController.createMetric));
+  api.put("/targets/metrics/:code", container.authenticate, asyncHandler(container.targetsController.updateMetric));
+  api.delete("/targets/metrics/:code", container.authenticate, asyncHandler(container.targetsController.deleteMetric));
   api.use("/health", healthRoutes(container.healthController));
   api.use("/security", securityRoutes(container.securityController));
   api.use("/auth", authRoutes(container));

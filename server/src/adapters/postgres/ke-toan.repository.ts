@@ -1,4 +1,4 @@
-import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateStatementInput } from "@speego/shared";
+import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import type pg from "pg";
 import type { ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
@@ -31,7 +31,7 @@ const DEPOSIT_CONFIRMED = ["DA_HOAN_THANH_COC", "DA_HOAN_THANH_THANH_TOAN"] as c
 const paymentSelect = `select d.id::text as id, d.ma_hien_thi as code, d.ma_don_hang as order_code,
   d.ten_khach_hang as customer_name, d.doi_tuong_nhan::text as payee_kind, d.muc_dich::text as purpose,
   d.ma_nguoi_nhan as payee_code, d.nguoi_nhan as payee_name, d.ma_tham_chieu as ref_code,
-  d.ma_tham_chieu_chi_tiet as references,
+  d.ma_tham_chieu_chi_tiet as references, d.so_tai_khoan as account_number, d.ngan_hang as bank_name, d.phi_chuyen_tien::text as transfer_fee,
   d.noi_dung_thanh_toan as content, d.so_tien::text as amount, d.tien_te as currency, d.ghi_chu as note,
   d.trang_thai::text as status, d.nguoi_nhap as entered_by, d.nhap_luc as entered_at,
   d.nguoi_duyet as approved_by, d.duyet_luc as approved_at, d.nguoi_chi as paid_by, d.chi_luc as paid_at
@@ -48,6 +48,27 @@ const expenseSelect = `select c.id::text as id, c.ma_hien_thi as code, c.ngay_ch
   c.trang_thai::text as status
   from ke_toan.chi_phi_noi_bo c`;
 
+const receiptSelect = `select id::text as id, ma_hien_thi as code, ten_khach_hang as customer_name, ten_hang_hoa as product,
+  so_tien::text as amount, tien_te as currency, anh_bill_khach as bill_images, trang_thai as status, nguoi_gui as sent_by, gui_luc as sent_at,
+  anh_bill_xac_nhan as confirm_bill_images, so_tien_thuc_nhan::text as received_amount, phi_chuyen_tien::text as transfer_fee,
+  phan_hoi as feedback, nguoi_xac_nhan as confirmed_by, xac_nhan_luc as confirmed_at
+  from ke_toan.xac_nhan_tien_ve`;
+
+type ReceiptRow = {
+  id: string; code: string; customer_name: string; product: string; amount: string; currency: string; bill_images: string[];
+  status: ReceiptRequestRecord["status"]; sent_by: string | null; sent_at: Date | string; confirm_bill_images: string[];
+  received_amount: string | null; transfer_fee: string; feedback: string | null; confirmed_by: string | null; confirmed_at: Date | string | null;
+};
+
+function toReceipt(row: ReceiptRow): ReceiptRequestRecord {
+  return {
+    id: row.id, code: row.code, customerName: row.customer_name, product: row.product, amount: money(row.amount), currency: row.currency.trim(),
+    billImages: row.bill_images, status: row.status, sentBy: row.sent_by, sentAt: stamp(row.sent_at), confirmBillImages: row.confirm_bill_images,
+    receivedAmount: row.received_amount == null ? null : money(row.received_amount), transferFee: money(row.transfer_fee), feedback: row.feedback,
+    confirmedBy: row.confirmed_by, confirmedAt: stampOrNull(row.confirmed_at),
+  };
+}
+
 type PaymentRow = {
   id: string;
   code: string;
@@ -59,6 +80,9 @@ type PaymentRow = {
   payee_name: string | null;
   ref_code: string | null;
   references: { source: string; code: string }[];
+  account_number: string | null;
+  bank_name: string | null;
+  transfer_fee: string;
   content: string;
   amount: string;
   currency: string;
@@ -122,6 +146,9 @@ function toPayment(row: PaymentRow): PaymentRequestRecord {
     payeeName: row.payee_name,
     refCode: row.ref_code,
     references: row.references,
+    accountNumber: row.account_number,
+    bankName: row.bank_name,
+    transferFee: money(row.transfer_fee),
     content: row.content,
     amount: money(row.amount),
     currency: row.currency.trim(),
@@ -240,6 +267,54 @@ export class PostgresKeToanRepository implements KeToanRepository {
     return result.rows;
   }
 
+  async listPaymentRecipients(kind?: string): Promise<PaymentRecipient[]> {
+    const result = await this.query<PaymentRecipient>(
+      `select ma as code, doi_tuong_nhan::text as kind, ten as name, coalesce(so_tai_khoan, '') as "accountNumber", coalesce(ngan_hang, '') as "bankName"
+         from ke_toan.danh_ba_nguoi_nhan where ($1::text is null or doi_tuong_nhan::text = $1) order by ten`,
+      [kind ?? null],
+    );
+    return result.rows;
+  }
+
+  async createPaymentRecipient(input: CreatePaymentRecipientInput): Promise<PaymentRecipient> {
+    const result = await this.query<PaymentRecipient>(
+      `insert into ke_toan.danh_ba_nguoi_nhan (doi_tuong_nhan, ten, so_tai_khoan, ngan_hang)
+       values ($1::ke_toan.doi_tuong_nhan, $2, $3, $4)
+       on conflict (doi_tuong_nhan, (lower(btrim(ten)))) do update set so_tai_khoan = excluded.so_tai_khoan, ngan_hang = excluded.ngan_hang
+       returning ma as code, doi_tuong_nhan::text as kind, ten as name, coalesce(so_tai_khoan, '') as "accountNumber", coalesce(ngan_hang, '') as "bankName"`,
+      [input.kind, input.name, input.accountNumber, input.bankName],
+    );
+    return result.rows[0]!;
+  }
+
+  async listReceipts(): Promise<ReceiptRequestRecord[]> {
+    const result = await this.query<ReceiptRow>(`${receiptSelect} order by gui_luc desc limit 200`);
+    return result.rows.map(toReceipt);
+  }
+
+  async createReceipt(input: CreateReceiptRequestInput, actor: string): Promise<ReceiptRequestRecord> {
+    const result = await this.query<ReceiptRow>(
+      `with inserted as (
+         insert into ke_toan.xac_nhan_tien_ve (ten_khach_hang, ten_hang_hoa, so_tien, tien_te, anh_bill_khach, nguoi_gui)
+         values ($1, $2, $3, $4, $5::jsonb, $6) returning *
+       ) ${receiptSelect.replace("from ke_toan.xac_nhan_tien_ve", "from inserted")}`,
+      [input.customerName, input.product, input.amount, input.currency, JSON.stringify(input.billImages), actor],
+    );
+    return toReceipt(result.rows[0]!);
+  }
+
+  async confirmReceipt(id: string, input: ConfirmReceiptInput, actor: string): Promise<ReceiptRequestRecord | null> {
+    const updated = await this.query(
+      `update ke_toan.xac_nhan_tien_ve set trang_thai = 'DA_XAC_NHAN', anh_bill_xac_nhan = $2::jsonb, so_tien_thuc_nhan = $3,
+         phi_chuyen_tien = $4, phan_hoi = $5, nguoi_xac_nhan = $6, xac_nhan_luc = now()
+       where id = $1::uuid and trang_thai = 'CHO_XAC_NHAN'`,
+      [id, JSON.stringify(input.billImages), input.receivedAmount, input.transferFee, input.feedback ?? null, actor],
+    );
+    if (!updated.rowCount) return null;
+    const result = await this.query<ReceiptRow>(`${receiptSelect} where id = $1::uuid`, [id]);
+    return result.rows[0] ? toReceipt(result.rows[0]) : null;
+  }
+
   async listPayments(search: PaymentListSearch): Promise<PaymentRequestRecord[]> {
     const compiled = paymentSearch(search).build();
     const result = await this.query<PaymentRow>(
@@ -272,11 +347,13 @@ export class PostgresKeToanRepository implements KeToanRepository {
         payeeName = employee.rows[0].name;
       } else {
         const generated = await client.query<{ code: string }>(
-          `insert into ke_toan.danh_ba_nguoi_nhan (doi_tuong_nhan, ten)
-           values ($1::ke_toan.doi_tuong_nhan, $2)
-           on conflict (doi_tuong_nhan, (lower(btrim(ten)))) do update set ten = excluded.ten
+          `insert into ke_toan.danh_ba_nguoi_nhan (doi_tuong_nhan, ten, so_tai_khoan, ngan_hang)
+           values ($1::ke_toan.doi_tuong_nhan, $2, $3, $4)
+           on conflict (doi_tuong_nhan, (lower(btrim(ten)))) do update set ten = excluded.ten,
+             so_tai_khoan = coalesce(excluded.so_tai_khoan, ke_toan.danh_ba_nguoi_nhan.so_tai_khoan),
+             ngan_hang = coalesce(excluded.ngan_hang, ke_toan.danh_ba_nguoi_nhan.ngan_hang)
            returning ma as code`,
-          [input.payeeKind, payeeName],
+          [input.payeeKind, payeeName, input.accountNumber ?? null, input.bankName ?? null],
         );
         payeeCode = generated.rows[0]?.code ?? null;
       }
@@ -286,9 +363,10 @@ export class PostgresKeToanRepository implements KeToanRepository {
       const inserted = await client.query<{ id: string }>(
         `insert into ke_toan.de_nghi_thanh_toan (
            ma_don_hang, ten_khach_hang, doi_tuong_nhan, muc_dich, ma_nguoi_nhan, nguoi_nhan,
-           ma_tham_chieu, ma_tham_chieu_chi_tiet, noi_dung_thanh_toan, so_tien, tien_te, ghi_chu, nguoi_nhap
+           ma_tham_chieu, ma_tham_chieu_chi_tiet, noi_dung_thanh_toan, so_tien, tien_te, ghi_chu, nguoi_nhap,
+           so_tai_khoan, ngan_hang, phi_chuyen_tien
          )
-         values ($1, $2, $3::ke_toan.doi_tuong_nhan, $4::ke_toan.muc_dich_thanh_toan, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13)
+         values ($1, $2, $3::ke_toan.doi_tuong_nhan, $4::ke_toan.muc_dich_thanh_toan, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15, $16)
          returning id::text as id`,
         [
           input.orderCode,
@@ -304,6 +382,9 @@ export class PostgresKeToanRepository implements KeToanRepository {
           input.currency,
           input.note ?? null,
           actor,
+          input.accountNumber ?? null,
+          input.bankName ?? null,
+          input.transferFee,
         ],
       );
       const id = inserted.rows[0]?.id;
@@ -341,6 +422,16 @@ export class PostgresKeToanRepository implements KeToanRepository {
     const row = result.rows[0];
     if (!row) throw new InfrastructureError("created payroll not found");
     return toPayroll(row);
+  }
+
+  async updatePayroll(id: string, input: UpdatePayrollInput): Promise<PayrollRecord | null> {
+    const updated = await this.query(
+      `update ke_toan.luong_nhan_su set luong_co_ban = $2, phu_cap = $3, khau_tru_bao_hiem = $4 where id = $1::uuid`,
+      [id, input.baseSalary, input.allowance, input.insuranceDeduction],
+    );
+    if (!updated.rowCount) return null;
+    const result = await this.query<PayrollRow>(`${payrollSelect} where l.id = $1::uuid`, [id]);
+    return result.rows[0] ? toPayroll(result.rows[0]) : null;
   }
 
   async listExpenses(search: ExpenseListSearch): Promise<InternalExpenseRecord[]> {

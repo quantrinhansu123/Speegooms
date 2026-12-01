@@ -80,6 +80,34 @@ export class KeToanController {
     res.status(200).json({ payroll: result.rows, pagination: result.pagination });
   };
 
+  listPaymentRecipients = async (req: Request, res: Response) => {
+    res.status(200).json({ recipients: await this.keToan.listPaymentRecipients(typeof req.query.kind === "string" ? req.query.kind : undefined) });
+  };
+
+  createPaymentRecipient = async (req: Request, res: Response) => {
+    res.status(201).json({ recipient: await this.keToan.createPaymentRecipient(req.body) });
+  };
+
+  listReceipts = async (_req: Request, res: Response) => {
+    res.status(200).json({ receipts: await this.keToan.listReceipts() });
+  };
+
+  createReceipt = async (req: Request, res: Response) => {
+    res.status(201).json({ receipt: await this.keToan.createReceipt(req.body, req.user?.name ?? "") });
+  };
+
+  confirmReceipt = async (req: Request, res: Response) => {
+    const receipt = await this.keToan.confirmReceipt(String(req.params.id), req.body, req.user?.name ?? "");
+    if (!receipt) throw new AppError(409, "CONFLICT", "Đề nghị không tồn tại hoặc đã được xác nhận");
+    res.status(200).json({ receipt });
+  };
+
+  updatePayroll = async (req: Request, res: Response) => {
+    const payroll = await this.keToan.updatePayroll(String(req.params.id), req.body);
+    if (!payroll) throw new AppError(404, "NOT_FOUND", "Không tìm thấy dòng lương");
+    res.status(200).json({ payroll });
+  };
+
   createPayroll = async (req: Request, res: Response) => {
     res.status(201).json({ payroll: await this.keToan.createPayroll(req.body) });
   };

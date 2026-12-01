@@ -635,6 +635,7 @@ export function ContractsLiveView({
               <th className="px-3 py-2 font-medium whitespace-nowrap">Ngành hàng</th>
               <th className="px-3 py-2 font-medium whitespace-nowrap">Tổng tiền Sourcing</th>
               <th className="px-3 py-2 font-medium whitespace-nowrap">Tổng tiền Logistics</th>
+              {mode === "accounting" && <><th className="px-3 py-2 font-medium whitespace-nowrap">Giá gốc hàng hóa</th><th className="px-3 py-2 font-medium whitespace-nowrap">Giá gốc vận chuyển</th></>}
               <th className="px-3 py-2 font-medium whitespace-nowrap">Tổng giá trị</th>
               <th className="px-3 py-2 font-medium whitespace-nowrap">Đã thanh toán</th>
               <th className="px-3 py-2 font-medium whitespace-nowrap">Ảnh bill</th>
@@ -651,7 +652,7 @@ export function ContractsLiveView({
           </thead>
           <tbody>
             {shown.length === 0 && (
-              <tr><td colSpan={21 + crmContactColumns.length} className="px-3 py-8 text-center text-muted-foreground">{listLoading ? "Đang tải…" : filters.active ? "Không có kết quả." : "Chưa có hợp đồng."}</td></tr>
+              <tr><td colSpan={23 + crmContactColumns.length} className="px-3 py-8 text-center text-muted-foreground">{listLoading ? "Đang tải…" : filters.active ? "Không có kết quả." : "Chưa có hợp đồng."}</td></tr>
             )}
             {shown.map((row) => {
               const { amounts, paidLines, summary } = rowVnd(row);
@@ -688,6 +689,7 @@ export function ContractsLiveView({
                 <td className="max-w-56 truncate px-3 py-3" title={industryCategoryOptions.find(([value]) => value === row.industry)?.[1]}>{industryCategoryOptions.find(([value]) => value === row.industry)?.[1] || "—"}</td>
                 <td className="px-3 py-3 whitespace-nowrap"><VndMoney vnd={summary.product} fallback={amounts.product} /></td>
                 <td className="px-3 py-3 whitespace-nowrap"><VndMoney vnd={summary.shipping} fallback={amounts.shipping} /></td>
+                {mode === "accounting" && ["Giá gốc hàng", "Giá gốc vận chuyển"].map((label) => <td key={label} className="px-3 py-3 whitespace-nowrap">{row.agentCost?.filter((cost) => cost.label === label).map((cost) => `${formatMoneyGrouped(cost.amount)} ${cost.currency}`).join(" + ") || "—"}</td>)}
                 <td className="px-3 py-3 whitespace-nowrap"><VndMoney vnd={summary.total} fallback={totals} /></td>
                 <td className="px-3 py-3 whitespace-nowrap"><VndMoney vnd={paidLines.length === 0 ? null : summary.received} fallback={paidTotals} /></td>
                 <td className="px-3 py-3 whitespace-nowrap">
@@ -762,7 +764,7 @@ export function ContractsLiveView({
                           setSelected(row);
                         },
                       },
-                ...(canSale && !row.quoteId ? [{
+                ...(canSale && !(row.containerOn && row.containerOn < new Date().toISOString().slice(0, 10)) ? [{
                         key: "edit-direct",
                         label: "Sửa thông tin hợp đồng",
                         icon: <Pencil />,

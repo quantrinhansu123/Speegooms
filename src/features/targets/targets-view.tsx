@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, RefreshCw, Save, Split, Upload } from "lucide-react";
+import { Download, Pencil, RefreshCw, Save, Split, Trash2, Upload } from "lucide-react";
 import {
   salesReportPeriods, salesReportToday, shiftSalesDay, targetDepartmentLabels, targetPeriodLabels, weekShareOfMonth,
-  type TargetDepartment, type TargetGrid, type TargetPeriod,
+  type TargetDepartment, type TargetGrid, type TargetMetric, type TargetPeriod,
 } from "@speego/shared";
 import { InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
@@ -25,6 +25,46 @@ const fail = (error: unknown) => (error instanceof ApiError || error instanceof 
 function weekChoices(today: string) {
   const thisWeek = salesReportPeriods("week", today).current.start;
   return Array.from({ length: 17 }, (_, index) => shiftSalesDay(thisWeek, (8 - index) * 7));
+}
+
+const metricKinds = { count: "Số lượng", money: "Tiền (VNĐ)", rate: "Tỷ lệ (%)" } as const;
+
+/** Tạo / sửa / xóa loại mục tiêu tự tạo của một phòng ban. */
+function MetricManager({ department, metrics, onChanged, onError }: { department: TargetDepartment; metrics: TargetMetric[]; onChanged: () => void; onError: (message: string) => void }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [unit, setUnit] = useState("");
+  const [kind, setKind] = useState<keyof typeof metricKinds>("count");
+  const reset = () => { setEditing(null); setName(""); setUnit(""); setKind("count"); };
+  const run = async (path: string, method: string) => {
+    try {
+      await api(`/api/targets/metrics${path}`, { method, body: JSON.stringify({ department, name, unit, kind }) });
+      reset(); onChanged();
+    } catch (cause) { onError(fail(cause)); }
+  };
+  const custom = metrics.filter((metric) => metric.custom);
+  return (
+    <div className="space-y-3 rounded-lg border p-4">
+      <h3 className="font-semibold">Loại mục tiêu của {targetDepartmentLabels[department]}</h3>
+      {custom.length === 0 && <p className="text-sm text-muted-foreground">Chưa có loại mục tiêu tự tạo.</p>}
+      <ul className="space-y-1">{custom.map((metric) => (
+        <li key={metric.code} className="flex items-center gap-2 text-sm">
+          <span className="flex-1">{metric.name} <span className="text-muted-foreground">· {metric.unit || "—"} · {metricKinds[metric.kind]}</span></span>
+          <Button variant="ghost" size="icon" aria-label={`Sửa ${metric.name}`} onClick={() => { setEditing(metric.code); setName(metric.name); setUnit(metric.unit); setKind(metric.kind); }}><Pencil aria-hidden /></Button>
+          <Button variant="ghost" size="icon" aria-label={`Xóa ${metric.name}`} onClick={() => { if (window.confirm(`Xóa loại mục tiêu "${metric.name}" và mọi mục tiêu đã giao theo loại này?`)) void api(`/api/targets/metrics/${metric.code}`, { method: "DELETE", body: JSON.stringify({ department, name: metric.name, unit: metric.unit, kind: metric.kind }) }).then(onChanged).catch((cause: unknown) => onError(fail(cause))); }}><Trash2 aria-hidden /></Button>
+        </li>
+      ))}</ul>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Tên loại mục tiêu" className="h-9 w-56" placeholder="Tên loại mục tiêu" value={name} onChange={(event) => setName(event.target.value)} />
+        <Input aria-label="Đơn vị" className="h-9 w-28" placeholder="Đơn vị" value={unit} onChange={(event) => setUnit(event.target.value)} />
+        <NativeSelect className="w-auto" aria-label="Kiểu giá trị" value={kind} onChange={(event) => setKind(event.target.value as keyof typeof metricKinds)}>
+          {Object.entries(metricKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </NativeSelect>
+        <Button disabled={!name.trim()} onClick={() => void (editing ? run(`/${editing}`, "PUT") : run("", "POST"))}>{editing ? "Lưu thay đổi" : "Thêm loại mục tiêu"}</Button>
+        {editing && <Button variant="ghost" onClick={reset}>Hủy</Button>}
+      </div>
+    </div>
+  );
 }
 
 /** Bảng giao mục tiêu theo người cho một kỳ; dùng ở trang Giao mục tiêu và trong Cài đặt. */
@@ -167,6 +207,7 @@ export function TargetsEditor({ departments, fixedDepartment }: { departments: r
       {notice && <p role="status" className="text-sm font-medium text-green-700 dark:text-green-400">{notice}</p>}
       {!grid && !error && <p role="status" className="py-5 text-sm text-muted-foreground">Đang tải…</p>}
       {grid && grid.members.length === 0 && <p className="py-5 text-sm text-muted-foreground">Chưa có nhân sự trong nhóm này.</p>}
+      {grid && <MetricManager department={department} metrics={grid.metrics} onChanged={() => setRevision((value) => value + 1)} onError={setError} />}
       {grid && grid.members.length > 0 && grid.metrics.length === 0 && <p className="py-5 text-sm text-muted-foreground">Chưa có chỉ tiêu nào đang sử dụng. Thêm KPI trong Cài đặt.</p>}
       {grid && grid.members.length > 0 && grid.metrics.length > 0 && (
         <div className="overflow-x-auto rounded-lg border">

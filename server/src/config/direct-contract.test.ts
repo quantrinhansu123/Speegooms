@@ -110,6 +110,7 @@ function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, fail
         balance: input.totalValue - input.paidAmount, created_at: new Date(), updated_at: new Date(),
         amounts_body: { product: [{ currency: input.currency, amount: input.productValue }], shipping: [{ currency: input.currency, amount: input.shippingCost }], vndRates: input.vndRates },
       }] };
+      if (sql.includes("ngay_xuat_container < current_date")) return { rows: [], rowCount: 0 };
       if (sql.includes("from crm.bao_gia")) throw new Error("Direct contract must not query a quote");
       return { rows: [], rowCount: 1 };
     },
@@ -150,14 +151,13 @@ test("direct creation rolls back the contract and payment if saving the snapshot
   assert.equal(calls.at(-1)?.sql, "release");
 });
 
-test("updateDirectContract rewrites commercial columns, only for quote-less contracts, keeps payments", async () => {
+test("updateDirectContract rewrites commercial columns, keeps payments", async () => {
   const parsed = createDirectContractSchema.parse({ ...draft, customerName: "Khách sửa" });
   const { calls, repo } = repositoryFixture("vn", parsed);
   const result = await crmActor.run(actor("admin"), () => repo.updateDirectContract("vn", "direct-id", parsed));
   assert.notEqual(result, "missing");
   const update = calls.find((call) => call.sql.includes("ten_khach_hang = $3"));
   assert.ok(update, "update statement issued");
-  assert.match(update.sql, /ma_bao_gia is null/);
   assert.equal(update.values[2], "Khách sửa");
   assert.equal(update.values[8], 120.25);
   assert.equal(calls.some((call) => /^s*(insert into|delete from) crm.hop_dong_dong_thanh_toan/i.test(call.sql)), false);
