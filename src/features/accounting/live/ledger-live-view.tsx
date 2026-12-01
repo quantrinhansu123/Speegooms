@@ -91,7 +91,7 @@ export function EntryDialog({
   const submit = async () => {
     const raw = { date, kind, category: isInternal ? `${kind}_NOI_BO` : category, counterparty, orderCode: order?.code, amount: amount ?? 0,
       currency, exchangeRate: currency === "VND" ? 1 : exchangeRate, reference, description,
-      ...(isInternal ? { department, item, content } : {}),
+      ...(isInternal ? { department, item, content } : mode === "ledger" ? { content: content.trim() || null } : {}),
       transactionDate: transactionDate || null, receivingAccount: receivingAccount || null };
     const parsed = mode === "ledger"
       ? createLedgerEntrySchema.safeParse(raw)
@@ -150,12 +150,17 @@ export function EntryDialog({
           <Field label="Nội dung" htmlFor="ledger-content" required className="sm:col-span-2">
             <Input id="ledger-content" value={content} maxLength={500} onChange={(event) => setContent(event.target.value)} />
           </Field>
-        </> : <Field label="Đơn hàng (hợp đồng)" htmlFor="ledger-order">
-          <LedgerOrderSelect value={order} onChange={(selected) => {
-            setOrder(selected);
-            if (kind === "THU" && !counterparty.trim()) setCounterparty(selected?.customerName ?? "");
-          }} />
-        </Field>}
+        </> : <>
+          <Field label="Đơn hàng (hợp đồng)" htmlFor="ledger-order">
+            <LedgerOrderSelect value={order} onChange={(selected) => {
+              setOrder(selected);
+              if (kind === "THU" && !counterparty.trim()) setCounterparty(selected?.customerName ?? "");
+            }} />
+          </Field>
+          {mode === "ledger" && <Field label="Nội dung" htmlFor="ledger-content" className="sm:col-span-2">
+            <Input id="ledger-content" value={content} maxLength={500} onChange={(event) => setContent(event.target.value)} />
+          </Field>}
+        </>}
         <Field label="Loại tiền" htmlFor="ledger-currency" required>
           <NativeSelect id="ledger-currency" value={currency} onChange={event => { setCurrency(event.target.value); setExchangeRate(null); }}>
             {quoteCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
@@ -339,8 +344,9 @@ export function LedgerLiveView() {
             ["Đơn hàng", orderLabel(viewing)],
             ...(viewing.department ? [
               ["Phòng ban", (departmentLabels as Record<string, string>)[viewing.department] ?? viewing.department],
-              ["Hạng mục nội bộ", viewing.item], ["Nội dung", viewing.content],
+              ["Hạng mục nội bộ", viewing.item],
             ] : []),
+            ...(viewing.content ? [["Nội dung", viewing.content]] : []),
             ["Số tiền", `${viewing.kind === "THU" ? "+" : "−"}${formatMoney(viewing.amount, viewing.currency)}`],
             ["Tỷ giá", `1 ${viewing.currency} = ${viewing.exchangeRate.toLocaleString("vi-VN", { maximumFractionDigits: 6 })} VND`],
             ["Thành tiền VND", formatMoney(viewing.amountVnd, "VND")],

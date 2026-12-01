@@ -94,8 +94,8 @@ export const createLedgerEntrySchema = z.object({
     if (!value.department) ctx.addIssue({ code: "custom", path: ["department"], message: "Chọn phòng ban" });
     if (!value.item) ctx.addIssue({ code: "custom", path: ["item"], message: "Nhập hạng mục nội bộ" });
     if (!value.content) ctx.addIssue({ code: "custom", path: ["content"], message: "Nhập nội dung" });
-  } else if (value.department || value.item || value.content) {
-    ctx.addIssue({ code: "custom", path: ["category"], message: "Phòng ban, hạng mục nội bộ và nội dung chỉ dùng cho khoản nội bộ" });
+  } else if (value.department || value.item) {
+    ctx.addIssue({ code: "custom", path: ["category"], message: "Phòng ban và hạng mục nội bộ chỉ dùng cho khoản nội bộ" });
   }
 });
 export type CreateLedgerEntryInput = z.infer<typeof createLedgerEntrySchema>;
