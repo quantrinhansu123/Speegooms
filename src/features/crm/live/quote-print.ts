@@ -141,11 +141,32 @@ function bankInfoBlock(model: QuoteSheetModel): string {
   </section>`;
 }
 
+/** Bảng hàng có được in không (thuần Logistics không giá chỉ in khi có hình hoặc quy cách). */
+function itemsVisible(model: QuoteSheetModel): boolean {
+  return model.showPricing || model.lines.some((line) => line.images.length > 0 || line.spec.trim());
+}
+
+/** Cân nặng / thể tích tính cước (kg, CBM): in ngay dưới tiêu đề Chi tiết đơn hàng, không để trong bảng cước. */
+function chargeableMetrics(model: QuoteSheetModel): { head: string; value: string }[] {
+  const { t, lang, freight } = model;
+  const fmt = (value: number, digits: number) => formatQuoteNumber(value, lang, digits);
+  const usesKg = freight.basis === "kg" || freight.basis === "both";
+  const usesCbm = freight.basis === "cbm" || freight.basis === "both";
+  return [
+    ...(usesKg && freight.chargeableKg != null ? [{ head: t.chargeableWeight, value: `${fmt(freight.chargeableKg, 1)} kg` }] : []),
+    ...(usesCbm && freight.chargeableCbm != null ? [{ head: t.chargeableVolume, value: `${fmt(freight.chargeableCbm, 3)} CBM` }] : []),
+  ];
+}
+
 function quoteItemsHtml(model: QuoteSheetModel): string {
   // Thuần Logistics không bảo hiểm: không in giá, chỉ in bảng hàng khi Sale đã điền hình hoặc kích thước kiện (dòng nào có thì in dòng đó).
-  if (!model.showPricing && !model.lines.some((line) => line.images.length > 0 || line.spec.trim())) return "";
+  if (!itemsVisible(model)) return "";
   const { t, lang } = model;
   const fmt = (value: number | null, digits = 2) => value == null ? "" : formatQuoteNumber(value, lang, digits);
+  const metrics = chargeableMetrics(model);
+  const metricsTable = metrics.length > 0
+    ? `<table class="metrics"><thead><tr>${metrics.map((item) => `<th>${escapeHtml(item.head)}</th>`).join("")}</tr></thead><tbody><tr>${metrics.map((item) => `<td>${escapeHtml(item.value)}</td>`).join("")}</tr></tbody></table>`
+    : "";
   const cols = sheetColumns(model);
   const colgroup = colgroupHtml(cols);
   const colCount = cols.length;
@@ -169,7 +190,7 @@ function quoteItemsHtml(model: QuoteSheetModel): string {
   }).join("");
 
   return `  <h2 class="banner">${escapeHtml(t.orderDetails)}</h2>
-  ${model.weightNote.trim() ? `<p class="weight-note">${escapeHtml(model.weightNote).replaceAll("\n", "<br>")}</p>` : ""}
+  ${metricsTable}
 
   <table class="items">
     ${colgroup}
@@ -231,14 +252,14 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
     </tr>`;
   };
 
-  const goodsRow = model.totals.priced
+  const goodsRow = (model.totals.priced || model.weightNote)
     ? summaryRow(model.totalLabel, {
         total: model.totals.goods != null ? numRow(fmt(model.totals.goods), "") : "",
         extra: Object.fromEntries(model.extraCurrencies.map((code) => {
           const total = model.totals.extra[code];
           return [code, total != null ? numRow(fmt(total), "") : ""];
         })),
-      })
+      }, model.weightNote)
     : "";
   const freightTotal = model.freight.total;
   const shippingDuplicatesFreight = model.shippingAmount != null && freightTotal != null && model.shippingAmount === freightTotal;
@@ -250,6 +271,8 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
   const usesKg = model.freight.basis === "kg" || model.freight.basis === "both";
   const usesCbm = model.freight.basis === "cbm" || model.freight.basis === "both";
   const itemFreight = model.freight.basis === "item";
+  /** Kg/CBM tính cước đã in ở bảng hàng phía trên thì bỏ khỏi bảng cước. */
+  const metricsOnTop = itemsVisible(model) && chargeableMetrics(model).length > 0;
   const freightColumns: { head: string; cell: string }[] = [
     ...(itemFreight ? [t.product, t.freightRate, t.chargeableWeight].map(head => ({ head, cell: "" })) : []),
     ...(model.freight.basis === "lump" || model.freight.basis === "item" ? [] : [{
@@ -259,8 +282,8 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
         usesCbm && model.freight.cbmRate != null ? `${fmt(model.freight.cbmRate, 3)} ${model.freight.currency}/CBM` : "",
       ].filter(Boolean).join(" + ")),
     }]),
-    ...(usesKg ? [{ head: t.chargeableWeight, cell: freightCell(model.freight.chargeableKg == null ? "" : fmt(model.freight.chargeableKg, 1), model.freight.chargeableKg == null ? "" : "kg") }] : []),
-    ...(usesCbm ? [{ head: t.chargeableVolume, cell: freightCell(model.freight.chargeableCbm == null ? "" : fmt(model.freight.chargeableCbm, 3), model.freight.chargeableCbm == null ? "" : "CBM") }] : []),
+    ...(usesKg && !metricsOnTop ? [{ head: t.chargeableWeight, cell: freightCell(model.freight.chargeableKg == null ? "" : fmt(model.freight.chargeableKg, 1), model.freight.chargeableKg == null ? "" : "kg") }] : []),
+    ...(usesCbm && !metricsOnTop ? [{ head: t.chargeableVolume, cell: freightCell(model.freight.chargeableCbm == null ? "" : fmt(model.freight.chargeableCbm, 3), model.freight.chargeableCbm == null ? "" : "CBM") }] : []),
     { head: t.freightTotal, cell: freightCell(model.freight.total == null ? "" : fmt(model.freight.total, 3), model.freight.total == null ? "" : model.freight.currency, true) },
   ];
   /**
@@ -655,15 +678,6 @@ export const quotePrintCss = `
     padding: 6px 8px;
     vertical-align: top;
   }
-  .weight-note {
-    margin: 0 0 6px;
-    padding: 4px 8px;
-    border: 1px solid #C9D3E3;
-    background: #F6F8FC;
-    color: #082A59;
-    font-size: 11px;
-    font-weight: 600;
-  }
   table.summary .sum-label {
     background: #F6F8FC;
     font-weight: 700;
@@ -695,6 +709,28 @@ export const quotePrintCss = `
     margin: 0 0 4px;
     color: #082A59;
     font-size: 11pt;
+    font-weight: 700;
+  }
+  table.metrics {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    margin: 0 0 6px;
+    font-size: 9.5pt;
+  }
+  table.metrics th,
+  table.metrics td {
+    border: 1px solid #c5d0de;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  table.metrics th {
+    background: #EEF3FA;
+    color: #082A59;
+    font-weight: 700;
+  }
+  table.metrics td {
+    color: #082A59;
     font-weight: 700;
   }
   table.freight-table {

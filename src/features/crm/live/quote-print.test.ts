@@ -211,11 +211,16 @@ test("pure Logistics customer quote can be sent without package dimensions", () 
   assert.equal(quotePackageIssue(order, "LOGISTICS"), null);
 });
 
-test("weight / CBM note prints above the items table, not in the yellow total row", () => {
+test("kg / CBM charged weight prints above the items table, not in the freight total row", () => {
   const order = quoteOrderSchema.parse({ id: "00000000-0000-4000-8000-000000000001", name: "Goods", selected: true, currency: "USD",
-    lines: [{ stt: "1", productName: "Goods", quantity: 2, cbm: 3, weightKg: 5, spec: "", note: "", pricePerSet: 10, lineTotal: 20, prices: [] }] });
-  const html = quoteSheetHtml({ ...input({ weightNote: "Dự kiến 120 KG / 2 CBM" }), lines: order.lines });
-  const noteAt = html.indexOf("Dự kiến 120 KG / 2 CBM");
-  assert.ok(noteAt > 0 && noteAt < html.indexOf('<table class="items">'));
-  assert.equal(html.split("Dự kiến 120 KG / 2 CBM").length - 1, 1);
+    lines: [{ stt: "1", productName: "Goods", quantity: 2, cbm: 3, weightKg: 5, spec: "Kiện 1", note: "", pricePerSet: 10, lineTotal: 20, prices: [] }] });
+  const html = quoteSheetHtml({
+    ...input({ freight: { ...emptyQuoteFreight, basis: "both", rate: 2, cbmRate: 100, total: 500 } }),
+    lines: order.lines, freightMetrics: { chargeableKg: 37, cbm: 0.21 },
+  });
+  const top = html.indexOf('<table class="metrics">');
+  assert.ok(top > 0 && top < html.indexOf('<table class="items">'));
+  const freight = html.slice(html.indexOf('<table class="freight-table">'));
+  assert.equal(/37\s*<\/span><span class="unit">kg|37<\/span><span class="unit">kg/.test(freight), false);
+  assert.ok(html.includes("37"));
 });
