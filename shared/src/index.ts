@@ -46,6 +46,7 @@ export {
   quoteStatusSchema,
   quoteTemplateSchema,
   reassignQuoteSchema,
+  repeatQuoteSchema,
   saleContractPaymentSchema,
   updateMessageSchema,
   messageProcessingStatusSchema,

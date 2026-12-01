@@ -80,6 +80,8 @@ export interface PotentialRecord extends CrmHandler {
   status: string;
   sourcingQuoteStatus: string | null;
   logisticsQuoteStatus: string | null;
+  /** Đã có báo giá tạo hợp đồng. */
+  contracted: boolean;
   customerKind: string | null;
   quoteWorkflow: QuoteWorkflow;
   customerType: string | null;
@@ -331,6 +333,7 @@ export interface CrmRepository {
   reassignRfqQuote(lane: CrmLane, id: string, potentialId: string): Promise<ReassignQuoteResult>;
   deleteRfqQuote(lane: CrmLane, id: string): Promise<boolean>;
   requestQuote(lane: CrmLane, potentialId: string, source?: "DATA_LAKE"): Promise<QuoteRequestResult>;
+  requestRepeatQuote(lane: CrmLane, sourceId: string, kind: "LOGISTICS" | "SOURCING"): Promise<QuoteRequestResult | "contract">;
   recordQuoteRequest(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null>;
   requestLogisticsQuote(lane: CrmLane, sourcingQuoteId: string): Promise<LogisticsQuoteRequestResult>;
   findQuote(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null>;

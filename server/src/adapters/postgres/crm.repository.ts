@@ -1372,6 +1372,7 @@ function toPotential(row: PotentialRow): PotentialRecord {
     status: row.status,
     sourcingQuoteStatus: null,
     logisticsQuoteStatus: null,
+    contracted: false,
     customerKind: row.customer_kind,
     quoteWorkflow: row.quote_workflow,
     customerType: row.customer_type,
@@ -1835,6 +1836,14 @@ export class PostgresCrmRepository implements CrmRepository {
       [potentials.map((row) => row.id)],
     );
     const byId = new Map(potentials.map((row) => [row.id, row]));
+    const contracted = await this.query<{ potential_id: string }>(
+      `select ma_khach_hang_tiem_nang::text as potential_id from ${sourcing}
+        where ma_khach_hang_tiem_nang = any($1::uuid[]) and trang_thai_hop_dong = 'DA_TAO'
+       union select ma_khach_hang_tiem_nang::text from ${logistics}
+        where ma_khach_hang_tiem_nang = any($1::uuid[]) and trang_thai_hop_dong = 'DA_TAO'`,
+      [potentials.map((row) => row.id)],
+    );
+    for (const { potential_id } of contracted.rows) { const row = byId.get(potential_id); if (row) row.contracted = true; }
     for (const { potential_id, desk, status } of statuses.rows) {
       const row = byId.get(potential_id);
       if (row) row[desk === "sourcing" ? "sourcingQuoteStatus" : "logisticsQuoteStatus"] = status;
@@ -2077,6 +2086,31 @@ export class PostgresCrmRepository implements CrmRepository {
     const quote = await this.findQuoteByPotential(lane, desk, potentialId);
     if (!quote) return "missing" as const;
     return { quote, created: (inserted.rowCount ?? 0) > 0, desk };
+  }
+
+  /** Khách đã có hợp đồng: nhân hồ sơ cá nhân sang khách tiềm năng mới theo nhu cầu Sale chọn, rồi tạo báo giá cho hồ sơ đó. */
+  async requestRepeatQuote(lane: CrmLane, sourceId: string, kind: "LOGISTICS" | "SOURCING") {
+    const tables = quoteTables[lane];
+    const values = [sourceId];
+    const ownership = leadSaleScope(values);
+    const source = await this.query<{ id: string }>(
+      `select id::text from ${tables.potential} l where id = $1::uuid and xoa_luc is null${ownership}`, values);
+    if (!source.rowCount) return "missing" as const;
+    const contracted = await this.query(
+      `select 1 from ${tables.sourcing} where ma_khach_hang_tiem_nang = $1::uuid and trang_thai_hop_dong = 'DA_TAO'
+       union all select 1 from ${tables.logistics} where ma_khach_hang_tiem_nang = $1::uuid and trang_thai_hop_dong = 'DA_TAO'`,
+      [sourceId],
+    );
+    if (!contracted.rowCount) return "contract" as const;
+    const inserted = await this.query<{ id: string }>(
+      `insert into ${tables.potential} (nguon, ho_ten, ten_cong_ty, so_dien_thoai, thu_dien_tu, dia_chi, loai_khach_hang,
+         thuong_hieu, kenh_cham_soc, nguoi_xu_ly_id, tiem_nang, trang_thai, nhom_khach)
+       select nguon, ho_ten, ten_cong_ty, so_dien_thoai, thu_dien_tu, dia_chi, loai_khach_hang,
+         thuong_hieu, kenh_cham_soc, nguoi_xu_ly_id, 'POTENTIAL'::crm.potential_status, 'NEW', $2::text::crm.customer_kind
+       from ${tables.potential} where id = $1::uuid returning id::text as id`,
+      [sourceId, kind],
+    );
+    return this.requestQuote(lane, inserted.rows[0]!.id);
   }
 
   async recordQuoteRequest(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null> {

@@ -295,6 +295,15 @@ export class CrmService {
     return result;
   }
 
+  async requestRepeatQuote(lane: CrmLane, sourceId: string, kind: "LOGISTICS" | "SOURCING", actor?: PublicUser) {
+    const result = await this.ready().requestRepeatQuote(lane, sourceId, kind);
+    if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy khách hàng tiềm năng");
+    if (result === "contract") throw new AppError(400, "RULE", "Khách chưa tạo hợp đồng");
+    if (result === "kind") throw new AppError(400, "RULE", "Chọn nhu cầu trước khi báo giá");
+    if (result.created && actor) await this.notifyQuoteRequest(actor, lane, result.desk, result.quote, quoteAccessKind(result.quote));
+    return result;
+  }
+
   /** Báo giá nguồn để Sale in file hợp đồng từ hợp đồng đã tạo. */
   async contractSource(lane: CrmLane, quoteId: string, role: Role): Promise<QuoteRecord> {
     const sourcing = await this.ready().findQuote(lane, "sourcing", quoteId);

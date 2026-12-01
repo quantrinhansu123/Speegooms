@@ -499,6 +499,11 @@ export const reassignQuoteSchema = z.object({
   potentialId: uuidText,
 });
 
+/** Khách đã có hợp đồng báo giá thêm đơn mới: Sale chọn nhu cầu cho đơn đó. */
+export const repeatQuoteSchema = z.object({
+  customerKind: z.enum(["LOGISTICS", "SOURCING"]),
+});
+
 export const updateQuoteOutcomeSchema = z.object({
   nonCloseReason: text(2000),
 });
@@ -747,6 +752,7 @@ export type SentQuote = {
 };
 export type UpdateQuoteInput = z.infer<typeof updateQuoteSchema>;
 export type UpdateQuoteOutcomeInput = z.infer<typeof updateQuoteOutcomeSchema>;
+export type RepeatQuoteInput = z.infer<typeof repeatQuoteSchema>;
 export type ReassignQuoteInput = z.infer<typeof reassignQuoteSchema>;
 export type QuoteTemplateInput = z.infer<typeof quoteTemplateSchema>;
 export type CreateContractInput = z.infer<typeof createContractSchema>;

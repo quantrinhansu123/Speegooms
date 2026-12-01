@@ -180,6 +180,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   })), [rows]);
   const [potentialSearch, setPotentialSearch] = useState("");
   const [potentialChoice, setPotentialChoice] = useState<PotentialRecord | null>(null);
+  const [repeatKind, setRepeatKind] = useState<"" | "LOGISTICS" | "SOURCING">("");
   const [error, setError] = useState<string>();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [formError, setFormError] = useState<string>();
@@ -262,6 +263,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
       if (draft.desk === "logistics" && row.customerKind !== "LOGISTICS") return false;
       return !rows.some((quote) => quote.potentialId === row.id && quote.desk === draft.desk);
     }
+    if (row.contracted) return true;
     const desk = primaryDesk(row.customerKind);
     if (!desk) return false;
     return !rows.some((quote) => quote.potentialId === row.id && quote.desk === desk);
@@ -271,6 +273,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const openCreate = () => {
     setPotentialSearch("");
     setPotentialChoice(null);
+    setRepeatKind("");
     setDraft({ id: null, potentialId: "", desk: null });
     setFormError(undefined);
   };
@@ -286,6 +289,8 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
       setFormError("Khách này không cùng bàn báo giá trên tuyến đang chọn");
       return;
     }
+    const repeat = !draft.id && chosen.contracted;
+    if (repeat && !repeatKind) { setFormError("Chọn nhu cầu của khách"); return; }
     const parsed = reassignQuoteSchema.safeParse({ potentialId: draft.potentialId });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
@@ -294,7 +299,9 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
     setPending(true);
     const request = draft.id
       ? api<{ quote: { id: string } }>(crmPath(`/api/crm/rfq-quotes/${draft.id}`, lane), { method: "PATCH", body: JSON.stringify(parsed.data) })
-      : api<{ created: boolean }>(crmPath(`/api/crm/potentials/${parsed.data.potentialId}/quotes`, lane), { method: "POST" });
+      : repeat
+        ? api<{ created: boolean }>(crmPath(`/api/crm/potentials/${parsed.data.potentialId}/repeat-quote`, lane), { method: "POST", body: JSON.stringify({ customerKind: repeatKind }) })
+        : api<{ created: boolean }>(crmPath(`/api/crm/potentials/${parsed.data.potentialId}/quotes`, lane), { method: "POST" });
     void request
       .then((body) => {
         if (body && "created" in body && !body.created) {
@@ -649,9 +656,23 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
               )}
               {selected && (
                 <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-                  <p>{labelOf(customerKindOptions, selected.customerKind)}</p>
-                  <p className="text-muted-foreground">{selected.productInterest || "Chưa có hàng hóa"} · {selected.phone || selected.email || "Chưa có liên hệ"}</p>
+                  {selected.contracted && !draft.id ? <dl className="grid gap-1">
+                    {([["Khách hàng", selected.fullName], ["Công ty", selected.companyName], ["Số điện thoại", selected.phone], ["Email", selected.email], ["Địa chỉ", selected.address]] as const).map(([label, value]) => (
+                      <div key={label} className="flex gap-2"><dt className="w-28 shrink-0 text-muted-foreground">{label}</dt><dd>{value || "—"}</dd></div>
+                    ))}
+                  </dl> : <>
+                    <p>{labelOf(customerKindOptions, selected.customerKind)}</p>
+                    <p className="text-muted-foreground">{selected.productInterest || "Chưa có hàng hóa"} · {selected.phone || selected.email || "Chưa có liên hệ"}</p>
+                  </>}
                 </div>
+              )}
+              {selected?.contracted && !draft.id && (
+                <Field label="Nhu cầu" htmlFor="rfq-repeat-kind" required hint="Sale chọn nhu cầu của đơn mới; thông tin đơn hàng điền ở form báo giá tương ứng sau khi lưu.">
+                  <NativeSelect id="rfq-repeat-kind" value={repeatKind} onChange={(event) => setRepeatKind(event.target.value as typeof repeatKind)}>
+                    <option value="">Chọn nhu cầu</option>
+                    {customerKindOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </NativeSelect>
+                </Field>
               )}
             </div>
           )}

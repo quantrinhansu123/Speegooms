@@ -49,6 +49,7 @@ export interface PotentialRecord extends CrmHandler {
   status: string;
   sourcingQuoteStatus: string | null;
   logisticsQuoteStatus: string | null;
+  contracted?: boolean;
   customerKind: string | null;
   quoteWorkflow: QuoteWorkflow;
   customerType: string | null;

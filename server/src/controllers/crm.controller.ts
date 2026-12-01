@@ -165,6 +165,10 @@ export class CrmController {
     res.status(200).json(await this.crm.requestQuote(laneOf(req), one(req.params.id), req.user));
   };
 
+  requestRepeatQuote = async (req: Request, res: Response) => {
+    res.status(200).json(await this.crm.requestRepeatQuote(laneOf(req), one(req.params.id), req.body.customerKind, req.user));
+  };
+
   potentialLogisticsQuote = async (req: Request, res: Response) => {
     res.status(200).json({ quote: await this.crm.potentialLogisticsQuote(laneOf(req), one(req.params.id), roleOf(req)) });
   };

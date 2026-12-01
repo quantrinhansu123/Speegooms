@@ -1,7 +1,7 @@
 import { exchangeRate } from "../services/exchange-rate.service";
 import express, { Router } from "express";
 import { z } from "zod";
-import { accountingContractSchema, convertMessageSchema, createContractSchema, createDirectContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updateMessageProcessingSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema } from "@speego/shared";
+import { accountingContractSchema, convertMessageSchema, createContractSchema, createDirectContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, repeatQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updateMessageProcessingSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema } from "@speego/shared";
 import { asyncHandler } from "../lib/async-handler";
 import { requireAnyPermission, requirePermission } from "../middlewares/authorize";
 import { validate } from "../middlewares/validate";
@@ -32,6 +32,7 @@ export function crmRoutes(container: AppContainer) {
   router.delete("/potentials/:id", requirePermission("potential.write"), asyncHandler(crm.deletePotential));
   router.get("/potentials/:id/tracking", requireAnyPermission(["quote.read", "quote.rfq"]), asyncHandler(crm.getQuoteTracking));
   router.post("/potentials/:id/quotes", requirePermission("quote.request"), asyncHandler(crm.requestQuote));
+  router.post("/potentials/:id/repeat-quote", requirePermission("quote.request"), validate({ body: repeatQuoteSchema }), asyncHandler(crm.requestRepeatQuote));
   router.get("/potentials/:id/logistics-quote", requirePermission("quote.read"), asyncHandler(crm.potentialLogisticsQuote));
   router.get("/quotes", requirePermission("quote.read"), asyncHandler(crm.listQuotes));
   router.get("/quotes/:id/contract-source", requirePermission("contract.create"), asyncHandler(crm.contractSource));
