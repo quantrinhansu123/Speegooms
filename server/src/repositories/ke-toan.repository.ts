@@ -2,7 +2,7 @@ import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentR
 import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch, LedgerListSearch } from "../search/ke-toan-list-search";
 import type { LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 
-export interface LedgerOrderOption { id: string; code: string; customerName: string }
+export interface LedgerOrderOption { id: string; code: string; customerName: string; product: string | null; shipTo: string | null; totalValue: number | null; currency: string | null }
 
 export interface PaymentRequestRecord {
   id: string;

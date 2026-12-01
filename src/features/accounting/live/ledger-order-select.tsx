@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useListData } from "./list-query";
 
-export type LedgerOrder = { code: string; customerName: string };
+export type LedgerOrder = { code: string; customerName: string; product?: string | null; shipTo?: string | null; totalValue?: number | null; currency?: string | null };
 
 export function LedgerOrderSelect({ value, onChange }: { value: LedgerOrder | null; onChange: (order: LedgerOrder | null) => void }) {
   const [query, setQuery] = useState("");
@@ -32,7 +32,7 @@ export function LedgerOrderSelect({ value, onChange }: { value: LedgerOrder | nu
     }}
   >
     <Combobox.InputGroup className="relative">
-      <Combobox.Input id="ledger-order" maxLength={200} placeholder="Tìm mã hợp đồng hoặc tên khách…" render={<Input className="pr-16" />} />
+      <Combobox.Input id="ledger-order" maxLength={200} placeholder="Tìm mã hợp đồng, khách, sản phẩm, nơi nhận, tracking…" render={<Input className="pr-16" />} />
       <div className="absolute inset-y-0 right-1 flex items-center">
         <Combobox.Clear aria-label="Bỏ chọn hợp đồng" className="rounded p-1.5 hover:bg-muted"><X className="size-4" aria-hidden /></Combobox.Clear>
         <Combobox.Trigger aria-label="Mở danh sách hợp đồng" className="rounded p-1.5 hover:bg-muted"><ChevronDown className="size-4" aria-hidden /></Combobox.Trigger>
@@ -44,7 +44,10 @@ export function LedgerOrderSelect({ value, onChange }: { value: LedgerOrder | nu
           <Combobox.Empty className="px-3 py-2 text-muted-foreground">{pending ? "Đang tìm hợp đồng…" : error ?? "Không có hợp đồng phù hợp."}</Combobox.Empty>
           <Combobox.List className="max-h-60 overflow-y-auto overscroll-contain">
             {(order: LedgerOrder) => <Combobox.Item key={order.code} value={order} className="cursor-default break-words rounded px-3 py-2 outline-none data-highlighted:bg-muted data-selected:font-semibold">
-              {order.code} · {order.customerName}
+              <span>{order.code} · {order.customerName}</span>
+              {(order.product || order.shipTo || order.totalValue != null) && <span className="block text-xs font-normal text-muted-foreground">
+                {[order.product, order.shipTo && `đến ${order.shipTo}`, order.totalValue != null && order.currency && `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(order.totalValue)} ${order.currency}`].filter(Boolean).join(" · ")}
+              </span>}
             </Combobox.Item>}
           </Combobox.List>
           {query === searched && paging.pages > 1 && <div className="flex items-center justify-between gap-1 border-t px-1 pt-1" onMouseDown={(event) => event.preventDefault()}>

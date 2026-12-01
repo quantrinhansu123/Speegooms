@@ -161,12 +161,15 @@ export class PostgresLedgerRepository {
 
   async pageLedgerOrders(query: string, page: PageRequest): Promise<ListPage<LedgerOrderOption>> {
     const text = query.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/đ/g, "d");
-    const fold = (column: "ma_hien_thi" | "ten_khach_hang") =>
-      `lower(translate(regexp_replace(normalize(${column}, NFD) collate "C", U&'[\\0300-\\036F]', '', 'g'), 'đĐ', 'dD'))`;
+    const fold = (column: string) =>
+      `lower(translate(regexp_replace(normalize(coalesce(${column}, ''), NFD) collate "C", U&'[\\0300-\\036F]', '', 'g'), 'đĐ', 'dD'))`;
+    // Tìm theo mã hợp đồng, khách, sản phẩm, nơi nhận và mã tracking.
+    const searchable = ["ma_hien_thi", "ten_khach_hang", "san_pham", "van_chuyen_den", "tracking", "tracking_noi_dia"];
     return queryPage<LedgerOrderOption>(this.pool,
-      `select id::text, ma_hien_thi as code, ten_khach_hang as "customerName", tao_luc,
+      `select id::text, ma_hien_thi as code, ten_khach_hang as "customerName", san_pham as product, van_chuyen_den as "shipTo",
+        tong_gia_tri::float8 as "totalValue", loai_tien as currency, tao_luc,
         ${text ? `${fold("ma_hien_thi")} = $1` : "false"} as exact_code
-       from crm.hop_dong ${text ? `where strpos(${fold("ma_hien_thi")}, $1) > 0 or strpos(${fold("ten_khach_hang")}, $1) > 0` : ""}`,
+       from crm.hop_dong ${text ? `where ${searchable.map((column) => `strpos(${fold(column)}, $1) > 0`).join(" or ")}` : ""}`,
       text ? [text] : [], page,
       { orderBy: "exact_code desc, tao_luc desc, id desc" });
   }
