@@ -2234,7 +2234,8 @@ export class PostgresCrmRepository implements CrmRepository {
     if (quote.quoteStatus !== "DA_CO_BAO_GIA" && quote.quoteStatus !== "DA_CO_BAO_GIA_LAI") return "state" as const;
     await this.query(
       `update ${quoteTables[lane][desk]}
-       set trang_thai_bao_gia = 'CHUA_CO_BAO_GIA_LAI'::crm.trang_thai_bao_gia
+       set trang_thai_bao_gia = 'CHUA_CO_BAO_GIA_LAI'::crm.trang_thai_bao_gia,
+           ghi_chu = jsonb_set(coalesce(ghi_chu, '{}'::jsonb), '{handoffAt}', to_jsonb(clock_timestamp()))
        where id = $1::uuid`,
       [id],
     );
@@ -2924,7 +2925,7 @@ export class PostgresCrmRepository implements CrmRepository {
     if (quote.quoteStatus !== "DA_CO_BAO_GIA" && quote.quoteStatus !== "DA_CO_BAO_GIA_LAI") return "state" as const;
     const updated = await this.query(
       `update ${quoteTables[lane].sourcing}
-       set bao_gia_logistics = jsonb_set(bao_gia_logistics, '{quoteStatus}', '"CHUA_CO_BAO_GIA_LAI"')
+       set bao_gia_logistics = jsonb_set(jsonb_set(bao_gia_logistics, '{quoteStatus}', '"CHUA_CO_BAO_GIA_LAI"'), '{handoffAt}', to_jsonb(clock_timestamp()))
        where id = $1::uuid`,
       [id],
     );
