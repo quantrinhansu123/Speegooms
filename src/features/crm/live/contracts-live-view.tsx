@@ -929,7 +929,7 @@ function ContractDialog({
     const rate = rateValue(text);
     return rate == null ? [] : [[code, rate] as const];
   }));
-  const amounts: ContractAmounts = canSale ? { ...savedAmounts, vndRates: { ...(savedAmounts.vndRates ?? {}), ...draftRates } } : savedAmounts;
+  const amounts: ContractAmounts = canSale || canAccounting ? { ...savedAmounts, vndRates: { ...(savedAmounts.vndRates ?? {}), ...draftRates } } : savedAmounts;
   const draftPaid = payments.flatMap((line) => {
     const amount = numberValue(line.amount);
     return amount == null ? [] : [{ currency: line.currency || contract.currency, amount, exchangeRate: rateValue(line.exchangeRate) }];
@@ -1059,6 +1059,7 @@ function ContractDialog({
     }
     const parsed = accountingContractSchema.safeParse({
       accountingStatus,
+      vndRates: draftRates,
       confirmations: confirmations.map((line) => ({
         amount: numberValue(line.amount) ?? Number.NaN,
         currency: line.currency,
@@ -1248,7 +1249,7 @@ function ContractDialog({
               <p><span className="text-muted-foreground">Còn lại: </span><VndOnly value={vnd.remaining} /></p>
               {canAccounting && contract.agentCost?.map(cost => <p key={cost.label} className="rounded bg-amber-50 px-2 py-1"><span className="text-muted-foreground">{cost.label} (chi trả agent): </span><strong>{formatMoneyGrouped(cost.amount)} {cost.currency}</strong></p>)}
             </section>
-            {canSale && contractCurrencies.length > 0 && (
+            {(canSale || canAccounting) && contractCurrencies.length > 0 && (
               <section className="space-y-3 rounded-xl border p-4">
                 <h3 className="font-medium">Tỷ giá quy đổi VND của hợp đồng</h3>
                 <p className="text-xs text-muted-foreground">Dùng để quy tổng giá trị và số đã thu về VND. Lấy sẵn theo báo giá, sửa được nếu tỷ giá thực tế khác.</p>

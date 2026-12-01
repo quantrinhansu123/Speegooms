@@ -719,6 +719,8 @@ export const accountingContractSchema = z.object({
   accountingStatus: accountingStatusSchema,
   /** Nhiều lần xác nhận; tổng amount = số tiền kế toán xác nhận. */
   confirmations: z.array(accountingConfirmationLineSchema).min(1, "Nhập ít nhất một số tiền xác nhận").max(50, "Tối đa 50 lần xác nhận"),
+  /** Tỷ giá quy đổi VND của các khoản ngoại tệ trên hợp đồng. Bỏ trống thì giữ nguyên. */
+  vndRates: contractVndRatesSchema.optional(),
 });
 
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;

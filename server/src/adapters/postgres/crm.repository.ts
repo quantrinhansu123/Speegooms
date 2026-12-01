@@ -2644,12 +2644,15 @@ export class PostgresCrmRepository implements CrmRepository {
     ).map((line) => ({ ...line, currency: line.currency ?? current.currency }));
     const confirmedAmount = sumByCurrency([paymentsInMain(confirmations, current.amounts, current.currency)])
       .find((line) => line.currency === current.currency)?.amount ?? 0;
+    const vndRates = { ...(current.amounts.vndRates ?? {}), ...(input.vndRates ?? {}) };
+    delete vndRates.VND;
     const updated = await this.query(
       `update crm.hop_dong set
          so_tien_xac_nhan = $3,
-         trang_thai_ke_toan = $4::crm.trang_thai_xac_nhan_ke_toan
+         trang_thai_ke_toan = $4::crm.trang_thai_xac_nhan_ke_toan,
+         khoan_tien = coalesce(khoan_tien, '{}'::jsonb) || jsonb_build_object('vndRates', $5::jsonb)
        where id = $1::uuid and tuyen = $2`,
-      [id, lane, confirmedAmount, input.accountingStatus],
+      [id, lane, confirmedAmount, input.accountingStatus, JSON.stringify(vndRates)],
     );
     if (!updated.rowCount) return "missing" as const;
     await this.query(`delete from crm.hop_dong_dong_xac_nhan where ma_hop_dong = $1::uuid`, [id]);
