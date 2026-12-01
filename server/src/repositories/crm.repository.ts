@@ -265,10 +265,13 @@ export interface ContractDocumentRecord {
   resourceType: "image" | "raw";
   creatorId: string | null;
   creatorGroup: "sale" | "ops";
+  /** ho_so: ảnh, bản scan, CCCD của hợp đồng; tai_lieu: tài liệu thanh toán / vận hành. */
+  kind: "tai_lieu" | "ho_so";
   createdAt: string;
 }
 
 export interface ContractDocumentInput {
+  kind?: "tai_lieu" | "ho_so";
   name: string;
   mimeType: string;
   size: number;

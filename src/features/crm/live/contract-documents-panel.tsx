@@ -12,7 +12,7 @@ import { crmPath } from "./lane";
 
 type ContractDocument = {
   id: string; name: string; mimeType: string; size: number; url: string; publicId: string;
-  resourceType: "image" | "raw"; creatorId: string | null; creatorGroup: "sale" | "ops"; createdAt: string;
+  resourceType: "image" | "raw"; creatorId: string | null; creatorGroup: "sale" | "ops"; kind?: "tai_lieu" | "ho_so"; createdAt: string;
 };
 type UploadedDocument = { url: string; publicId: string; size: number; mimeType: string; name: string; resourceType: "image" | "raw" };
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -26,8 +26,8 @@ function dateLabel(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("vi-VN");
 }
 
-export function ContractDocumentsPanel({ contractId, lane, creatorGroup, canAdd }: {
-  contractId: string; lane: CrmLane; creatorGroup: "sale" | "ops"; canAdd: boolean;
+export function ContractDocumentsPanel({ contractId, lane, creatorGroup, canAdd, kind = "tai_lieu" }: {
+  contractId: string; lane: CrmLane; creatorGroup: "sale" | "ops"; canAdd: boolean; kind?: "tai_lieu" | "ho_so";
 }) {
   const [documents, setDocuments] = useState<ContractDocument[]>([]);
   const [selected, setSelected] = useState<ContractDocument | null>(null);
@@ -40,12 +40,12 @@ export function ContractDocumentsPanel({ contractId, lane, creatorGroup, canAdd 
     setLoading(true);
     try {
       const result = await api<{ documents: ContractDocument[] }>(basePath);
-      setDocuments(result.documents ?? []);
+      setDocuments((result.documents ?? []).filter((document) => (document.kind ?? "tai_lieu") === kind));
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không tải được tài liệu hợp đồng");
     } finally { setLoading(false); }
-  }, [basePath]);
+  }, [basePath, kind]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -62,7 +62,7 @@ export function ContractDocumentsPanel({ contractId, lane, creatorGroup, canAdd 
       });
       await api<{ document: ContractDocument }>(basePath, {
         method: "POST",
-        body: JSON.stringify({ ...uploaded, name: uploaded.name || file.name, mimeType: uploaded.mimeType || file.type, size: uploaded.size || file.size, creatorGroup }),
+        body: JSON.stringify({ ...uploaded, name: uploaded.name || file.name, mimeType: uploaded.mimeType || file.type, size: uploaded.size || file.size, creatorGroup, kind }),
       });
       await load();
     } catch (cause) {
@@ -72,7 +72,7 @@ export function ContractDocumentsPanel({ contractId, lane, creatorGroup, canAdd 
 
   return <section className="space-y-3 rounded-xl border p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 className="font-medium">{creatorGroup === "sale" ? "Tài liệu thanh toán" : "Tài liệu vận hành"}</h3><p className="text-sm text-muted-foreground">Ảnh, PDF và file Office gắn với hợp đồng.</p></div>
+      <div><h3 className="font-medium">{kind === "ho_so" ? "Hồ sơ hợp đồng (ảnh, bản scan, CCCD)" : creatorGroup === "sale" ? "Tài liệu thanh toán" : "Tài liệu vận hành"}</h3><p className="text-sm text-muted-foreground">Ảnh, PDF và file Office gắn với hợp đồng.</p></div>
       {canAdd && !loading && !error && <label aria-disabled={pending} className={cn("inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-lg border border-input bg-background px-2.5 text-[0.8rem] font-medium hover:bg-muted", pending && "pointer-events-none opacity-50")}>
         <input type="file" accept={ACCEPTED} className="sr-only" disabled={pending} onChange={(event) => { void addFile(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} />
         <Upload className="mr-2 size-4" />{pending ? "Đang tải…" : "Thêm tài liệu"}

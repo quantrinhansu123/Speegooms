@@ -2332,27 +2332,27 @@ export class PostgresCrmRepository implements CrmRepository {
     if (!exists.rows[0]?.exists) return "missing";
     const result = await this.query<{
       id: string; name: string; mime_type: string; size: string | number; url: string; public_id: string; resource_type: "image" | "raw";
-      creator_id: string | null; creator_group: "sale" | "ops"; created_at: string;
+      creator_id: string | null; creator_group: "sale" | "ops"; kind: "tai_lieu" | "ho_so"; created_at: string;
     }>(`select d.id::text, d.ten_file as name, d.mime_type, d.dung_luong as size, d.url, d.public_id,
-      d.nguoi_tao as creator_id, d.nhom_tao as creator_group, d.resource_type, d.tao_luc::text as created_at
+      d.nguoi_tao as creator_id, d.nhom_tao as creator_group, d.loai as kind, d.resource_type, d.tao_luc::text as created_at
        from crm.hop_dong_tai_lieu d join crm.hop_dong h on h.id = d.ma_hop_dong
        where d.ma_hop_dong = $1::uuid and h.tuyen = $2
        order by d.tao_luc desc, d.id desc limit 100`, [id, lane]);
-    return result.rows.map((row) => ({ id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.size), url: this.documentUrl(row.public_id, row.name, row.resource_type), publicId: row.public_id, resourceType: row.resource_type, creatorId: row.creator_id, creatorGroup: row.creator_group, createdAt: row.created_at }));
+    return result.rows.map((row) => ({ id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.size), url: this.documentUrl(row.public_id, row.name, row.resource_type), publicId: row.public_id, resourceType: row.resource_type, creatorId: row.creator_id, creatorGroup: row.creator_group, kind: row.kind, createdAt: row.created_at }));
   }
 
   async createContractDocument(lane: CrmLane, id: string, input: ContractDocumentInput, creatorId: string): Promise<ContractDocumentRecord | "missing"> {
     const result = await this.query<{
       id: string; name: string; mime_type: string; size: string | number; url: string; public_id: string; resource_type: "image" | "raw";
-      creator_id: string | null; creator_group: "sale" | "ops"; created_at: string;
-    }>(`insert into crm.hop_dong_tai_lieu (ma_hop_dong, ten_file, mime_type, dung_luong, url, public_id, resource_type, nguoi_tao, nhom_tao)
-       select h.id, $3, $4, $5, $6, $7, $8, $9, $10 from crm.hop_dong h where h.id = $1::uuid and h.tuyen = $2
+      creator_id: string | null; creator_group: "sale" | "ops"; kind: "tai_lieu" | "ho_so"; created_at: string;
+    }>(`insert into crm.hop_dong_tai_lieu (ma_hop_dong, ten_file, mime_type, dung_luong, url, public_id, resource_type, nguoi_tao, nhom_tao, loai)
+       select h.id, $3, $4, $5, $6, $7, $8, $9, $10, $11 from crm.hop_dong h where h.id = $1::uuid and h.tuyen = $2
        returning id::text, ten_file as name, mime_type, dung_luong as size, url, public_id,
-                 nguoi_tao as creator_id, nhom_tao as creator_group, resource_type, tao_luc::text as created_at`,
-    [id, lane, input.name, input.mimeType, input.size, input.url, input.publicId, input.resourceType, creatorId, input.creatorGroup]);
+                 nguoi_tao as creator_id, nhom_tao as creator_group, loai as kind, resource_type, tao_luc::text as created_at`,
+    [id, lane, input.name, input.mimeType, input.size, input.url, input.publicId, input.resourceType, creatorId, input.creatorGroup, input.kind ?? "tai_lieu"]);
     const row = result.rows[0];
     if (!row) return "missing";
-    return { id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.size), url: this.documentUrl(row.public_id, row.name, row.resource_type), publicId: row.public_id, resourceType: row.resource_type, creatorId: row.creator_id, creatorGroup: row.creator_group, createdAt: row.created_at };
+    return { id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.size), url: this.documentUrl(row.public_id, row.name, row.resource_type), publicId: row.public_id, resourceType: row.resource_type, creatorId: row.creator_id, creatorGroup: row.creator_group, kind: row.kind, createdAt: row.created_at };
   }
 
   async listCustomerOrdersByPhone(phone: string) {

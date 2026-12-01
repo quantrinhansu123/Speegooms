@@ -1277,6 +1277,7 @@ function ContractDialog({
                 <FlagCell active={paymentFlags.eligibleToDeliver} tone="success" label={paymentFlags.eligibleToDeliverLabel} />
               </div>
             </section>
+            <ContractDocumentsPanel contractId={contract.id} lane={contract.lane} creatorGroup={canSale ? "sale" : "ops"} canAdd={canSale || canOps} kind="ho_so" />
           </TabsContent>
 
           <TabsContent value="thanh-toan" className="mt-3 min-h-0 max-h-[min(68vh,720px)] space-y-4 overflow-y-auto pr-1">
