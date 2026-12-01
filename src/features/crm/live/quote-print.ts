@@ -97,8 +97,8 @@ function displayDate(value: string): string {
 
 type Column = { key: string; width: number };
 
-/** Số cột cố định đứng trước cột Thành tiền chính: STT, Mặt hàng, Hình ảnh, Số lượng, Đơn giá. */
-const COLUMNS_BEFORE_TOTAL = 5;
+/** Số cột cố định đứng trước cột Thành tiền chính: STT, Mặt hàng, Hình ảnh, Số lượng, kg/CBM/m2, Đơn giá. */
+const COLUMNS_BEFORE_TOTAL = 6;
 
 /** Các cột bảng hàng: tiền thêm (đơn giá + thành tiền) chèn sau cột Thành tiền chính. */
 function sheetColumns(model: QuoteSheetModel): Column[] {
@@ -107,6 +107,7 @@ function sheetColumns(model: QuoteSheetModel): Column[] {
     { key: "product", width: 15 },
     { key: "image", width: 16 },
     { key: "qty", width: 7 },
+    { key: "measure", width: 8 },
     ...(model.showPricing ? [{ key: "price", width: 9 }, { key: "total", width: 11 }] : []),
   ];
   for (const code of model.extraCurrencies) {
@@ -161,6 +162,7 @@ function quoteItemsHtml(model: QuoteSheetModel): string {
       ${cell(line.productName, "wrap info")}
       <td class="image"><div class="image-stack">${images}</div></td>
       ${numCell(fmt(line.quantity), "")}
+      <td class="num">${escapeHtml(line.metric != null ? `${fmt(line.metric, 3)} ${line.metricUnit}` : "").concat(line.metric == null ? line.measures.map(escapeHtml).join("<br>") : "")}</td>
       ${model.showPricing ? `${numCell(fmt(line.price, 3), line.priceUnit)}${numCell(fmt(line.total, 3), "", "num money")}` : ""}
       ${extras}
       ${cell(line.spec, "wrap info")}
@@ -178,6 +180,7 @@ function quoteItemsHtml(model: QuoteSheetModel): string {
         <th>${escapeHtml(t.product)}</th>
         <th>${escapeHtml(t.image)}</th>
         <th>${escapeHtml(model.quantityUnit ? `${t.quantity} (${model.quantityUnit})` : t.quantity)}</th>
+        <th>kg/CBM/m2</th>
         ${model.showPricing ? `<th>${escapeHtml(t.unitPrice)}<br><span class="th-sub">(${escapeHtml(model.currency)})</span></th><th>${escapeHtml(t.lineTotal)}<br><span class="th-sub">(${escapeHtml(model.currency)})</span></th>` : ""}
         ${model.extraCurrencies.map((code) => `<th>${escapeHtml(t.unitPrice)}<br><span class="th-sub">(${escapeHtml(code)})</span></th><th>${escapeHtml(t.lineTotal)}<br><span class="th-sub">(${escapeHtml(code)})</span></th>`).join("")}
         <th>${escapeHtml(t.spec)}</th>
@@ -222,7 +225,7 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
     if (!model.showPricing && values.total) return `<tr><td class="sum-label" colspan="${colCount - 1}">${escapeHtml(label)}</td><td class="sum-value">${values.total}</td></tr>`;
     const extraCells = model.extraCurrencies.map((code) => `<td class="sum-gap"></td><td class="sum-value">${values.extra?.[code] ?? ""}</td>`).join("");
     return `<tr>
-      <td class="sum-label" colspan="4">${escapeHtml(label)}</td>
+      <td class="sum-label" colspan="5">${escapeHtml(label)}</td>
       ${model.showPricing ? `<td></td><td class="sum-value">${values.total ?? ""}</td>` : ""}
       ${extraCells}
       <td class="sum-spec"></td>
@@ -295,9 +298,9 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
     ${freightNotes}
   </section>`;
 
-  const blankAfterTotal = model.showPricing ? colCount - COLUMNS_BEFORE_TOTAL - 1 : colCount - 4;
+  const blankAfterTotal = model.showPricing ? colCount - COLUMNS_BEFORE_TOTAL - 1 : colCount - 5;
   const depositRows = model.deposit.map((line, index) => `<tr>
-    <td class="dep-label" colspan="4">${escapeHtml(line)}</td>
+    <td class="dep-label" colspan="5">${escapeHtml(line)}</td>
     ${model.showPricing ? `<td></td><td class="dep-value">${index === 0 && model.totals.goods != null ? numRow(fmt(model.totals.goods), "") : ""}</td>` : ""}
     ${"<td></td>".repeat(Math.max(blankAfterTotal, 0))}
   </tr>`).join("");

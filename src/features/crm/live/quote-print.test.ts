@@ -72,7 +72,7 @@ test("uninsured pure Logistics prints images and package size without prices onc
   assert.doesNotMatch(html(make({ images: [], packages: [] })), /<img src=|50\*40\*30 cm/);
 });
 
-test("removing the metric column keeps product, total and deposit cells aligned with extra currencies", () => {
+test("the kg/CBM/m2 column keeps product, total and deposit cells aligned with extra currencies", () => {
   const order = quoteOrderSchema.parse({ id: "00000000-0000-4000-8000-000000000001", name: "Goods", selected: true,
     currency: "USD", priceColumns: [{ currency: "EUR" }],
     lines: [{ stt: "1", productName: "Goods", quantity: 2, cbm: 3, weightKg: 5, spec: "", note: "", pricePerSet: 10, lineTotal: 20,
@@ -81,7 +81,7 @@ test("removing the metric column keeps product, total and deposit cells aligned 
   const html = quoteSheetHtml(source);
   for (const table of html.matchAll(/<table class="(?:items|summary(?: deposit)?)">([\s\S]*?)<\/table>/g)) {
     const columns = [...table[1].matchAll(/<col style=/g)].length;
-    assert.equal(columns, 10);
+    assert.equal(columns, 11);
     for (const row of table[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
       const cells = [...row[1].matchAll(/<(?:td|th)\b([^>]*)>/g)];
       assert.equal(cells.reduce((count, cell) => count + Number(/colspan="(\d+)"/.exec(cell[1])?.[1] ?? 1), 0), columns);
