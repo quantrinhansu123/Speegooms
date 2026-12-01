@@ -25,7 +25,7 @@ import {
   type UpdateQuoteOutcomeInput,
 } from "@speego/shared";
 import { can } from "../config/permissions";
-import type { PageRequest } from "@speego/shared";
+import type { PageRequest, RepeatQuoteInput } from "@speego/shared";
 import { emptyPage } from "../lib/pagination";
 import { AppError } from "../lib/errors";
 import { logger } from "../lib/logger";
@@ -295,8 +295,8 @@ export class CrmService {
     return result;
   }
 
-  async requestRepeatQuote(lane: CrmLane, sourceId: string, kind: "LOGISTICS" | "SOURCING", actor?: PublicUser) {
-    const result = await this.ready().requestRepeatQuote(lane, sourceId, kind);
+  async requestRepeatQuote(lane: CrmLane, sourceId: string, input: RepeatQuoteInput, actor?: PublicUser) {
+    const result = await this.ready().requestRepeatQuote(lane, sourceId, input);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy khách hàng tiềm năng");
     if (result === "contract") throw new AppError(400, "RULE", "Khách chưa tạo hợp đồng");
     if (result === "kind") throw new AppError(400, "RULE", "Chọn nhu cầu trước khi báo giá");

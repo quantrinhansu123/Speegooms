@@ -181,6 +181,8 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const [potentialSearch, setPotentialSearch] = useState("");
   const [potentialChoice, setPotentialChoice] = useState<PotentialRecord | null>(null);
   const [repeatKind, setRepeatKind] = useState<"" | "LOGISTICS" | "SOURCING">("");
+  const [need, setNeed] = useState<Record<string, string>>({});
+  const setNeedField = (key: string, value: string) => setNeed((current) => ({ ...current, [key]: value }));
   const [error, setError] = useState<string>();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [formError, setFormError] = useState<string>();
@@ -274,6 +276,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
     setPotentialSearch("");
     setPotentialChoice(null);
     setRepeatKind("");
+    setNeed({});
     setDraft({ id: null, potentialId: "", desk: null });
     setFormError(undefined);
   };
@@ -300,7 +303,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
     const request = draft.id
       ? api<{ quote: { id: string } }>(crmPath(`/api/crm/rfq-quotes/${draft.id}`, lane), { method: "PATCH", body: JSON.stringify(parsed.data) })
       : repeat
-        ? api<{ created: boolean }>(crmPath(`/api/crm/potentials/${parsed.data.potentialId}/repeat-quote`, lane), { method: "POST", body: JSON.stringify({ customerKind: repeatKind }) })
+        ? api<{ created: boolean }>(crmPath(`/api/crm/potentials/${parsed.data.potentialId}/repeat-quote`, lane), { method: "POST", body: JSON.stringify({ ...need, customerKind: repeatKind, ...(repeatKind === "LOGISTICS" && need.shippingMode ? {} : { shippingMode: undefined }) }) })
         : api<{ created: boolean }>(crmPath(`/api/crm/potentials/${parsed.data.potentialId}/quotes`, lane), { method: "POST" });
     void request
       .then((body) => {
@@ -667,12 +670,49 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                 </div>
               )}
               {selected?.contracted && !draft.id && (
-                <Field label="Nhu cầu" htmlFor="rfq-repeat-kind" required hint="Sale chọn nhu cầu của đơn mới; thông tin đơn hàng điền ở form báo giá tương ứng sau khi lưu.">
+                <Field label="Nhu cầu" htmlFor="rfq-repeat-kind" required hint="Chọn nhu cầu để hiện form thông tin tương ứng.">
                   <NativeSelect id="rfq-repeat-kind" value={repeatKind} onChange={(event) => setRepeatKind(event.target.value as typeof repeatKind)}>
                     <option value="">Chọn nhu cầu</option>
                     {customerKindOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </NativeSelect>
                 </Field>
+              )}
+              {selected?.contracted && !draft.id && repeatKind && (
+                <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+                  <h3 className="text-sm font-semibold sm:col-span-2">Thông tin nhu cầu {repeatKind === "LOGISTICS" ? "Logistics" : "Sourcing"}</h3>
+                  <Field label="Hàng hóa" htmlFor="rfq-need-goods" className="sm:col-span-2">
+                    <Input id="rfq-need-goods" maxLength={500} value={need.productInterest ?? ""} onChange={(event) => setNeedField("productInterest", event.target.value)} />
+                  </Field>
+                  {repeatKind === "SOURCING" ? <>
+                    <Field label="Số lượng" htmlFor="rfq-need-qty" className="sm:col-span-2">
+                      <Input id="rfq-need-qty" maxLength={500} value={need.quantityNote ?? ""} onChange={(event) => setNeedField("quantityNote", event.target.value)} />
+                    </Field>
+                    <Field label="Yêu cầu của khách" htmlFor="rfq-need-req" className="sm:col-span-2">
+                      <Textarea id="rfq-need-req" rows={3} maxLength={2000} value={need.requirements ?? ""} onChange={(event) => setNeedField("requirements", event.target.value)} />
+                    </Field>
+                  </> : <>
+                    <Field label="Trọng lượng" htmlFor="rfq-need-weight">
+                      <Input id="rfq-need-weight" maxLength={500} value={need.weightKg ?? ""} onChange={(event) => setNeedField("weightKg", event.target.value)} />
+                    </Field>
+                    <Field label="Kích thước kiện hàng" htmlFor="rfq-need-dim">
+                      <Input id="rfq-need-dim" maxLength={500} value={need.packageDimensions ?? ""} onChange={(event) => setNeedField("packageDimensions", event.target.value)} />
+                    </Field>
+                    <Field label="Phương thức vận chuyển" htmlFor="rfq-need-mode" className="sm:col-span-2">
+                      <NativeSelect id="rfq-need-mode" value={need.shippingMode ?? ""} onChange={(event) => setNeedField("shippingMode", event.target.value)}>
+                        <option value="">Chưa chọn</option><option value="AIR">Đường bay</option><option value="SEA">Đường biển</option>
+                      </NativeSelect>
+                    </Field>
+                    <Field label="Địa chỉ gửi" htmlFor="rfq-need-from" className="sm:col-span-2">
+                      <Input id="rfq-need-from" maxLength={2000} value={need.shipFromAddress ?? ""} onChange={(event) => setNeedField("shipFromAddress", event.target.value)} />
+                    </Field>
+                    <Field label="Địa chỉ nhận" htmlFor="rfq-need-to" className="sm:col-span-2">
+                      <Input id="rfq-need-to" maxLength={2000} value={need.shipToAddress ?? ""} onChange={(event) => setNeedField("shipToAddress", event.target.value)} />
+                    </Field>
+                  </>}
+                  <Field label="Ghi chú sale" htmlFor="rfq-need-note" className="sm:col-span-2">
+                    <Textarea id="rfq-need-note" rows={2} maxLength={2000} value={need.saleNote ?? ""} onChange={(event) => setNeedField("saleNote", event.target.value)} />
+                  </Field>
+                </div>
               )}
             </div>
           )}

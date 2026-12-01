@@ -48,7 +48,7 @@ import {
 import type pg from "pg";
 import { v2 as cloudinary } from "cloudinary";
 import { ensureCloudinary, type CloudinaryConfig } from "../cloudinary/upload";
-import type { ListPage, PageRequest } from "@speego/shared";
+import type { ListPage, PageRequest, RepeatQuoteInput } from "@speego/shared";
 import { queryPage, emptyPage } from "../../lib/pagination";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AppError, InfrastructureError } from "../../lib/errors";
@@ -2089,7 +2089,8 @@ export class PostgresCrmRepository implements CrmRepository {
   }
 
   /** Khách đã có hợp đồng: nhân hồ sơ cá nhân sang khách tiềm năng mới theo nhu cầu Sale chọn, rồi tạo báo giá cho hồ sơ đó. */
-  async requestRepeatQuote(lane: CrmLane, sourceId: string, kind: "LOGISTICS" | "SOURCING") {
+  async requestRepeatQuote(lane: CrmLane, sourceId: string, input: RepeatQuoteInput) {
+    const kind = input.customerKind;
     const tables = quoteTables[lane];
     const values = [sourceId];
     const ownership = leadSaleScope(values);
@@ -2104,11 +2105,16 @@ export class PostgresCrmRepository implements CrmRepository {
     if (!contracted.rowCount) return "contract" as const;
     const inserted = await this.query<{ id: string }>(
       `insert into ${tables.potential} (nguon, ho_ten, ten_cong_ty, so_dien_thoai, thu_dien_tu, dia_chi, loai_khach_hang,
-         thuong_hieu, kenh_cham_soc, nguoi_xu_ly_id, tiem_nang, trang_thai, nhom_khach)
+         thuong_hieu, kenh_cham_soc, nguoi_xu_ly_id, tiem_nang, trang_thai, nhom_khach,
+         san_pham_quan_tam, ghi_chu_so_luong, yeu_cau_khach, ghi_chu_ban_hang, trong_luong_kg, kich_thuoc_kien_hang,
+         phuong_thuc_van_chuyen, dia_chi_gui, dia_chi_nhan)
        select nguon, ho_ten, ten_cong_ty, so_dien_thoai, thu_dien_tu, dia_chi, loai_khach_hang,
-         thuong_hieu, kenh_cham_soc, nguoi_xu_ly_id, 'POTENTIAL'::crm.potential_status, 'NEW', $2::text::crm.customer_kind
+         thuong_hieu, kenh_cham_soc, nguoi_xu_ly_id, 'POTENTIAL'::crm.potential_status, 'NEW', $2::text::crm.customer_kind,
+         $3, $4, $5, $6, $7, $8, $9, $10, $11
        from ${tables.potential} where id = $1::uuid returning id::text as id`,
-      [sourceId, kind],
+      [sourceId, kind, blank(input.productInterest), blank(input.quantityNote), blank(input.requirements), blank(input.saleNote),
+        blank(input.weightKg), blank(input.packageDimensions), kind === "LOGISTICS" ? input.shippingMode ?? null : null,
+        blank(input.shipFromAddress), blank(input.shipToAddress)],
     );
     return this.requestQuote(lane, inserted.rows[0]!.id);
   }

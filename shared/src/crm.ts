@@ -502,6 +502,15 @@ export const reassignQuoteSchema = z.object({
 /** Khách đã có hợp đồng báo giá thêm đơn mới: Sale chọn nhu cầu cho đơn đó. */
 export const repeatQuoteSchema = z.object({
   customerKind: z.enum(["LOGISTICS", "SOURCING"]),
+  productInterest: text(500).optional(),
+  quantityNote: text(500).optional(),
+  requirements: text(2000).optional(),
+  saleNote: text(2000).optional(),
+  weightKg: text(500).optional(),
+  packageDimensions: text(500).optional(),
+  shippingMode: shippingModeSchema.optional(),
+  shipFromAddress: text(2000).optional(),
+  shipToAddress: text(2000).optional(),
 });
 
 export const updateQuoteOutcomeSchema = z.object({

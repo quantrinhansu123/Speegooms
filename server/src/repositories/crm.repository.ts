@@ -1,4 +1,4 @@
-import type { CrmContacts, CrmHandler, QuoteWorkflow, ListPage, PageRequest } from "@speego/shared";
+import type { CrmContacts, CrmHandler, QuoteWorkflow, ListPage, PageRequest, RepeatQuoteInput } from "@speego/shared";
 import type {
   ContractListSearch,
   MessageListSearch,
@@ -333,7 +333,7 @@ export interface CrmRepository {
   reassignRfqQuote(lane: CrmLane, id: string, potentialId: string): Promise<ReassignQuoteResult>;
   deleteRfqQuote(lane: CrmLane, id: string): Promise<boolean>;
   requestQuote(lane: CrmLane, potentialId: string, source?: "DATA_LAKE"): Promise<QuoteRequestResult>;
-  requestRepeatQuote(lane: CrmLane, sourceId: string, kind: "LOGISTICS" | "SOURCING"): Promise<QuoteRequestResult | "contract">;
+  requestRepeatQuote(lane: CrmLane, sourceId: string, input: RepeatQuoteInput): Promise<QuoteRequestResult | "contract">;
   recordQuoteRequest(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null>;
   requestLogisticsQuote(lane: CrmLane, sourcingQuoteId: string): Promise<LogisticsQuoteRequestResult>;
   findQuote(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null>;
