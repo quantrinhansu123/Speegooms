@@ -210,3 +210,12 @@ test("pure Logistics customer quote can be sent without package dimensions", () 
   assert.match(quotePackageIssue(order) ?? "", /nhập đủ số kiện/);
   assert.equal(quotePackageIssue(order, "LOGISTICS"), null);
 });
+
+test("weight / CBM note prints above the items table, not in the yellow total row", () => {
+  const order = quoteOrderSchema.parse({ id: "00000000-0000-4000-8000-000000000001", name: "Goods", selected: true, currency: "USD",
+    lines: [{ stt: "1", productName: "Goods", quantity: 2, cbm: 3, weightKg: 5, spec: "", note: "", pricePerSet: 10, lineTotal: 20, prices: [] }] });
+  const html = quoteSheetHtml({ ...input({ weightNote: "Dự kiến 120 KG / 2 CBM" }), lines: order.lines });
+  const noteAt = html.indexOf("Dự kiến 120 KG / 2 CBM");
+  assert.ok(noteAt > 0 && noteAt < html.indexOf('<table class="items">'));
+  assert.equal(html.split("Dự kiến 120 KG / 2 CBM").length - 1, 1);
+});

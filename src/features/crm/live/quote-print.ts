@@ -169,6 +169,7 @@ function quoteItemsHtml(model: QuoteSheetModel): string {
   }).join("");
 
   return `  <h2 class="banner">${escapeHtml(t.orderDetails)}</h2>
+  ${model.weightNote.trim() ? `<p class="weight-note">${escapeHtml(model.weightNote).replaceAll("\n", "<br>")}</p>` : ""}
 
   <table class="items">
     ${colgroup}
@@ -230,14 +231,14 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
     </tr>`;
   };
 
-  const goodsRow = (model.totals.priced || model.weightNote)
+  const goodsRow = model.totals.priced
     ? summaryRow(model.totalLabel, {
         total: model.totals.goods != null ? numRow(fmt(model.totals.goods), "") : "",
         extra: Object.fromEntries(model.extraCurrencies.map((code) => {
           const total = model.totals.extra[code];
           return [code, total != null ? numRow(fmt(total), "") : ""];
         })),
-      }, model.weightNote)
+      })
     : "";
   const freightTotal = model.freight.total;
   const shippingDuplicatesFreight = model.shippingAmount != null && freightTotal != null && model.shippingAmount === freightTotal;
@@ -653,6 +654,15 @@ export const quotePrintCss = `
     border: 1px solid #c5d0de;
     padding: 6px 8px;
     vertical-align: top;
+  }
+  .weight-note {
+    margin: 0 0 6px;
+    padding: 4px 8px;
+    border: 1px solid #C9D3E3;
+    background: #F6F8FC;
+    color: #082A59;
+    font-size: 11px;
+    font-weight: 600;
   }
   table.summary .sum-label {
     background: #F6F8FC;
