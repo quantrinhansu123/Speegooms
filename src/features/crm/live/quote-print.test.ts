@@ -210,3 +210,17 @@ test("pure Logistics customer quote can be sent without package dimensions", () 
   assert.match(quotePackageIssue(order) ?? "", /nhập đủ số kiện/);
   assert.equal(quotePackageIssue(order, "LOGISTICS"), null);
 });
+
+test("Excel shows kg/CBM/m2 on each item row, not only in the total row", async () => {
+  const { buildQuoteWorkbook } = await import("./quote-excel");
+  const order = quoteOrderSchema.parse({ id: "00000000-0000-4000-8000-000000000001", name: "Chairs", selected: true, currency: "AUD",
+    lines: [{ stt: "1", productName: "Ghế pedicure", quantity: 2, cbm: 2.112, weightKg: 352, spec: "", note: "", pricePerSet: 1943, lineTotal: 3886, prices: [] }] });
+  const workbook = await buildQuoteWorkbook({ ...input({}), currency: "AUD", lines: order.lines });
+  const ws = workbook.worksheets[0];
+  const cells: string[] = [];
+  ws.eachRow((row) => row.eachCell((cell) => { if (typeof cell.value === "string") cells.push(cell.value); }));
+  assert.ok(cells.some((value) => value.includes("4,224 CBM") && value.includes("704 kg")) || cells.some((value) => value.includes("4.224 CBM") && value.includes("704 kg")));
+  let numeric4224 = 0;
+  ws.eachRow((row) => row.eachCell((cell) => { if (cell.value === 4.224) numeric4224 += 1; }));
+  assert.equal(numeric4224, 0);
+});

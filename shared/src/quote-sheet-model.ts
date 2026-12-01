@@ -51,6 +51,8 @@ export interface QuoteSheetLine {
   metric: number | null;
   /** Đơn vị của định mức, ví dụ "kg/set". Rỗng khi không tính theo kg/m2/CBM. */
   metricUnit: string;
+  /** Kg / CBM / m2 của cả dòng hàng (số lượng × định mức), dùng khi dòng không tính giá theo kg/m2/CBM. */
+  measures: string[];
   price: number | null;
   /** Hậu tố đơn giá theo cách tính, ví dụ "/kg". Rỗng khi tính theo đơn vị. */
   priceUnit: string;
@@ -261,6 +263,9 @@ export function buildQuoteSheetModel(input: QuoteSheetInput, deps: QuoteSheetDep
     unit,
     metric: metric != null && metric > 0 ? metric : null,
     metricUnit: metric != null && metric > 0 ? `${METRIC_LABEL[line.basis as keyof typeof METRIC_LABEL]}/${unit}` : "",
+    measures: (metric != null && metric > 0 ? [] : [
+      [line.cbm, "CBM"] as const, [line.weightKg, "kg"] as const, [line.areaM2, "m2"] as const,
+    ].flatMap(([each, label]) => each != null && each > 0 ? [`${formatQuoteNumber(each * (line.quantity ?? 1), lang, 3)} ${label}`] : [])),
     price: showPricing ? line.pricePerSet : null,
     priceUnit: line.pricePerSet == null ? "" : priceUnitOf(line.basis, t),
     basis: line.basis,

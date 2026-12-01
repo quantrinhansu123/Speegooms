@@ -189,7 +189,8 @@ export async function buildQuoteWorkbook(input: QuoteSheetInput): Promise<Workbo
     row.getCell(colOf("product")).value = line.productName;
     row.getCell(colOf("qty")).value = line.quantity ?? undefined;
     row.getCell(colOf("basis")).value = line.basis === "unit" ? line.unit : line.priceUnit.replace("/", "") || line.basis;
-    row.getCell(colOf("metric")).value = line.metric ?? undefined;
+    // Mỗi dòng hàng có số kg/CBM/m2 của riêng nó: định mức mỗi đơn vị khi tính giá theo kg/m2/CBM, còn lại là tổng của dòng.
+    row.getCell(colOf("metric")).value = line.metric ?? (line.measures.length > 0 ? line.measures.join("\n") : undefined);
     row.getCell(colOf("price")).value = line.price ?? undefined;
     row.getCell(colOf("total")).value = line.totalManual
       ? (line.total ?? undefined)
@@ -246,7 +247,6 @@ export async function buildQuoteWorkbook(input: QuoteSheetInput): Promise<Workbo
     for (const code of model.extraCurrencies) {
       if (model.totals.extra[code] != null) put(row, `total-${code}`, { formula: `SUM(${dataRange(`total-${code}`)})`, result: model.totals.extra[code] ?? undefined });
     }
-    if (model.totals.cbm > 0) put(row, "metric", model.totals.cbm);
     if (model.weightNote) row.getCell(colOf("note")).value = model.weightNote;
     r += 1;
   }
