@@ -687,6 +687,9 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                     <Field label="Số lượng" htmlFor="rfq-need-qty" className="sm:col-span-2">
                       <Input id="rfq-need-qty" maxLength={500} value={need.quantityNote ?? ""} onChange={(event) => setNeedField("quantityNote", event.target.value)} />
                     </Field>
+                    <Field label="Địa chỉ nhận" htmlFor="rfq-need-src-to" className="sm:col-span-2">
+                      <Input id="rfq-need-src-to" maxLength={2000} value={need.shipToAddress ?? ""} onChange={(event) => setNeedField("shipToAddress", event.target.value)} />
+                    </Field>
                     <Field label="Yêu cầu của khách" htmlFor="rfq-need-req" className="sm:col-span-2">
                       <Textarea id="rfq-need-req" rows={3} maxLength={2000} value={need.requirements ?? ""} onChange={(event) => setNeedField("requirements", event.target.value)} />
                     </Field>
