@@ -2517,7 +2517,6 @@ export class PostgresCrmRepository implements CrmRepository {
     const shippingInMain = shippingCurrency === input.currency ? shippingCost : shippingConverted;
     const totalValue = shippingInMain == null ? productValue : Math.round((productValue + shippingInMain) * 100) / 100;
     input = { ...input, productValue, shippingCost, totalValue };
-    if (input.paidAmount > input.totalValue) throw new AppError(400, "RULE", "Thanh toán vượt tổng hợp đồng");
     // Tỷ giá quy đổi VND lấy theo báo giá; Sale bổ sung/sửa ở hợp đồng nếu còn thiếu.
     const vndRates = quoteVndRates(pureLogistics ? null : source, sheet || null);
     const amounts = {
@@ -2693,10 +2692,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const payments = input.payments.filter(
       (line) => line.amount > 0 || line.paidOn || line.note || line.images.length > 0,
     );
-    // So sánh trên loại tiền hợp đồng sau khi quy theo tỷ giá từng lần; cho phép lệch làm tròn 0,01.
-    const totals = totalsInMain(amounts, current.currency);
     const paidGroups = sumByCurrency([paymentsInMain(payments, amounts, current.currency)]);
-    if (paidGroups.some((group) => group.amount > (totals.find((item) => item.currency === group.currency)?.amount ?? 0) + 0.01)) return "invalid" as const;
     const paidAmount = paidGroups.find((group) => group.currency === current.currency)?.amount ?? 0;
     const values = [id, lane, paidAmount, JSON.stringify(vndRates)];
     const ownership = contractSaleScope(quoteTables[lane], values);

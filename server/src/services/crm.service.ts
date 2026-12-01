@@ -592,9 +592,10 @@ export class CrmService {
     return result;
   }
 
-  async updateOpsContract(lane: CrmLane, id: string, input: OpsContractInput): Promise<ContractRecord> {
+  async updateOpsContract(lane: CrmLane, id: string, input: OpsContractInput, actor?: PublicUser): Promise<ContractRecord> {
     const result = await this.ready().updateOpsContract(lane, id, input);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
+    if (actor) await this.notifications?.notifyContractOpsUpdated(actor, lane, result.code, result.id).catch(() => undefined);
     return result;
   }
 

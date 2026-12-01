@@ -280,6 +280,26 @@ export class NotificationService {
     });
   }
 
+  /** Vận hành sửa thông tin hợp đồng: Sale của tuyến nhận thông báo, không cần chờ Vận hành bấm Gửi lại. */
+  async notifyContractOpsUpdated(actor: PublicUser, lane: CrmLane, contractCode: string, contractId: string): Promise<void> {
+    const saleRole: Role = lane === "vn" ? "sale-vn" : "sale-global";
+    await this.notifyRoles({
+      roles: [saleRole, "admin"],
+      excludeUserId: actor.id,
+      draft: {
+        type: "contract.ops.updated",
+        title: "Vận hành cập nhật hợp đồng",
+        body: `${actor.name} vừa cập nhật thông tin vận hành của hợp đồng ${contractCode} (${laneLabel(lane)}).`,
+        href: recordHref(salePath(lane, "hop-dong"), contractId, lane),
+        lane,
+        refType: "contract",
+        refId: contractId,
+        actorId: actor.id,
+        skipIfUnread: true,
+      },
+    });
+  }
+
   private ready(): NotificationRepository {
     if (!this.notifications) throw new AppError(503, "UNAVAILABLE", "Thông báo cần kết nối Postgres");
     return this.notifications;
