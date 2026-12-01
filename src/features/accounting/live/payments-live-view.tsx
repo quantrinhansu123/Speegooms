@@ -273,6 +273,40 @@ function CreatePaymentDialog({ onClose, onCreated }: { onClose: () => void; onCr
   );
 }
 
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="grid grid-cols-[9rem_1fr] gap-2 border-b py-2 text-sm last:border-0"><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 break-words font-medium">{children}</dd></div>;
+}
+
+/** Chi tiết một đề nghị thanh toán: người nhận, số tài khoản, ngân hàng, số tiền, phí và các bước duyệt. */
+function PaymentDetailDialog({ row, onClose }: { row: PaymentRecord; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Đề nghị {row.code}</DialogTitle>
+          <DialogDescription>{paymentStatusLabels[row.status]} · đơn hàng {row.orderCode}{row.customerName ? ` · ${row.customerName}` : ""}</DialogDescription>
+        </DialogHeader>
+        <dl>
+          <DetailRow label="Đối tượng nhận">{paymentPayeeKindLabels[row.payeeKind]}</DetailRow>
+          <DetailRow label="Mục đích">{paymentPurposeLabels[row.purpose]}</DetailRow>
+          <DetailRow label="Tên người nhận">{row.payeeName || "—"}{row.payeeCode ? ` (${row.payeeCode})` : ""}</DetailRow>
+          <DetailRow label="Số tài khoản">{row.accountNumber || "—"}</DetailRow>
+          <DetailRow label="Tên ngân hàng">{row.bankName || "—"}</DetailRow>
+          <DetailRow label="Số tiền">{formatMoney(row.amount, row.currency)}</DetailRow>
+          <DetailRow label="Phí chuyển tiền">{row.transferFee > 0 ? formatMoney(row.transferFee, row.currency) : "—"}</DetailRow>
+          <DetailRow label="Nội dung">{row.content}</DetailRow>
+          {row.references?.length > 0 && <DetailRow label="Mã tham chiếu">{row.references.map((reference) => `${reference.source}: ${reference.code}`).join(", ")}</DetailRow>}
+          {row.note && <DetailRow label="Ghi chú">{row.note}</DetailRow>}
+          <DetailRow label="Nhập">{row.enteredBy ?? "—"} · {day(row.enteredAt)}</DetailRow>
+          <DetailRow label="Duyệt">{row.approvedBy ? `${row.approvedBy} · ${day(row.approvedAt)}` : "—"}</DetailRow>
+          <DetailRow label="Chi">{row.paidBy ? `${row.paidBy} · ${day(row.paidAt)}` : "—"}</DetailRow>
+        </dl>
+        <DialogFooter><Button variant="outline" onClick={onClose}><X /> Đóng</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Đề nghị thanh toán lấy từ API: tìm theo mã, đơn, người nhận, tham chiếu, khách, nội dung thanh toán. */
 export function PaymentsLiveView() {
   const user = useSession();
@@ -281,6 +315,7 @@ export function PaymentsLiveView() {
   const { rows, loading, error, reload, paging } = useListData<PaymentRecord>("/api/ke-toan/payments", "payments", filters.applied, "Không tải được đề nghị thanh toán", true);
   const [notice, setNotice] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [detail, setDetail] = useState<PaymentRecord | null>(null);
 
   return (
     <>
@@ -314,20 +349,22 @@ export function PaymentsLiveView() {
               <th className="px-3 py-2 font-medium">Đề nghị</th>
               <th className="px-3 py-2 font-medium">Đơn hàng</th>
               <th className="px-3 py-2 font-medium">Người nhận</th>
+              <th className="px-3 py-2 font-medium">Tài khoản nhận</th>
               <th className="min-w-56 px-3 py-2 font-medium">Nội dung thanh toán</th>
               <th className="px-3 py-2 text-right font-medium">Số tiền</th>
               <th className="px-3 py-2 font-medium">Trạng thái</th>
               <th className="px-3 py-2 font-medium">Nhập</th>
               <th className="px-3 py-2 font-medium">Duyệt</th>
               <th className="px-3 py-2 font-medium">Chi</th>
+              <th className="px-3 py-2 font-medium">Chi tiết</th>
             </tr>
           </thead>
           <tbody>
             {loading && rows.length === 0 && (
-              <tr><td colSpan={9} className="px-3 py-8 text-center text-muted-foreground">Đang tải…</td></tr>
+              <tr><td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">Đang tải…</td></tr>
             )}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={9} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : "Chưa có đề nghị thanh toán."}</td></tr>
+              <tr><td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : "Chưa có đề nghị thanh toán."}</td></tr>
             )}
             {rows.map((row) => (
               <tr key={row.id} className="border-b align-top last:border-0">
@@ -342,18 +379,23 @@ export function PaymentsLiveView() {
                   {row.accountNumber && <p className="text-xs text-muted-foreground">{row.bankName} · STK {row.accountNumber}</p>}
                   {row.references?.map((reference, index) => <p key={index} className="font-mono text-xs text-muted-foreground">{reference.source}: {reference.code}</p>)}
                 </td>
+                <td className="px-3 py-3 text-xs">
+                  {row.accountNumber ? <><p className="font-mono text-sm font-medium">{row.accountNumber}</p><p className="text-muted-foreground">{row.bankName}</p></> : "—"}
+                </td>
                 <td className="min-w-56 max-w-80 px-3 py-3 whitespace-pre-line" title={row.content}>{row.content}</td>
                 <td className="px-3 py-3 text-right whitespace-nowrap">{formatMoney(row.amount, row.currency)}{row.transferFee > 0 && <p className="text-xs text-muted-foreground">Phí CK: {formatMoney(row.transferFee, row.currency)}</p>}</td>
                 <td className="px-3 py-3 whitespace-nowrap"><StatusBadge tone={statusTone[row.status]}>{paymentStatusLabels[row.status]}</StatusBadge></td>
                 <td className="px-3 py-3 text-xs whitespace-nowrap">{row.enteredBy ?? "—"}<br /><span className="text-muted-foreground">{day(row.enteredAt)}</span></td>
                 <td className="px-3 py-3 text-xs whitespace-nowrap">{row.approvedBy ? <>{row.approvedBy}<br /><span className="text-muted-foreground">{day(row.approvedAt)}</span></> : "—"}</td>
                 <td className="px-3 py-3 text-xs whitespace-nowrap">{row.paidBy ? <>{row.paidBy}<br /><span className="text-muted-foreground">{day(row.paidAt)}</span></> : "—"}</td>
+                <td className="px-3 py-3"><Button type="button" variant="outline" size="sm" onClick={() => setDetail(row)}>Xem chi tiết</Button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </TableHScroll>
       <ServerPagination paging={paging} loading={loading} />
+      {detail && <PaymentDetailDialog row={detail} onClose={() => setDetail(null)} />}
       {creating && (
         <CreatePaymentDialog
           onClose={() => setCreating(false)}
