@@ -430,8 +430,9 @@ export function ContractsLiveView({
 }) {
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane(fixedLane);
-  const canOps = mode === "ops" && opsRoles.includes(user.role);
-  const canAccounting = mode === "accounting" && accountingRoles.includes(user.role);
+  const isAdmin = user.role === "admin";
+  const canOps = opsRoles.includes(user.role) && (mode === "ops" || isAdmin);
+  const canAccounting = accountingRoles.includes(user.role) && (mode === "accounting" || isAdmin);
   const canSale = mode === "sale" && saleRoles.includes(user.role);
   const canResend = canSale || canOps || canAccounting;
   const loadVersion = useRef(0);
