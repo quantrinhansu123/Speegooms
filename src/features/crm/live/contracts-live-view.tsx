@@ -1215,11 +1215,11 @@ function ContractDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose(); }}>
-      <DialogContent className="flex max-h-[92dvh] w-full flex-col gap-4 overflow-hidden sm:max-w-6xl">
-        <DialogHeader>
+      <DialogContent className="flex h-[92dvh] min-h-0 max-h-[92dvh] w-full flex-col gap-4 overflow-hidden sm:max-w-6xl">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{contract.code} · {contract.customerName}</DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">
+        <p className="shrink-0 text-sm text-muted-foreground">
           {canAccounting && !contract.sentToAccountingAt
             ? "Vận hành chưa gửi hợp đồng sang Kế toán. Bạn có thể gửi hợp đồng cho Vận hành rà soát."
             : "Lưu chỉ giữ thông tin ở bên đang sửa. Gửi lại mới chuyển thông tin sang bên nhận, và gửi kèm trạng thái. Trạng thái vận hành cập nhật cho các bên ngay khi lưu."}
@@ -1245,7 +1245,7 @@ function ContractDialog({
             ))}
           </TabsList>
 
-          <TabsContent value="hop-dong" className="mt-3 min-h-0 max-h-[min(68vh,720px)] space-y-4 overflow-y-auto pr-1">
+          <TabsContent value="hop-dong" className="mt-3 h-0 min-h-0 max-h-[min(68vh,720px)] space-y-4 overflow-y-auto pr-1">
             <WpAccountPanel contractId={contract.id} canManage={canSale || canOps} />
             <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
               <h3 className="font-medium sm:col-span-2">Thông tin hợp đồng</h3>
@@ -1281,7 +1281,7 @@ function ContractDialog({
             <ContractDocumentsPanel contractId={contract.id} lane={contract.lane} creatorGroup={canSale ? "sale" : "ops"} canAdd={canSale || canOps} kind="ho_so" />
           </TabsContent>
 
-          <TabsContent value="thanh-toan" className="mt-3 min-h-0 max-h-[min(68vh,720px)] space-y-4 overflow-y-auto pr-1">
+          <TabsContent value="thanh-toan" className="mt-3 h-0 min-h-0 max-h-[min(68vh,720px)] space-y-4 overflow-y-auto pr-1">
             <section className="grid gap-2 rounded-xl border p-4 sm:grid-cols-2">
               <h3 className="font-medium sm:col-span-2">Thông tin từ hợp đồng</h3>
               <p><span className="text-muted-foreground">Mã hợp đồng: </span>{contract.code}</p>
@@ -1459,7 +1459,7 @@ function ContractDialog({
             <ContractDocumentsPanel contractId={contract.id} lane={contract.lane} creatorGroup="sale" canAdd={canSale} />
           </TabsContent>
 
-          <TabsContent value="van-hanh" className="mt-3 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
+          <TabsContent value="van-hanh" className="mt-3 h-0 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
             <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
               <Field label="Trạng thái" htmlFor="ops-status">
                 <NativeSelect id="ops-status" value={opsStatus} disabled={!canOps} onChange={(event) => setOpsStatus(event.target.value)}>
@@ -1516,10 +1516,10 @@ function ContractDialog({
             <ContractDocumentsPanel contractId={contract.id} lane={contract.lane} creatorGroup="ops" canAdd={canOps} />
           </TabsContent>
 
-          <TabsContent value="phan-hoi" className="mt-3 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
+          <TabsContent value="phan-hoi" className="mt-3 h-0 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
             <CustomerFeedbackTab contractId={contract.id} canReply={canOps} />
           </TabsContent>
-          <TabsContent value="ke-toan" className="mt-3 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
+          <TabsContent value="ke-toan" className="mt-3 h-0 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
             <section className="space-y-3 rounded-xl border p-4">
               {!contract.sentToAccountingAt && <p className="text-sm text-muted-foreground">Vận hành chưa gửi hợp đồng này.</p>}
               {contract.sentToAccountingAt && (
@@ -1664,7 +1664,7 @@ function ContractDialog({
             )}
           </TabsContent>
         </Tabs>
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           {canAccounting && !contract.sentToAccountingAt && (
             <Button type="button" disabled={pending || opsReviewSent} onClick={() => { void requestOpsReview(); }}>
               <Send /> Gửi lại cho Vận hành

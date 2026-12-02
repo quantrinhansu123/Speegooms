@@ -2414,7 +2414,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const docsTable = await this.query<{ available: boolean }>(`select to_regclass('crm.hop_dong_tai_lieu') is not null as available`);
     const documentsSelect = docsTable.rows[0]?.available
       ? `coalesce((select jsonb_agg(jsonb_build_object('id', d.id::text, 'name', d.ten_file, 'mimeType', d.mime_type, 'size', d.dung_luong, 'publicId', d.public_id, 'resourceType', d.resource_type, 'createdAt', d.tao_luc) order by d.tao_luc desc)
-                   from crm.hop_dong_tai_lieu d where d.ma_hop_dong = h.id and d.nhom_tao <> 'accounting'), '[]'::jsonb) as documents`
+                   from crm.hop_dong_tai_lieu d where d.ma_hop_dong = h.id), '[]'::jsonb) as documents`
       : `'[]'::jsonb as documents`;
     const results = await Promise.all((Object.keys(quoteTables) as CrmLane[]).map(async (lane) => {
       const tables = quoteTables[lane];
