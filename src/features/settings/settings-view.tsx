@@ -22,6 +22,8 @@ import { DataLanhRecipients } from "./data-lanh-recipients";
 import { KpiSettings } from "./kpi-settings";
 import { TargetsEditor } from "@/features/targets/targets-view";
 import { MarketingKpiSettingsView } from "./marketing-kpi-settings";
+import { FreightRateSettingsView } from "./freight-rate-settings";
+import { canManageFreightRates } from "@speego/shared";
 
 const initials = (name: string) => name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
 
@@ -54,6 +56,7 @@ export function SettingsView() {
   return <>
     <PageHeader title="Cài đặt" description="Thông tin tài khoản, cấu hình KPI theo phòng ban và phạm vi truy cập theo vai trò." />
     {canManageKpis(user.role) && <div className="mb-6"><KpiSettings /></div>}
+    {canManageFreightRates(user.role) && <div className="mb-6"><FreightRateSettingsView /></div>}
     {manageableTargetDepartments(user.role).length > 0 && canManageKpis(user.role) && (
       <SectionCard title="Mục tiêu theo người" description="Cấu hình mục tiêu tháng, tuần cho từng người. Cũng có thể giao tại menu Giao mục tiêu." className="mb-6" bodyClassName="min-w-0">
         <TargetsEditor departments={manageableTargetDepartments(user.role)} />

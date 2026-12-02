@@ -1,5 +1,5 @@
 import { navigation } from "@/config/navigation";
-import { canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
+import { canManageFreightRates, canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
 import type { NavGroup } from "@/types/navigation";
 import type { Department, Role } from "@/types/role";
 
@@ -121,7 +121,7 @@ export function canAccess(role: Role, href: string): boolean {
   if (href === "/tai-khoan") return true;
   if (href === "/bao-cao-sale") return canViewSalesReport(role) || role === "ke-toan";
   if (href === "/giao-muc-tieu") return manageableTargetDepartments(role).length > 0;
-  if (href === "/cai-dat" || href.startsWith("/cai-dat/")) return canManageKpis(role);
+  if (href === "/cai-dat" || href.startsWith("/cai-dat/")) return canManageKpis(role) || canManageFreightRates(role);
   if (["/reports", "/demo-guide", "/coa", "/khach-hang-dieu-phoi"].some((path) => href === path || href.startsWith(`${path}/`))) return role === "admin";
   if (TRACKING_HREF.test(href)) {
     if (role === "sale-global-lead") return /^\/theo-doi-bao-gia\/global(\/|$)/.test(href);

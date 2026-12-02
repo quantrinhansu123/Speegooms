@@ -4,6 +4,7 @@ import { WpAccountRepository } from "../repositories/wp-account.repository";
 import { CustomerFeedbackRepository } from "../repositories/customer-feedback.repository";
 import { CustomerFeedbackService } from "../services/customer-feedback.service";
 import { MarketingController } from "../controllers/marketing.controller";
+import { FreightRatesController } from "../controllers/freight-rates.controller";
 import { KpiController } from "../controllers/kpi.controller";
 import { PostgresKpiRepository } from "../adapters/postgres/kpi.repository";
 import { PostgresSalesReportRepository } from "../adapters/postgres/sales-report.repository";
@@ -53,6 +54,7 @@ export interface AppContainer {
   wpAccounts: WpAccountService;
   customerFeedback: CustomerFeedbackService;
   marketingController: MarketingController;
+  freightRatesController: FreightRatesController;
   kpiController: KpiController;
   salesReportController: SalesReportController;
   targetsController: TargetsController;
@@ -99,6 +101,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     crm && pool ? new CrmImportService(crm, new PostgresCrmImportStore(pool)) : null, assignment, wpAccounts);
   return {
     marketingController: new MarketingController(pool),
+    freightRatesController: new FreightRatesController(pool),
     kpiController: new KpiController(kpis),
     salesReportController: new SalesReportController(pool ? new PostgresSalesReportRepository(pool) : null, kpis, targets),
     targetsController: new TargetsController(targets),

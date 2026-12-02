@@ -258,3 +258,4 @@ export * from "./marketing";
 export * from "./kpi";
 export * from "./sales-report";
 export * from "./targets";
+export * from "./freight-rates";
