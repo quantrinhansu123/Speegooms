@@ -776,8 +776,8 @@ export const quotePrintCss = `
     page-break-inside: avoid;
   }
   table.items img { break-inside: avoid; page-break-inside: avoid; }
-  /* Dòng có ảnh không tách trang: ảnh không bị cắt đôi hay nhảy sang trang sau; dòng cao hơn một trang vẫn tự tách. */
-  table.items tr.has-img { break-inside: avoid; page-break-inside: avoid; }
+  /* Dòng có ảnh mà vừa một trang thì không tách trang (class keep do keepImageRowsTogether gắn), ảnh không bị cắt đôi. */
+  table.items tr.has-img.keep { break-inside: avoid; page-break-inside: avoid; }
   .closing {
     break-inside: avoid;
     page-break-inside: avoid;
@@ -929,6 +929,24 @@ export function fitFramesToOnePage(doc: Document, pageHeightPx: number): void {
   });
 }
 
+/**
+ * Dòng có ảnh vừa trong một trang thì chuyển cả dòng sang trang sau thay vì cắt ảnh.
+ * Dòng cao hơn một trang (ảnh + ghi chú dài) không gắn keep: nhảy trang cũng không vừa, chỉ để lại trang trống, nên cứ tách tại chỗ.
+ * Đo ở khổ A4 ngang như fitFramesToOnePage.
+ */
+export function keepImageRowsTogether(doc: Document, pageHeightPx: number): void {
+  doc.querySelectorAll<HTMLElement>("table.frame").forEach((frame) => {
+    const chrome = (frame.querySelector(".frame-head")?.getBoundingClientRect().height ?? 0)
+      + (frame.querySelector(".frame-foot")?.getBoundingClientRect().height ?? 0);
+    frame.querySelectorAll<HTMLElement>("table.items").forEach((items) => {
+      const room = pageHeightPx - chrome - (items.querySelector("thead")?.getBoundingClientRect().height ?? 0);
+      items.querySelectorAll<HTMLElement>("tr.has-img").forEach((row) => {
+        row.classList.toggle("keep", row.getBoundingClientRect().height <= room);
+      });
+    });
+  });
+}
+
 /** Document HTML sẵn sàng chụp/preview offline (cùng khung với bản in). */
 export function quotePrintPreviewDocument(sheetHtml: string | string[]): string {
   const pages = quotePrintPages(sheetHtml);
@@ -985,6 +1003,7 @@ export async function printQuoteSheet(html: string | string[]): Promise<void> {
   frame.style.height = "210mm";
   frame.style.visibility = "hidden";
   fitFramesToOnePage(doc, (210 / 25.4) * 96 - 1);
+  keepImageRowsTogether(doc, (210 / 25.4) * 96 - 1);
   frame.style.width = "0";
   frame.style.height = "0";
   win.focus();
