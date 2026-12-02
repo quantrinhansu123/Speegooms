@@ -15,6 +15,13 @@ const documentPermissions = {
   accounting: "contract.accounting",
 } as const satisfies Record<ContractDocumentGroup, Permission>;
 
+function manageableDocumentGroups(role: Role): ContractDocumentGroup[] {
+  const groups = (Object.keys(documentPermissions) as ContractDocumentGroup[])
+    .filter(group => can(role, documentPermissions[group]));
+  if (can(role, "contract.ops") || can(role, "contract.accounting")) groups.push("sale");
+  return [...new Set(groups)];
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function one(value: string | string[] | undefined): string {
@@ -286,8 +293,7 @@ export class CrmController {
   deleteContractDocument = async (req: Request, res: Response) => {
     const role = req.user?.role;
     if (!role) throw new AppError(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại");
-    const groups = (Object.keys(documentPermissions) as ContractDocumentGroup[])
-      .filter(group => can(role, documentPermissions[group]));
+    const groups = manageableDocumentGroups(role);
     await this.crm.deleteContractDocument(laneOf(req), one(req.params.id), one(req.params.documentId), groups);
     res.status(204).end();
   };

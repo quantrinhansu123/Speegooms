@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Eye, FileText, Image as ImageIcon, Trash2, Upload, X } from "lucide-react";
+import { Download, Eye, FileText, Image as ImageIcon, Pencil, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -119,6 +119,41 @@ export function ContractDocumentsPanel({ contractId, lane, creatorGroup, canAdd,
     }
   };
 
+  const replaceDocument = async (document: ContractDocument, file: File) => {
+    if (!canAdd || busy.current) return;
+    if (!ACCEPTED.split(",").some(extension => file.name.toLowerCase().endsWith(extension))) {
+      setError("Định dạng file không được hỗ trợ."); return;
+    }
+    if (file.size > MAX_FILE_BYTES) { setError("Tài liệu tối đa 10 MB."); return; }
+    busy.current = true;
+    setPending(true);
+    setError("");
+    try {
+      const uploaded = await api<UploadedDocument>("/api/uploads/document", {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+        body: file,
+      });
+      await api<{ document: ContractDocument }>(basePath, {
+        method: "POST",
+        body: JSON.stringify({ ...uploaded, creatorGroup, kind }),
+      });
+      try {
+        await api<void>(crmPath(`/api/crm/contracts/${encodeURIComponent(contractId)}/documents/${encodeURIComponent(document.id)}`, lane), { method: "DELETE" });
+      } catch {
+        await load();
+        setError("Đã tải file thay thế lên, nhưng chưa xóa được file cũ. Hãy xóa file cũ bằng nút thùng rác.");
+        return;
+      }
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Không sửa được tài liệu");
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  };
+
   return <section className="space-y-3 rounded-xl border p-4"
     onPaste={(event) => {
       if (!canAdd || !event.clipboardData.files.length) return;
@@ -169,7 +204,13 @@ export function ContractDocumentsPanel({ contractId, lane, creatorGroup, canAdd,
           {image ? <ImageIcon className="size-5 shrink-0 text-primary" /> : <FileText className="size-5 shrink-0 text-primary" />}
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium" title={document.name}>{document.name}</p><p className="text-xs text-muted-foreground">{sizeLabel(document.size)} · {GROUP_LABELS[document.creatorGroup]} · {dateLabel(document.createdAt)}</p></div>
           <Button type="button" size="icon" variant="ghost" aria-label={`Xem trước ${document.name}`} onClick={() => setSelected(document)}><Eye className="size-4" /></Button>
-          {canAdd && document.creatorGroup === creatorGroup && <Button type="button" size="icon" variant="ghost" disabled={pending} aria-label={`Xóa ${document.name}`} onClick={() => setToDelete(document)}><Trash2 className="size-4" /></Button>}
+          {canAdd && <>
+            <label title="Thay file tài liệu" aria-label="Thay file tài liệu" className={cn("inline-flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground", pending && "pointer-events-none opacity-50")}>
+              <input type="file" accept={ACCEPTED} disabled={pending} className="sr-only" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) void replaceDocument(document, file); event.currentTarget.value = ""; }} />
+              <Pencil className="size-4" />
+            </label>
+            <Button type="button" size="icon" variant="ghost" disabled={pending} aria-label="Xóa tài liệu" title="Xóa tài liệu" onClick={() => setToDelete(document)}><Trash2 className="size-4" /></Button>
+          </>}
           <a className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" href={document.url} target="_blank" rel="noopener noreferrer" aria-label={`Tải ${document.name}`}><Download className="size-4" /></a>
         </article>;
       })}</div>}
