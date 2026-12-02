@@ -15,7 +15,7 @@ export class UploadController {
     const encodedName = req.get("x-file-name") ?? "";
     let fileName = encodedName;
     try { fileName = decodeURIComponent(encodedName); } catch { throw new AppError(400, "VALIDATION_ERROR", "Tên file không hợp lệ"); }
-    const result = await uploadContractDocument(this.cloudinary, req.body, fileName, req.get("content-type")?.split(";")[0] ?? "");
+    const result = await uploadContractDocument(this.cloudinary, req.body, fileName);
     res.status(201).json({ url: result.url, publicId: result.publicId, size: result.bytes, mimeType: result.mimeType, name: result.fileName, resourceType: result.resourceType });
   };
 }

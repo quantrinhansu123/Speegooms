@@ -5,9 +5,15 @@ import { can, type Permission } from "../config/permissions";
 import { isImportKind } from "../services/crm-import-sheets";
 import { AppError } from "../lib/errors";
 import { contractAgentCost } from "../services/contract-cost";
-import type { ContractView } from "../repositories/crm.repository";
+import type { ContractDocumentGroup, ContractView } from "../repositories/crm.repository";
 import { readContractSearch, readMessageSearch, readPotentialSearch, readQuoteDeskFilter, readQuoteSearch } from "../search/parse-list-search";
 import type { CrmService } from "../services/crm.service";
+
+const documentPermissions = {
+  sale: "contract.create",
+  ops: "contract.ops",
+  accounting: "contract.accounting",
+} as const satisfies Record<ContractDocumentGroup, Permission>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -269,15 +275,21 @@ export class CrmController {
   createContractDocument = async (req: Request, res: Response) => {
     const role = req.user?.role;
     if (!role || !req.user) throw new AppError(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại");
-    const canSale = can(role, "contract.create");
-    const canOps = can(role, "contract.ops");
-    const requested = req.body.creatorGroup;
-    const creatorGroup = role === "admin" ? (requested === "sale" ? "sale" : "ops") : canSale ? "sale" : "ops";
-    if (!((creatorGroup === "sale" && canSale) || (creatorGroup === "ops" && canOps))) {
+    const creatorGroup: ContractDocumentGroup = req.body.creatorGroup;
+    if (!can(role, documentPermissions[creatorGroup])) {
       throw new AppError(403, "FORBIDDEN", "Bạn không có quyền thêm tài liệu cho bên này");
     }
     const input = { ...req.body, creatorGroup };
     res.status(201).json({ document: await this.crm.createContractDocument(laneOf(req), one(req.params.id), input, req.user.id) });
+  };
+
+  deleteContractDocument = async (req: Request, res: Response) => {
+    const role = req.user?.role;
+    if (!role) throw new AppError(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại");
+    const groups = (Object.keys(documentPermissions) as ContractDocumentGroup[])
+      .filter(group => can(role, documentPermissions[group]));
+    await this.crm.deleteContractDocument(laneOf(req), one(req.params.id), one(req.params.documentId), groups);
+    res.status(204).end();
   };
 
   resendContract = async (req: Request, res: Response) => {

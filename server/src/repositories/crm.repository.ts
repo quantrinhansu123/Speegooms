@@ -257,6 +257,8 @@ export interface ContractRecord {
   updatedAt: string;
 }
 
+export type ContractDocumentGroup = "sale" | "ops" | "accounting";
+
 export interface ContractDocumentRecord {
   id: string;
   name: string;
@@ -266,7 +268,7 @@ export interface ContractDocumentRecord {
   publicId: string;
   resourceType: "image" | "raw";
   creatorId: string | null;
-  creatorGroup: "sale" | "ops";
+  creatorGroup: ContractDocumentGroup;
   /** ho_so: ảnh, bản scan, CCCD của hợp đồng; tai_lieu: tài liệu thanh toán / vận hành. */
   kind: "tai_lieu" | "ho_so";
   createdAt: string;
@@ -280,7 +282,7 @@ export interface ContractDocumentInput {
   url: string;
   publicId: string;
   resourceType: "image" | "raw";
-  creatorGroup: "sale" | "ops";
+  creatorGroup: ContractDocumentGroup;
 }
 
 export interface CustomerOrderRecord {
@@ -350,6 +352,7 @@ export interface CrmRepository {
   listCustomerOrdersByPhone(phone: string): Promise<CustomerOrderRecord[]>;
   listContractDocuments(lane: CrmLane, id: string): Promise<ContractDocumentRecord[] | "missing">;
   createContractDocument(lane: CrmLane, id: string, input: ContractDocumentInput, creatorId: string): Promise<ContractDocumentRecord | "missing">;
+  deleteContractDocument(lane: CrmLane, id: string, documentId: string, groups: ContractDocumentGroup[]): Promise<boolean>;
   findContractById(lane: CrmLane, id: string, view: ContractView): Promise<ContractRecord | null>;
   createContract(lane: CrmLane, quoteId: string, input: CreateContractInput, source?: "DATA_LAKE"): Promise<ContractRecord | "missing">;
   createDirectContract(lane: CrmLane, input: CreateDirectContractInput): Promise<ContractRecord>;

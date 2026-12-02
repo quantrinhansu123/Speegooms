@@ -67,6 +67,7 @@ import { contractSaleScope, crmTables as quoteTables, leadOwnerSql, leadSaleScop
 import { preserveQuotePrices } from "../../services/quote-edit-policy";
 import type {
   ContractRecord,
+  ContractDocumentGroup,
   ContractDocumentInput,
   ContractDocumentRecord,
   ContractView,
@@ -2373,7 +2374,7 @@ export class PostgresCrmRepository implements CrmRepository {
     if (!exists.rows[0]?.exists) return "missing";
     const result = await this.query<{
       id: string; name: string; mime_type: string; size: string | number; url: string; public_id: string; resource_type: "image" | "raw";
-      creator_id: string | null; creator_group: "sale" | "ops"; kind: "tai_lieu" | "ho_so"; created_at: string;
+      creator_id: string | null; creator_group: ContractDocumentGroup; kind: "tai_lieu" | "ho_so"; created_at: string;
     }>(`select d.id::text, d.ten_file as name, d.mime_type, d.dung_luong as size, d.url, d.public_id,
       d.nguoi_tao as creator_id, d.nhom_tao as creator_group, d.loai as kind, d.resource_type, d.tao_luc::text as created_at
        from crm.hop_dong_tai_lieu d join crm.hop_dong h on h.id = d.ma_hop_dong
@@ -2385,9 +2386,10 @@ export class PostgresCrmRepository implements CrmRepository {
   async createContractDocument(lane: CrmLane, id: string, input: ContractDocumentInput, creatorId: string): Promise<ContractDocumentRecord | "missing"> {
     const result = await this.query<{
       id: string; name: string; mime_type: string; size: string | number; url: string; public_id: string; resource_type: "image" | "raw";
-      creator_id: string | null; creator_group: "sale" | "ops"; kind: "tai_lieu" | "ho_so"; created_at: string;
+      creator_id: string | null; creator_group: ContractDocumentGroup; kind: "tai_lieu" | "ho_so"; created_at: string;
     }>(`insert into crm.hop_dong_tai_lieu (ma_hop_dong, ten_file, mime_type, dung_luong, url, public_id, resource_type, nguoi_tao, nhom_tao, loai)
        select h.id, $3, $4, $5, $6, $7, $8, $9, $10, $11 from crm.hop_dong h where h.id = $1::uuid and h.tuyen = $2
+         and ($10 <> 'accounting' or h.gui_ke_toan_luc is not null)
        returning id::text, ten_file as name, mime_type, dung_luong as size, url, public_id,
                  nguoi_tao as creator_id, nhom_tao as creator_group, loai as kind, resource_type, tao_luc::text as created_at`,
     [id, lane, input.name, input.mimeType, input.size, input.url, input.publicId, input.resourceType, creatorId, input.creatorGroup, input.kind ?? "tai_lieu"]);
@@ -2396,11 +2398,23 @@ export class PostgresCrmRepository implements CrmRepository {
     return { id: row.id, name: row.name, mimeType: row.mime_type, size: Number(row.size), url: this.documentUrl(row.public_id, row.name, row.resource_type), publicId: row.public_id, resourceType: row.resource_type, creatorId: row.creator_id, creatorGroup: row.creator_group, kind: row.kind, createdAt: row.created_at };
   }
 
+  async deleteContractDocument(lane: CrmLane, id: string, documentId: string, groups: ContractDocumentGroup[]): Promise<boolean> {
+    const result = await this.query(
+      `delete from crm.hop_dong_tai_lieu d using crm.hop_dong h
+       where d.id = $3::uuid and d.ma_hop_dong = h.id and h.id = $1::uuid and h.tuyen = $2
+         and d.nhom_tao = any($4::text[])
+         and (d.nhom_tao <> 'accounting' or h.gui_ke_toan_luc is not null)
+       returning d.id`,
+      [id, lane, documentId, groups],
+    );
+    return result.rows.length > 0;
+  }
+
   async listCustomerOrdersByPhone(phone: string) {
     const docsTable = await this.query<{ available: boolean }>(`select to_regclass('crm.hop_dong_tai_lieu') is not null as available`);
     const documentsSelect = docsTable.rows[0]?.available
       ? `coalesce((select jsonb_agg(jsonb_build_object('id', d.id::text, 'name', d.ten_file, 'mimeType', d.mime_type, 'size', d.dung_luong, 'publicId', d.public_id, 'resourceType', d.resource_type, 'createdAt', d.tao_luc) order by d.tao_luc desc)
-                   from crm.hop_dong_tai_lieu d where d.ma_hop_dong = h.id), '[]'::jsonb) as documents`
+                   from crm.hop_dong_tai_lieu d where d.ma_hop_dong = h.id and d.nhom_tao <> 'accounting'), '[]'::jsonb) as documents`
       : `'[]'::jsonb as documents`;
     const results = await Promise.all((Object.keys(quoteTables) as CrmLane[]).map(async (lane) => {
       const tables = quoteTables[lane];

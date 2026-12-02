@@ -96,6 +96,7 @@ const files = [
   "080_muc_tieu_ma_chi_tieu.sql",
   "081_mess_dia_chi.sql",
   "082_freight_rate_settings.sql",
+  "087_hop_dong_tai_lieu_ke_toan.sql",
 ];
 
 await client.connect();

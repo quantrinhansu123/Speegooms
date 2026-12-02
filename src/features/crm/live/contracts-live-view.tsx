@@ -1658,6 +1658,9 @@ function ContractDialog({
                 </>
               )}
             </section>
+            {contract.sentToAccountingAt && (
+              <ContractDocumentsPanel contractId={contract.id} lane={contract.lane} creatorGroup="accounting" canAdd={canAccounting} />
+            )}
           </TabsContent>
         </Tabs>
         <DialogFooter>

@@ -40,6 +40,7 @@ import {
 import type {
   CrmRepository,
   CustomerOrderRecord,
+  ContractDocumentGroup,
   ContractDocumentInput,
   ContractDocumentRecord,
   MessageRecord,
@@ -656,6 +657,12 @@ export class CrmService {
     const result = await this.ready().createContractDocument(lane, id, input, creatorId);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
     return result;
+  }
+
+  async deleteContractDocument(lane: CrmLane, id: string, documentId: string, groups: ContractDocumentGroup[]): Promise<void> {
+    if (!await this.ready().deleteContractDocument(lane, id, documentId, groups)) {
+      throw new AppError(404, "NOT_FOUND", "Không tìm thấy tài liệu có thể xóa");
+    }
   }
 
   private ready(): CrmRepository {

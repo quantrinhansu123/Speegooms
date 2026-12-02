@@ -58,7 +58,8 @@ export function crmRoutes(container: AppContainer) {
   router.patch("/contracts/:id/direct", requirePermission("contract.create"), validate({ body: createDirectContractSchema }), asyncHandler(crm.updateDirectContract));
   router.patch("/contracts/:id/commercial", requirePermission("contract.create"), validate({ body: saleContractPaymentSchema }), asyncHandler(crm.updateCommercialContract));
   router.get("/contracts/:id/documents", requirePermission("contract.read"), asyncHandler(crm.listContractDocuments));
-  router.post("/contracts/:id/documents", requireAnyPermission(["contract.create", "contract.ops"]), validate({ body: z.object({ name: z.string().trim().min(1).max(180), mimeType: z.string().trim().min(1).max(120), size: z.number().int().positive().max(10_000_000), url: z.string().url().max(2048), publicId: z.string().trim().min(1).max(512), resourceType: z.enum(["image", "raw"]), creatorGroup: z.enum(["sale", "ops"]), kind: z.enum(["tai_lieu", "ho_so"]).optional() }) }), asyncHandler(crm.createContractDocument));
+  router.post("/contracts/:id/documents", requireAnyPermission(["contract.create", "contract.ops", "contract.accounting"]), validate({ body: z.object({ name: z.string().trim().min(1).max(180), mimeType: z.string().trim().min(1).max(120), size: z.number().int().positive().max(10_000_000), url: z.string().url().max(2048), publicId: z.string().trim().min(1).max(512), resourceType: z.enum(["image", "raw"]), creatorGroup: z.enum(["sale", "ops", "accounting"]), kind: z.enum(["tai_lieu", "ho_so"]).optional() }) }), asyncHandler(crm.createContractDocument));
+  router.delete("/contracts/:id/documents/:documentId", requireAnyPermission(["contract.create", "contract.ops", "contract.accounting"]), asyncHandler(crm.deleteContractDocument));
   router.post("/contracts/:id/resend", requirePermission("contract.resend"), asyncHandler(crm.resendContract));
   router.get("/import/:kind/template", asyncHandler(crm.importTemplate));
   router.post(
