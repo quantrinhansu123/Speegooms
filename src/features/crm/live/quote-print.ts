@@ -157,7 +157,7 @@ function quoteItemsHtml(model: QuoteSheetModel): string {
       .map((src) => `<img src="${src}" alt="">`)
       .join("");
     const extras = line.extra.map((item) => `${numCell(fmt(item.price, 3), "")}${numCell(fmt(item.total, 3), "", "num money")}`).join("");
-    return `<tr>
+    return `<tr${images ? ' class="has-img"' : ""}>
       ${cell(line.stt, "stt")}
       ${cell(line.productName, "wrap info")}
       <td class="image"><div class="image-stack">${images}</div></td>
@@ -615,7 +615,8 @@ export const quotePrintCss = `
   table.items .image {
     text-align: center;
     padding: 6px;
-    vertical-align: middle;
+    /* Dòng cao tách sang trang sau: ảnh nằm đầu ô, không rơi giữa dòng rồi bị cắt đôi ở chỗ ngắt trang. */
+    vertical-align: top;
   }
   table.items .image-stack {
     display: grid;
@@ -775,6 +776,8 @@ export const quotePrintCss = `
     page-break-inside: avoid;
   }
   table.items img { break-inside: avoid; page-break-inside: avoid; }
+  /* Dòng có ảnh không tách trang: ảnh không bị cắt đôi hay nhảy sang trang sau; dòng cao hơn một trang vẫn tự tách. */
+  table.items tr.has-img { break-inside: avoid; page-break-inside: avoid; }
   .closing {
     break-inside: avoid;
     page-break-inside: avoid;
