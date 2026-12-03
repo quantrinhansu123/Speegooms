@@ -30,15 +30,16 @@ function weekChoices(today: string) {
 const metricKinds = { count: "Số lượng", money: "Tiền (VNĐ)", rate: "Tỷ lệ (%)" } as const;
 
 /** Tạo / sửa / xóa loại mục tiêu tự tạo của một phòng ban. */
-function MetricManager({ department, metrics, onChanged, onError }: { department: TargetDepartment; metrics: TargetMetric[]; onChanged: () => void; onError: (message: string) => void }) {
+function MetricManager({ department, departments, metrics, onChanged, onError }: { department: TargetDepartment; departments: readonly TargetDepartment[]; metrics: TargetMetric[]; onChanged: () => void; onError: (message: string) => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [unit, setUnit] = useState("");
   const [kind, setKind] = useState<keyof typeof metricKinds>("count");
-  const reset = () => { setEditing(null); setName(""); setUnit(""); setKind("count"); };
+  const [alsoFor, setAlsoFor] = useState<TargetDepartment[]>([]);
+  const reset = () => { setEditing(null); setName(""); setUnit(""); setKind("count"); setAlsoFor([]); };
   const run = async (path: string, method: string) => {
     try {
-      await api(`/api/targets/metrics${path}`, { method, body: JSON.stringify({ department, name, unit, kind }) });
+      await api(`/api/targets/metrics${path}`, { method, body: JSON.stringify({ department, name, unit, kind, ...(method === "POST" ? { departments: alsoFor.filter((value) => value !== department) } : {}) }) });
       reset(); onChanged();
     } catch (cause) { onError(fail(cause)); }
   };
@@ -63,6 +64,18 @@ function MetricManager({ department, metrics, onChanged, onError }: { department
         <Button disabled={!name.trim()} onClick={() => void (editing ? run(`/${editing}`, "PUT") : run("", "POST"))}>{editing ? "Lưu thay đổi" : "Thêm loại mục tiêu"}</Button>
         {editing && <Button variant="ghost" onClick={reset}>Hủy</Button>}
       </div>
+      {!editing && departments.length > 1 && (
+        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <legend className="sr-only">Giao thêm cho phòng ban</legend>
+          <span className="text-muted-foreground">Giao thêm cho:</span>
+          {departments.filter((value) => value !== department).map((value) => (
+            <label key={value} className="inline-flex items-center gap-1.5">
+              <input type="checkbox" checked={alsoFor.includes(value)} onChange={(event) => setAlsoFor((current) => event.target.checked ? [...current, value] : current.filter((item) => item !== value))} />
+              {targetDepartmentLabels[value]}
+            </label>
+          ))}
+        </fieldset>
+      )}
     </div>
   );
 }
@@ -207,7 +220,7 @@ export function TargetsEditor({ departments, fixedDepartment }: { departments: r
       {notice && <p role="status" className="text-sm font-medium text-green-700 dark:text-green-400">{notice}</p>}
       {!grid && !error && <p role="status" className="py-5 text-sm text-muted-foreground">Đang tải…</p>}
       {grid && grid.members.length === 0 && <p className="py-5 text-sm text-muted-foreground">Chưa có nhân sự trong nhóm này.</p>}
-      {grid && <MetricManager department={department} metrics={grid.metrics} onChanged={() => setRevision((value) => value + 1)} onError={setError} />}
+      {grid && <MetricManager department={department} departments={departments} metrics={grid.metrics} onChanged={() => setRevision((value) => value + 1)} onError={setError} />}
       {grid && grid.members.length > 0 && grid.metrics.length === 0 && <p className="py-5 text-sm text-muted-foreground">Chưa có chỉ tiêu nào đang sử dụng. Thêm KPI trong Cài đặt.</p>}
       {grid && grid.members.length > 0 && grid.metrics.length > 0 && (
         <div className="overflow-x-auto rounded-lg border">

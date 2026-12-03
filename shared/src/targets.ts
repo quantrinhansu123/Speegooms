@@ -120,5 +120,7 @@ export const customMetricSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên loại mục tiêu").max(120),
   unit: z.string().trim().max(30).default(""),
   kind: z.enum(["count", "money", "rate"]).default("count"),
+  /** Chỉ khi tạo: giao thêm loại này cho các phòng ban khác (mỗi phòng nhận một bản riêng). */
+  departments: z.array(z.enum(targetDepartments)).max(targetDepartments.length).optional(),
 }).strict();
 export type CustomMetricInput = z.infer<typeof customMetricSchema>;

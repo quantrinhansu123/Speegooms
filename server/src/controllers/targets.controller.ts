@@ -44,7 +44,11 @@ export class TargetsController {
     res.status(204).end();
   }
 
-  createMetric = (req: Request, res: Response) => this.metricWrite(req, res, (repo, input) => repo.createMetric(input));
+  createMetric = (req: Request, res: Response) => this.metricWrite(req, res, async (repo, { departments, ...input }) => {
+    const targets = [...new Set([input.department, ...(departments ?? [])])];
+    for (const department of targets) this.actor(req, department);
+    for (const department of targets) await repo.createMetric({ ...input, department });
+  });
   updateMetric = (req: Request, res: Response) => this.metricWrite(req, res, (repo, input) => repo.updateMetric(String(req.params.code), input));
   deleteMetric = (req: Request, res: Response) => this.metricWrite(req, res, (repo, input) => repo.deleteMetric(String(req.params.code), input.department));
 
