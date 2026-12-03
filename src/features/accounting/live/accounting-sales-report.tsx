@@ -23,11 +23,12 @@ export function AccountingSalesReport() {
           <TabsTrigger className="flex-none px-3 py-2" value="sale">Theo nhân viên sale</TabsTrigger>
         </TabsList>
       </Tabs>
-      <ListSearchBar q={filters.draft.q} from={filters.draft.from} to={filters.draft.to}
-        onQ={(value) => filters.set("q", value)} onFrom={(value) => filters.set("from", value)} onTo={(value) => filters.set("to", value)}
-        onSearch={filters.search} onReset={filters.reset} activeCount={filters.activeCount} dateLabel="Ngày ký hợp đồng"
-        searchPlaceholder="Tìm mã hợp đồng, tên khách, nhân viên sale…" />
-      <ContractFinanceReport by={group} filters={filters.applied} canWrite={canPerform(user.role, "ledger.write")} />
+      <ContractFinanceReport by={group} filters={filters.applied} canWrite={canPerform(user.role, "ledger.write")} filterBar={
+        <ListSearchBar q={filters.draft.q} from={filters.draft.from} to={filters.draft.to}
+          onQ={(value) => filters.set("q", value)} onFrom={(value) => filters.set("from", value)} onTo={(value) => filters.set("to", value)}
+          onSearch={filters.search} onReset={filters.reset} activeCount={filters.activeCount} dateLabel="Ngày ký hợp đồng"
+          searchPlaceholder="Tìm mã hợp đồng, tên khách, nhân viên sale…" />
+      } />
     </>
   );
 }

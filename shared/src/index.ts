@@ -121,6 +121,7 @@ export {
   ledgerReportGroups,
   type LedgerReportGroup,
   type LedgerReportRow,
+  type LedgerAccountBreakdown,
   ledgerKinds,
   expenseStatusLabels,
   expenseStatusSchema,

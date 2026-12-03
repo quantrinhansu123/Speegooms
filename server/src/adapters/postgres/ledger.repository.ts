@@ -17,6 +17,11 @@ const ledgerColumns = `select l.id::text, l.ngay::text as date, l.loai::text as 
   l.phong_ban as department, l.hang_muc_noi_bo as item, l.noi_dung_noi_bo as content`;
 const ledgerFrom = `from ke_toan.so_thu_chi l left join crm.hop_dong h on h.ma_hien_thi = l.ma_don_hang`;
 const ledgerSelect = `${ledgerColumns} ${ledgerFrom}`;
+const accountAmounts = `coalesce(sum(l.so_tien_vnd) filter (where l.loai = 'THU'), 0) as income,
+  coalesce(sum(l.so_tien_vnd) filter (where l.loai = 'CHI'), 0) as expense`;
+const accountBreakdown = `coalesce(jsonb_agg(jsonb_build_object(
+  'fromAccount', from_account, 'toAccount', to_account, 'income', income, 'expense', expense
+) order by from_account, to_account), '[]'::jsonb)`;
 const ledgerCustomerJoin = `
   left join crm.bao_gia_sourcing_viet_nam sv on h.tuyen = 'vn' and sv.id = h.ma_bao_gia
   left join crm.bao_gia_logistics_viet_nam lv on h.tuyen = 'vn' and lv.id = h.ma_bao_gia
@@ -146,11 +151,21 @@ export class PostgresLedgerRepository {
     if (from) { values.push(from.slice(0, 7)); where.push(`c.month >= $${values.length}`); }
     if (to) { values.push(to.slice(0, 7)); where.push(`c.month <= $${values.length}`); }
     try {
-      const result = await this.pool.query(`select * from (${PostgresLedgerRepository.contractFinanceSql}) c ${where.length ? `where ${where.join(" and ")}` : ""} order by c.month desc, c.code desc limit 3000`, values);
+      const result = await this.pool.query(`
+        select c.*, details.accounts from (${PostgresLedgerRepository.contractFinanceSql}) c
+        cross join lateral (
+          select ${accountBreakdown} as accounts from (
+            select nullif(btrim(l.doi_tuong), '') as from_account, nullif(btrim(l.tai_khoan_nhan), '') as to_account,
+              ${accountAmounts}
+            from ke_toan.so_thu_chi l where l.ma_don_hang = c.code group by 1, 2
+          ) account_totals
+        ) details
+        ${where.length ? `where ${where.join(" and ")}` : ""} order by c.month desc, c.code desc`, values);
       return result.rows.map((row) => ({
         id: row.id, code: row.code, customerName: row.customer_name, customerKey: row.customer_key, saleId: row.sale_id, saleName: row.sale_name, month: row.month,
         totalIncome: Number(row.total_income), paidIncome: Number(row.paid_income), dueIncome: Number(row.due_income), expectedIncomeDate: row.expected_income_date,
         totalExpense: Number(row.total_expense), paidExpense: Number(row.paid_expense), dueExpense: Number(row.due_expense), expectedExpenseDate: row.expected_expense_date,
+        accounts: row.accounts,
       }));
     } catch (cause) { databaseError(cause); }
   }
@@ -169,14 +184,17 @@ export class PostgresLedgerRepository {
     const trunc = (column: string) => `date_trunc('${period}', ${column})::date`;
     try {
       const result = await this.pool.query(`
-        with actual as (
+        with actual_by_account as (
           select ${trunc("coalesce(l.ngay_giao_dich, l.ngay)")} as p,
-            coalesce(sum(l.so_tien_vnd) filter (where l.loai = 'THU'), 0) as income,
-            coalesce(sum(l.so_tien_vnd) filter (where l.loai = 'CHI'), 0) as expense
+            nullif(btrim(l.doi_tuong), '') as from_account, nullif(btrim(l.tai_khoan_nhan), '') as to_account,
+            ${accountAmounts}
           from ke_toan.so_thu_chi l
           where l.khoan_muc::text not in ('THU_NOI_BO', 'CHI_NOI_BO', 'THU_DOI_TRU', 'CHI_DOI_TRU')
             and ($1::date is null or coalesce(l.ngay_giao_dich, l.ngay) >= $1::date) and ($2::date is null or coalesce(l.ngay_giao_dich, l.ngay) <= $2::date)
-          group by 1
+          group by 1, 2, 3
+        ), actual as (
+          select p, sum(income) as income, sum(expense) as expense, ${accountBreakdown} as accounts
+          from actual_by_account group by p
         ), expected as (
           select p, sum(income) as income, sum(expense) as expense from (
             select ${trunc("expected_income_date::date")} as p, due_income as income, 0::numeric as expense
@@ -189,10 +207,11 @@ export class PostgresLedgerRepository {
           ) x group by p
         )
         select coalesce(a.p, e.p)::text as period, coalesce(a.income, 0) as income, coalesce(a.expense, 0) as expense,
-          coalesce(e.income, 0) as expected_income, coalesce(e.expense, 0) as expected_expense
+          coalesce(e.income, 0) as expected_income, coalesce(e.expense, 0) as expected_expense,
+          coalesce(a.accounts, '[]'::jsonb) as accounts
         from actual a full outer join expected e on e.p = a.p order by 1`, values);
       return result.rows.map((row) => ({ period: row.period, income: Number(row.income), expense: Number(row.expense),
-        expectedIncome: Number(row.expected_income), expectedExpense: Number(row.expected_expense) }));
+        expectedIncome: Number(row.expected_income), expectedExpense: Number(row.expected_expense), accounts: row.accounts }));
     } catch (cause) { databaseError(cause); }
   }
 

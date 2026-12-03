@@ -80,7 +80,7 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
 
     const search = { q: "Ledger report fixture", from: "", to: "", kind: "", category: "", dateField: "transaction", counterparty: "" };
     const { rows: report } = await repository.pageLedgerReport(search, "month-customer", page);
-    assert.equal(report.length, 3);
+    assert.equal(report.length, 1);
     const customer = report.find(row => row.customerName === "Đặng Minh Test");
     assert.ok(customer?.customerKey);
     assert.equal(customer.month, "2099-10");
@@ -88,7 +88,8 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     assert.equal(Number(customer.income), 900);
     assert.equal(Number(customer.expense), 500);
     assert.equal(Number(customer.balance), 400);
-    assert.deepEqual(report.filter(row => row.customerKey === "unassigned").map(row => row.month), ["2099-10", null]);
+    const { rows: internalReport } = await repository.pageLedgerReport({ ...search, internal: true }, "month-customer", page);
+    assert.deepEqual(internalReport.map(row => [row.customerKey, row.month]), [["unassigned", "2099-10"], ["unassigned", null]]);
     const drilldown = await repository.pageLedger({ ...search, reportMonth: customer.month, customerKey: customer.customerKey }, page);
     assert.equal(drilldown.pagination.total, 2);
     assert.equal(Number(drilldown.pagination.summary.chi), 500);
@@ -96,7 +97,27 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     assert.deepEqual(missing.rows.map(row => row.id), [internalIncome.id]);
     const accountReport = await repository.pageLedgerReport({ ...search, receivingAccount: `name:${account}` }, "month", page);
     assert.equal(accountReport.rows.length, 1);
-    assert.equal(Number(accountReport.rows[0].balance), 250);
+    assert.equal(Number(accountReport.rows[0].balance), 400);
+
+    const contractCode = matching.rows[0].code;
+    await repository.createLedger(createLedgerEntrySchema.parse({ ...base, kind: "THU", category: "THU_KHACH", orderCode: contractCode, amount: 100 }));
+    await repository.createLedger(createLedgerEntrySchema.parse({ ...base, kind: "CHI", category: "CHI_XUONG", orderCode: contractCode, receivingAccount: null, amount: 75 }));
+    const [cashflow] = await repository.cashflow("month", "2099-10-31", "2099-10-31");
+    assert.equal(cashflow.income, 1000);
+    assert.equal(cashflow.expense, 575);
+    assert.deepEqual(cashflow.accounts, [
+      { fromAccount: base.counterparty, toAccount: account, income: 1000, expense: 500 },
+      { fromAccount: base.counterparty, toAccount: null, income: 0, expense: 75 },
+    ]);
+
+    const [contract] = await repository.listContractFinance(contractCode, "2001-01-01", "2001-01-31");
+    assert.equal(contract.code, contractCode);
+    assert.equal(contract.paidIncome, 1000);
+    assert.equal(contract.paidExpense, 75);
+    assert.deepEqual(contract.accounts, [
+      { fromAccount: base.counterparty, toAccount: account, income: 1000, expense: 0 },
+      { fromAccount: base.counterparty, toAccount: null, income: 0, expense: 75 },
+    ]);
   } finally {
     await client.query("rollback");
     await client.end();
