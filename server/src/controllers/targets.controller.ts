@@ -45,7 +45,7 @@ export class TargetsController {
   }
 
   createMetric = (req: Request, res: Response) => this.metricWrite(req, res, async (repo, { departments, ...input }) => {
-    const targets = [...new Set([input.department, ...(departments ?? [])])];
+    const targets = [...new Set(departments?.length ? departments : [input.department])];
     for (const department of targets) this.actor(req, department);
     for (const department of targets) await repo.createMetric({ ...input, department });
   });

@@ -35,11 +35,14 @@ function MetricManager({ department, departments, metrics, onChanged, onError }:
   const [name, setName] = useState("");
   const [unit, setUnit] = useState("");
   const [kind, setKind] = useState<keyof typeof metricKinds>("count");
-  const [alsoFor, setAlsoFor] = useState<TargetDepartment[]>([]);
-  const reset = () => { setEditing(null); setName(""); setUnit(""); setKind("count"); setAlsoFor([]); };
+  /** Phòng nhận loại mục tiêu mới; null = chỉ phòng đang xem. */
+  const [chosen, setChosen] = useState<TargetDepartment[] | null>(null);
+  const targets = chosen ?? [department];
+  useEffect(() => setChosen(null), [department]);
+  const reset = () => { setEditing(null); setName(""); setUnit(""); setKind("count"); setChosen(null); };
   const run = async (path: string, method: string) => {
     try {
-      await api(`/api/targets/metrics${path}`, { method, body: JSON.stringify({ department, name, unit, kind, ...(method === "POST" ? { departments: alsoFor.filter((value) => value !== department) } : {}) }) });
+      await api(`/api/targets/metrics${path}`, { method, body: JSON.stringify({ department, name, unit, kind, ...(method === "POST" ? { departments: targets } : {}) }) });
       reset(); onChanged();
     } catch (cause) { onError(fail(cause)); }
   };
@@ -61,7 +64,7 @@ function MetricManager({ department, departments, metrics, onChanged, onError }:
         <NativeSelect className="w-auto" aria-label="Kiểu giá trị" value={kind} onChange={(event) => setKind(event.target.value as keyof typeof metricKinds)}>
           {Object.entries(metricKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </NativeSelect>
-        <Button disabled={!name.trim()} onClick={() => void (editing ? run(`/${editing}`, "PUT") : run("", "POST"))}>{editing ? "Lưu thay đổi" : "Thêm loại mục tiêu"}</Button>
+        <Button disabled={!name.trim() || (!editing && targets.length === 0)} onClick={() => void (editing ? run(`/${editing}`, "PUT") : run("", "POST"))}>{editing ? "Lưu thay đổi" : "Thêm loại mục tiêu"}</Button>
         {editing && <Button variant="ghost" onClick={reset}>Hủy</Button>}
       </div>
       {!editing && departments.length > 1 && (
@@ -70,7 +73,7 @@ function MetricManager({ department, departments, metrics, onChanged, onError }:
           <span className="text-muted-foreground">Giao cho:</span>
           {departments.map((value) => (
             <label key={value} className="inline-flex items-center gap-1.5">
-              <input type="checkbox" checked={value === department || alsoFor.includes(value)} disabled={value === department} onChange={(event) => setAlsoFor((current) => event.target.checked ? [...current, value] : current.filter((item) => item !== value))} />
+              <input type="checkbox" checked={targets.includes(value)} onChange={(event) => setChosen(event.target.checked ? [...targets, value] : targets.filter((item) => item !== value))} />
               {targetDepartmentLabels[value]}
             </label>
           ))}
