@@ -132,8 +132,8 @@ export function EntryDialog({
             {categoriesFor(kind).map((value) => <option key={value} value={value}>{ledgerCategoryLabels[value]}</option>)}
           </NativeSelect>
         </Field>}
-        <Field label={kind === "THU" ? "Người/đơn vị nộp tiền" : "Người/đơn vị nhận tiền"} htmlFor="ledger-counterparty" required
-          hint={kind === "THU" ? "Ví dụ: Nguyễn Phạm nộp tiền cọc. Người nộp có thể khác khách hàng." : "Ví dụ: Xưởng ABC, đơn vị vận chuyển hoặc nhân viên nhận tiền."}>
+        <Field label="Tài khoản đi" htmlFor="ledger-counterparty" required
+          hint={kind === "THU" ? "Tài khoản/người nộp tiền. Ví dụ: Nguyễn Phạm nộp tiền cọc, có thể khác khách hàng." : "Tài khoản chi tiền đi. Ví dụ: tài khoản công ty hoặc người chi."}>
           <Input id="ledger-counterparty" maxLength={200} value={counterparty} onChange={(event) => setCounterparty(event.target.value)} />
         </Field>
         {isInternal ? <>
@@ -177,7 +177,7 @@ export function EntryDialog({
           <p className="font-semibold">{amount != null && (currency === "VND" || (exchangeRate != null && exchangeRate > 0)) ? formatMoney(ledgerAmountVnd({ amount, currency, exchangeRate }), "VND") : "Nhập số tiền và tỷ giá"}</p>
         </div>
         {mode === "ledger" ? <>
-          <Field label={isInternal && kind === "CHI" ? "Tài khoản chi" : "Tài khoản nhận"} htmlFor="ledger-account" className="sm:col-span-2">
+          <Field label="Tài khoản nhận" htmlFor="ledger-account" className="sm:col-span-2">
             <NativeSelect id="ledger-account" value={receivingAccount} onChange={event => setReceivingAccount(event.target.value)}>
               <option value="">Chưa chọn tài khoản</option>
               {receivingAccount && !accounts.includes(receivingAccount) && <option value={receivingAccount}>{receivingAccount}</option>}
