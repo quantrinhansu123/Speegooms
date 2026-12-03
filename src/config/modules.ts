@@ -56,6 +56,7 @@ export const implementedRoutes: readonly string[] = [
   "/ke-toan/quyet-toan",
   "/ke-toan/thu-chi",
   "/ke-toan/bao-cao",
+  "/ke-toan/dong-tien",
   "/ke-toan/luong-chi-phi",
   "/ke-toan/doi-tru-noi-bo",
   "/marketing",

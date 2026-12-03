@@ -1,6 +1,6 @@
 import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import { AppError } from "../lib/errors";
-import type { LedgerReportGroup, PageRequest } from "@speego/shared";
+import type { CashflowPeriod, ExpectedDatesInput, LedgerReportGroup, PageRequest } from "@speego/shared";
 import type {
   InternalExpenseRecord,
   LedgerRecord,
@@ -20,6 +20,9 @@ export class KeToanService {
   pagePayments(search: PaymentListSearch, page: PageRequest) { return this.repository().pagePayments(search, page); }
   pageLedger(search: LedgerListSearch, page: PageRequest) { return this.repository().pageLedger(search, page); }
   pageLedgerReport(search: LedgerListSearch, group: LedgerReportGroup, page: PageRequest) { return this.repository().pageLedgerReport(search, group, page); }
+  listContractFinance(q: string, from: string, to: string) { return this.repository().listContractFinance(q, from, to); }
+  setExpectedDates(contractId: string, input: ExpectedDatesInput) { return this.repository().setExpectedDates(contractId, input); }
+  cashflow(period: CashflowPeriod, from: string, to: string) { return this.repository().cashflow(period, from, to); }
   pageStatements(page: PageRequest, candidateFor?: string) { return this.repository().pageStatements(page, candidateFor); }
   pagePayroll(search: PayrollListSearch, page: PageRequest) { return this.repository().pagePayroll(search, page); }
   pageExpenses(search: ExpenseListSearch, page: PageRequest) { return this.repository().pageExpenses(search, page); }

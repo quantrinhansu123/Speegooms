@@ -1,6 +1,6 @@
 import { ledgerMatchesStatement } from "@speego/shared";
 import type pg from "pg";
-import type { LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
+import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
 import { ledgerDateColumn, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
 import type { CreateLedgerEntryInput, CreateStatementInput } from "@speego/shared";
@@ -109,6 +109,91 @@ export class PostgresLedgerRepository {
       ) entries group by month, customer_key`, compiled.values, page, {
       orderBy: 'month desc nulls last, "customerName" asc nulls last, id',
     });
+  }
+
+  /** Mỗi hợp đồng một dòng: tổng/đã/còn phải thu-chi quy VND. Tổng thu = giá trị hợp đồng theo tỷ giá kế toán đã nhập (thiếu tỷ giá thì chưa tính), không nhỏ hơn số đã thu. Tổng chi = đề nghị thanh toán VND đã gửi duyệt, không nhỏ hơn số đã chi. */
+  private static readonly contractFinanceSql = `
+    select h.id::text as id, h.ma_hien_thi as code, h.ten_khach_hang as customer_name, customer.key as customer_key,
+      sale.ma_nguoi_dung as sale_id, sale.ho_ten as sale_name,
+      to_char(coalesce(h.ngay_ky, h.tao_luc::date), 'YYYY-MM') as month,
+      greatest(coalesce(total.vnd, 0), led.thu) as total_income, led.thu as paid_income,
+      greatest(coalesce(total.vnd, 0), led.thu) - led.thu as due_income, h.ngay_du_thu::text as expected_income_date,
+      greatest(req.vnd, led.chi) as total_expense, led.chi as paid_expense,
+      greatest(req.vnd, led.chi) - led.chi as due_expense, h.ngay_du_chi::text as expected_expense_date
+    from crm.hop_dong h
+    ${ledgerCustomerJoin}
+    left join crm.khach_hang_tiem_nang_viet_nam pv on h.tuyen = 'vn' and pv.id = coalesce(sv.ma_khach_hang_tiem_nang, lv.ma_khach_hang_tiem_nang)
+    left join crm.khach_hang_tiem_nang_global pg on h.tuyen = 'global' and pg.id = coalesce(sg.ma_khach_hang_tiem_nang, lg.ma_khach_hang_tiem_nang)
+    left join public.nguoi_dung sale on sale.ma_nguoi_dung = coalesce(pv.nguoi_xu_ly_id, pg.nguoi_xu_ly_id, h.nguoi_tao_id)
+    left join lateral (
+      select sum((e->>'amount')::numeric * case when e->>'currency' = 'VND' then 1
+        else coalesce((h.khoan_tien->'vndRates'->>(e->>'currency'))::numeric, 0) end) as vnd
+      from jsonb_array_elements(coalesce(h.khoan_tien->'product', '[]'::jsonb) || coalesce(h.khoan_tien->'shipping', '[]'::jsonb)) e
+    ) total on true
+    cross join lateral (
+      select coalesce(sum(so_tien_vnd) filter (where loai = 'THU'), 0) as thu, coalesce(sum(so_tien_vnd) filter (where loai = 'CHI'), 0) as chi
+      from ke_toan.so_thu_chi where ma_don_hang = h.ma_hien_thi
+    ) led
+    cross join lateral (
+      select coalesce(sum(so_tien), 0) as vnd from ke_toan.de_nghi_thanh_toan
+      where ma_don_hang = h.ma_hien_thi and tien_te = 'VND' and trang_thai::text in ('CHO_DUYET', 'DA_DUYET', 'DA_CHI')
+    ) req`;
+
+  async listContractFinance(q: string, from: string, to: string): Promise<ContractFinanceRow[]> {
+    const values: unknown[] = [];
+    const where: string[] = [];
+    if (q.trim()) { values.push(`%${q.trim().toLowerCase()}%`); where.push(`(lower(c.code) like $${values.length} or lower(c.customer_name) like $${values.length} or lower(c.sale_name) like $${values.length})`); }
+    if (from) { values.push(from.slice(0, 7)); where.push(`c.month >= $${values.length}`); }
+    if (to) { values.push(to.slice(0, 7)); where.push(`c.month <= $${values.length}`); }
+    try {
+      const result = await this.pool.query(`select * from (${PostgresLedgerRepository.contractFinanceSql}) c ${where.length ? `where ${where.join(" and ")}` : ""} order by c.month desc, c.code desc limit 3000`, values);
+      return result.rows.map((row) => ({
+        id: row.id, code: row.code, customerName: row.customer_name, customerKey: row.customer_key, saleId: row.sale_id, saleName: row.sale_name, month: row.month,
+        totalIncome: Number(row.total_income), paidIncome: Number(row.paid_income), dueIncome: Number(row.due_income), expectedIncomeDate: row.expected_income_date,
+        totalExpense: Number(row.total_expense), paidExpense: Number(row.paid_expense), dueExpense: Number(row.due_expense), expectedExpenseDate: row.expected_expense_date,
+      }));
+    } catch (cause) { databaseError(cause); }
+  }
+
+  async setExpectedDates(contractId: string, input: ExpectedDatesInput): Promise<void> {
+    try {
+      const result = await this.pool.query(`update crm.hop_dong set ngay_du_thu = $2::date, ngay_du_chi = $3::date where id = $1::uuid`,
+        [contractId, input.expectedIncomeDate, input.expectedExpenseDate]);
+      if (!result.rowCount) throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
+    } catch (cause) { databaseError(cause); }
+  }
+
+  /** Dòng tiền theo kỳ: thực tế từ sổ thu chi (không gồm khoản nội bộ/đối trừ), dự kiến từ phần còn phải thu/chi theo ngày dự thu/chi. */
+  async cashflow(period: CashflowPeriod, from: string, to: string): Promise<CashflowRow[]> {
+    const values: unknown[] = [from || null, to || null];
+    const trunc = (column: string) => `date_trunc('${period}', ${column})::date`;
+    try {
+      const result = await this.pool.query(`
+        with actual as (
+          select ${trunc("coalesce(l.ngay_giao_dich, l.ngay)")} as p,
+            coalesce(sum(l.so_tien_vnd) filter (where l.loai = 'THU'), 0) as income,
+            coalesce(sum(l.so_tien_vnd) filter (where l.loai = 'CHI'), 0) as expense
+          from ke_toan.so_thu_chi l
+          where l.khoan_muc::text not in ('THU_NOI_BO', 'CHI_NOI_BO', 'THU_DOI_TRU', 'CHI_DOI_TRU')
+            and ($1::date is null or coalesce(l.ngay_giao_dich, l.ngay) >= $1::date) and ($2::date is null or coalesce(l.ngay_giao_dich, l.ngay) <= $2::date)
+          group by 1
+        ), expected as (
+          select p, sum(income) as income, sum(expense) as expense from (
+            select ${trunc("expected_income_date::date")} as p, due_income as income, 0::numeric as expense
+              from (${PostgresLedgerRepository.contractFinanceSql}) c where expected_income_date is not null and due_income > 0
+                and ($1::date is null or expected_income_date::date >= $1::date) and ($2::date is null or expected_income_date::date <= $2::date)
+            union all
+            select ${trunc("expected_expense_date::date")}, 0::numeric, due_expense
+              from (${PostgresLedgerRepository.contractFinanceSql}) c where expected_expense_date is not null and due_expense > 0
+                and ($1::date is null or expected_expense_date::date >= $1::date) and ($2::date is null or expected_expense_date::date <= $2::date)
+          ) x group by p
+        )
+        select coalesce(a.p, e.p)::text as period, coalesce(a.income, 0) as income, coalesce(a.expense, 0) as expense,
+          coalesce(e.income, 0) as expected_income, coalesce(e.expense, 0) as expected_expense
+        from actual a full outer join expected e on e.p = a.p order by 1`, values);
+      return result.rows.map((row) => ({ period: row.period, income: Number(row.income), expense: Number(row.expense),
+        expectedIncome: Number(row.expected_income), expectedExpense: Number(row.expected_expense) }));
+    } catch (cause) { databaseError(cause); }
   }
 
   async pageStatements(page: PageRequest, candidateFor?: string): Promise<ListPage<StatementRecord>> {

@@ -1,6 +1,6 @@
 import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import type pg from "pg";
-import type { ListPage, PageRequest } from "@speego/shared";
+import type { CashflowPeriod, ExpectedDatesInput, ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import { PostgresLedgerRepository } from "./ledger.repository";
@@ -238,6 +238,9 @@ export class PostgresKeToanRepository implements KeToanRepository {
   listLedger(): Promise<LedgerRecord[]> { return this.ledger.listLedger(); }
   pageLedger(search: LedgerListSearch, page: PageRequest) { return this.ledger.pageLedger(search, page); }
   pageLedgerReport(...args: Parameters<PostgresLedgerRepository["pageLedgerReport"]>) { return this.ledger.pageLedgerReport(...args); }
+  listContractFinance(q: string, from: string, to: string) { return this.ledger.listContractFinance(q, from, to); }
+  setExpectedDates(contractId: string, input: ExpectedDatesInput) { return this.ledger.setExpectedDates(contractId, input); }
+  cashflow(period: CashflowPeriod, from: string, to: string) { return this.ledger.cashflow(period, from, to); }
   pageStatements(page: PageRequest, candidateFor?: string) { return this.ledger.pageStatements(page, candidateFor); }
   listStatements(): Promise<StatementRecord[]> { return this.ledger.listStatements(); }
   pageLedgerOrders(query: string, page: PageRequest) { return this.ledger.pageLedgerOrders(query, page); }

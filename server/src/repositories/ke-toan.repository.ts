@@ -1,6 +1,6 @@
 import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch, LedgerListSearch } from "../search/ke-toan-list-search";
-import type { LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
+import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 
 export interface LedgerOrderOption { id: string; code: string; customerName: string; product: string | null; shipTo: string | null; totalValue: number | null; currency: string | null }
 
@@ -111,6 +111,9 @@ export type CreatePaymentResult =
 export interface KeToanRepository {
   pageLedger(search: LedgerListSearch, page: PageRequest): Promise<ListPage<LedgerRecord>>;
   pageLedgerReport(search: LedgerListSearch, group: LedgerReportGroup, page: PageRequest): Promise<ListPage<LedgerReportRow>>;
+  listContractFinance(q: string, from: string, to: string): Promise<ContractFinanceRow[]>;
+  setExpectedDates(contractId: string, input: ExpectedDatesInput): Promise<void>;
+  cashflow(period: CashflowPeriod, from: string, to: string): Promise<CashflowRow[]>;
   pageStatements(page: PageRequest, candidateFor?: string): Promise<ListPage<StatementRecord>>;
   pagePayments(search: PaymentListSearch, page: PageRequest): Promise<ListPage<PaymentRequestRecord>>;
   pagePayroll(search: PayrollListSearch, page: PageRequest): Promise<ListPage<PayrollRecord>>;

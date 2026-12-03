@@ -118,6 +118,27 @@ export type LedgerReportRow = {
   entryCount: number;
 };
 
+/** Báo cáo thu chi theo hợp đồng (VND): phải thu, phải chi, ngày dự thu/chi, lợi nhuận; gộp theo khách hàng, tháng hoặc nhân viên sale ở phía giao diện. */
+export type ContractFinanceRow = {
+  id: string; code: string; customerName: string | null; customerKey: string;
+  saleId: string | null; saleName: string | null;
+  /** Tháng ký hợp đồng (YYYY-MM). */
+  month: string;
+  totalIncome: number; paidIncome: number; dueIncome: number; expectedIncomeDate: string | null;
+  totalExpense: number; paidExpense: number; dueExpense: number; expectedExpenseDate: string | null;
+};
+
+export const expectedDatesSchema = z.object({
+  expectedIncomeDate: ledgerDay.nullable(),
+  expectedExpenseDate: ledgerDay.nullable(),
+});
+export type ExpectedDatesInput = z.infer<typeof expectedDatesSchema>;
+
+export const cashflowPeriods = ["day", "week", "month", "quarter", "year"] as const;
+export type CashflowPeriod = typeof cashflowPeriods[number];
+/** Một kỳ dòng tiền: thu/chi thực tế từ sổ thu chi, dự thu/dự chi từ ngày dự thu/chi trên hợp đồng (VND). */
+export type CashflowRow = { period: string; income: number; expense: number; expectedIncome: number; expectedExpense: number };
+
 export const reconcileLedgerEntrySchema = z.object({ statementId: z.string().uuid() });
 export type ReconcileLedgerEntryInput = z.infer<typeof reconcileLedgerEntrySchema>;
 

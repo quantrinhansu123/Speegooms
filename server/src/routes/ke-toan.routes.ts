@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createReceivingAccountSchema, createInternalExpenseSchema, createLedgerEntrySchema, createPaymentRequestSchema, createPayrollSchema, createReceiptRequestSchema, confirmReceiptSchema, createPaymentRecipientSchema, updatePayrollSchema, createStatementSchema, reconcileLedgerEntrySchema } from "@speego/shared";
+import { createReceivingAccountSchema, createInternalExpenseSchema, createLedgerEntrySchema, createPaymentRequestSchema, createPayrollSchema, createReceiptRequestSchema, confirmReceiptSchema, createPaymentRecipientSchema, updatePayrollSchema, createStatementSchema, reconcileLedgerEntrySchema, expectedDatesSchema } from "@speego/shared";
 import { asyncHandler } from "../lib/async-handler";
 import { requirePermission } from "../middlewares/authorize";
 import { validate } from "../middlewares/validate";
@@ -14,6 +14,9 @@ export function keToanRoutes(container: AppContainer) {
   router.post("/receiving-accounts", requirePermission("ledger.write"), validate({ body: createReceivingAccountSchema }), asyncHandler(keToan.createReceivingAccount));
   router.get("/ledger", requirePermission("ledger.read"), asyncHandler(keToan.listLedger));
   router.get("/ledger-report", requirePermission("ledger.read"), asyncHandler(keToan.listLedgerReport));
+  router.get("/contract-finance", requirePermission("ledger.read"), asyncHandler(keToan.listContractFinance));
+  router.patch("/contracts/:id/expected-dates", requirePermission("ledger.write"), validate({ body: expectedDatesSchema }), asyncHandler(keToan.setExpectedDates));
+  router.get("/cashflow", requirePermission("ledger.read"), asyncHandler(keToan.cashflow));
   router.post("/ledger", requirePermission("ledger.write"), validate({ body: createLedgerEntrySchema }), asyncHandler(keToan.createLedger));
   router.patch("/ledger/:id", requirePermission("ledger.write"), validate({ body: createLedgerEntrySchema }), asyncHandler(keToan.updateLedger));
   router.delete("/ledger/:id", requirePermission("ledger.write"), asyncHandler(keToan.deleteLedger));

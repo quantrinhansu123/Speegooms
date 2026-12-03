@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { cashflowPeriods, type CashflowPeriod } from "@speego/shared";
 import { AppError } from "../lib/errors";
 import { readPagination } from "../lib/pagination";
 import { readExpenseSearch, readPaymentSearch, readPayrollSearch, readLedgerSearch, readLedgerOrderQuery, readLedgerReportGroup } from "../search/parse-list-search";
@@ -30,6 +31,22 @@ export class KeToanController {
   listLedgerReport = async (req: Request, res: Response) => {
     const result = await this.keToan.pageLedgerReport(readLedgerSearch(req), readLedgerReportGroup(req), readPagination(req));
     res.status(200).json({ report: result.rows, pagination: result.pagination });
+  };
+  listContractFinance = async (req: Request, res: Response) => {
+    const text = (key: string) => (typeof req.query[key] === "string" ? String(req.query[key]).trim().slice(0, 200) : "");
+    res.status(200).json({ contracts: await this.keToan.listContractFinance(text("q"), text("from"), text("to")) });
+  };
+  setExpectedDates = async (req: Request, res: Response) => {
+    const id = String(req.params.id);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new AppError(400, "VALIDATION_ERROR", "Hợp đồng không hợp lệ");
+    await this.keToan.setExpectedDates(id, req.body);
+    res.status(204).end();
+  };
+  cashflow = async (req: Request, res: Response) => {
+    const period = String(req.query.period ?? "month") as CashflowPeriod;
+    if (!cashflowPeriods.includes(period)) throw new AppError(400, "VALIDATION_ERROR", "Kỳ báo cáo không hợp lệ");
+    const day = (key: string) => { const value = String(req.query[key] ?? ""); return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ""; };
+    res.status(200).json({ cashflow: await this.keToan.cashflow(period, day("from"), day("to")) });
   };
   listStatements = async (req: Request, res: Response) => {
     const candidateFor = req.query.candidateFor;
