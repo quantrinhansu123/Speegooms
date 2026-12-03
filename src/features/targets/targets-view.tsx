@@ -66,11 +66,11 @@ function MetricManager({ department, departments, metrics, onChanged, onError }:
       </div>
       {!editing && departments.length > 1 && (
         <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <legend className="sr-only">Giao thêm cho phòng ban</legend>
-          <span className="text-muted-foreground">Giao thêm cho:</span>
-          {departments.filter((value) => value !== department).map((value) => (
+          <legend className="sr-only">Giao cho phòng ban</legend>
+          <span className="text-muted-foreground">Giao cho:</span>
+          {departments.map((value) => (
             <label key={value} className="inline-flex items-center gap-1.5">
-              <input type="checkbox" checked={alsoFor.includes(value)} onChange={(event) => setAlsoFor((current) => event.target.checked ? [...current, value] : current.filter((item) => item !== value))} />
+              <input type="checkbox" checked={value === department || alsoFor.includes(value)} disabled={value === department} onChange={(event) => setAlsoFor((current) => event.target.checked ? [...current, value] : current.filter((item) => item !== value))} />
               {targetDepartmentLabels[value]}
             </label>
           ))}
