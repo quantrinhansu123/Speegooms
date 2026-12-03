@@ -144,8 +144,8 @@ export type ExpectedDatesInput = z.infer<typeof expectedDatesSchema>;
 
 export const cashflowPeriods = ["day", "week", "month", "quarter", "year"] as const;
 export type CashflowPeriod = typeof cashflowPeriods[number];
-/** Một kỳ dòng tiền: thu/chi thực tế từ sổ thu chi, dự thu/dự chi từ ngày dự thu/chi trên hợp đồng (VND). */
-export type CashflowRow = { period: string; income: number; expense: number; expectedIncome: number; expectedExpense: number; accounts: LedgerAccountBreakdown[] };
+/** Thu chi thực tế trong kỳ, quy đổi sang VND. */
+export type CashflowRow = { period: string; income: number; expense: number; accounts: LedgerAccountBreakdown[] };
 
 export const reconcileLedgerEntrySchema = z.object({ statementId: z.string().uuid() });
 export type ReconcileLedgerEntryInput = z.infer<typeof reconcileLedgerEntrySchema>;

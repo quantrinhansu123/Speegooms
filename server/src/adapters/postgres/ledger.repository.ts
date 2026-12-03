@@ -2,7 +2,7 @@ import { ledgerMatchesStatement } from "@speego/shared";
 import type pg from "pg";
 import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
-import { ledgerDateColumn, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
+import { ledgerDateColumn, ledgerOffsetCondition, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
 import type { CreateLedgerEntryInput, CreateStatementInput } from "@speego/shared";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import type { LedgerOrderOption, LedgerRecord, StatementRecord } from "../../repositories/ke-toan.repository";
@@ -178,40 +178,23 @@ export class PostgresLedgerRepository {
     } catch (cause) { databaseError(cause); }
   }
 
-  /** Dòng tiền theo kỳ: thực tế từ sổ thu chi (không gồm khoản nội bộ/đối trừ), dự kiến từ phần còn phải thu/chi theo ngày dự thu/chi. */
+  /** Dòng tiền thực tế từ sổ thu chi và thu chi nội bộ. */
   async cashflow(period: CashflowPeriod, from: string, to: string): Promise<CashflowRow[]> {
     const values: unknown[] = [from || null, to || null];
-    const trunc = (column: string) => `date_trunc('${period}', ${column})::date`;
     try {
       const result = await this.pool.query(`
         with actual_by_account as (
-          select ${trunc("coalesce(l.ngay_giao_dich, l.ngay)")} as p,
+          select date_trunc('${period}', coalesce(l.ngay_giao_dich, l.ngay))::date as p,
             nullif(btrim(l.doi_tuong), '') as from_account, nullif(btrim(l.tai_khoan_nhan), '') as to_account,
             ${accountAmounts}
           from ke_toan.so_thu_chi l
-          where l.khoan_muc::text not in ('THU_NOI_BO', 'CHI_NOI_BO', 'THU_DOI_TRU', 'CHI_DOI_TRU')
+          where not (${ledgerOffsetCondition})
             and ($1::date is null or coalesce(l.ngay_giao_dich, l.ngay) >= $1::date) and ($2::date is null or coalesce(l.ngay_giao_dich, l.ngay) <= $2::date)
           group by 1, 2, 3
-        ), actual as (
-          select p, sum(income) as income, sum(expense) as expense, ${accountBreakdown} as accounts
-          from actual_by_account group by p
-        ), expected as (
-          select p, sum(income) as income, sum(expense) as expense from (
-            select ${trunc("expected_income_date::date")} as p, due_income as income, 0::numeric as expense
-              from (${PostgresLedgerRepository.contractFinanceSql}) c where expected_income_date is not null and due_income > 0
-                and ($1::date is null or expected_income_date::date >= $1::date) and ($2::date is null or expected_income_date::date <= $2::date)
-            union all
-            select ${trunc("expected_expense_date::date")}, 0::numeric, due_expense
-              from (${PostgresLedgerRepository.contractFinanceSql}) c where expected_expense_date is not null and due_expense > 0
-                and ($1::date is null or expected_expense_date::date >= $1::date) and ($2::date is null or expected_expense_date::date <= $2::date)
-          ) x group by p
         )
-        select coalesce(a.p, e.p)::text as period, coalesce(a.income, 0) as income, coalesce(a.expense, 0) as expense,
-          coalesce(e.income, 0) as expected_income, coalesce(e.expense, 0) as expected_expense,
-          coalesce(a.accounts, '[]'::jsonb) as accounts
-        from actual a full outer join expected e on e.p = a.p order by 1`, values);
-      return result.rows.map((row) => ({ period: row.period, income: Number(row.income), expense: Number(row.expense),
-        expectedIncome: Number(row.expected_income), expectedExpense: Number(row.expected_expense), accounts: row.accounts }));
+        select p::text as period, sum(income) as income, sum(expense) as expense, ${accountBreakdown} as accounts
+        from actual_by_account group by p order by p`, values);
+      return result.rows.map((row) => ({ period: row.period, income: Number(row.income), expense: Number(row.expense), accounts: row.accounts }));
     } catch (cause) { databaseError(cause); }
   }
 
