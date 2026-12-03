@@ -370,3 +370,12 @@ th {
 /* Table scrolling is controlled by the single viewport scrollbar. */
 .table-scroll-managed { scrollbar-width: none; }
 .table-scroll-managed::-webkit-scrollbar { display: none; }
+
+/* Hộp "Việc cần làm" trên đầu trang: chữ chạy ngang, rê chuột thì dừng để bấm. */
+@keyframes ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.ticker-track { animation: ticker-scroll 30s linear infinite; }
+.ticker-track:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .ticker-track { animation: none; } }

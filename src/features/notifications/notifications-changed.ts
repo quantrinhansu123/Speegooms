@@ -22,3 +22,22 @@ export function useNotificationRefresh(refresh: () => void) {
     return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onChanged);
   }, []);
 }
+
+const NOTIFICATION_READ_EVENT = "speego:notification-read";
+
+/** Một thông báo vừa được đánh dấu đã đọc: chuông và hộp "Việc cần làm" cùng cập nhật. */
+export function dispatchNotificationRead(id: string) {
+  window.dispatchEvent(new CustomEvent<string>(NOTIFICATION_READ_EVENT, { detail: id }));
+}
+
+export function useNotificationRead(onRead: (id: string) => void) {
+  const latest = useRef(onRead);
+  useEffect(() => {
+    latest.current = onRead;
+  }, [onRead]);
+  useEffect(() => {
+    const handler = (event: Event) => latest.current((event as CustomEvent<string>).detail);
+    window.addEventListener(NOTIFICATION_READ_EVENT, handler);
+    return () => window.removeEventListener(NOTIFICATION_READ_EVENT, handler);
+  }, []);
+}

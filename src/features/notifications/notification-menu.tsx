@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/features/auth/session-provider";
 import type { Role } from "@/types/role";
 import { fetchNotifications, fetchUnreadCount, markAllNotificationsRead, markNotificationRead } from "./api";
-import { dispatchNotificationsChanged } from "./notifications-changed";
+import { dispatchNotificationRead, dispatchNotificationsChanged, useNotificationRead } from "./notifications-changed";
 import { OPEN_CONTRACT_EVENT, type OpenContractDetail } from "./open-contract";
 import type { AppNotification } from "./types";
 
@@ -38,6 +38,27 @@ export function resolveHref(item: AppNotification, role: Role): string {
     return `${url.pathname}${url.search}`;
   } catch {
     return item.href;
+  }
+}
+
+/** Mở thông báo: đánh dấu đã đọc rồi chuyển tới nơi cần xử lý. Dùng chung cho chuông và hộp "Việc cần làm". */
+export async function openNotification(item: AppNotification, role: Role, push: (href: string) => void): Promise<void> {
+  if (!item.read) {
+    try {
+      await markNotificationRead(item.id);
+      dispatchNotificationRead(item.id);
+    } catch {
+      /* vẫn điều hướng */
+    }
+  }
+  const href = resolveHref(item, role);
+  if (href) push(href);
+  if ((item.refType === "contract" || item.refType === "quote" || item.refType === "data-lanh" || item.refType === "potential") && item.refId) {
+    window.dispatchEvent(
+      new CustomEvent<OpenContractDetail>(OPEN_CONTRACT_EVENT, {
+        detail: { id: item.refId, lane: item.lane, refType: item.refType },
+      }),
+    );
   }
 }
 
@@ -106,25 +127,14 @@ export function NotificationMenu() {
 
   const onOpenItem = async (item: AppNotification) => {
     setOpen(false);
-    if (!item.read) {
-      try {
-        await markNotificationRead(item.id);
-        setItems((current) => current.map((row) => (row.id === item.id ? { ...row, read: true } : row)));
-        setCount(Math.max(0, (knownCount.current ?? 1) - 1));
-      } catch {
-        /* vẫn điều hướng */
-      }
-    }
-    const href = resolveHref(item, user.role);
-    if (href) router.push(href);
-    if ((item.refType === "contract" || item.refType === "quote" || item.refType === "data-lanh" || item.refType === "potential") && item.refId) {
-      window.dispatchEvent(
-        new CustomEvent<OpenContractDetail>(OPEN_CONTRACT_EVENT, {
-          detail: { id: item.refId, lane: item.lane, refType: item.refType },
-        }),
-      );
-    }
+    await openNotification(item, user.role, router.push);
   };
+
+  // Thông báo đọc từ nơi khác (hộp Việc cần làm): đồng bộ danh sách và số trên chuông.
+  useNotificationRead((id) => {
+    setItems((current) => current.map((row) => (row.id === id ? { ...row, read: true } : row)));
+    void refreshCount();
+  });
 
   const onMarkAll = async () => {
     try {
