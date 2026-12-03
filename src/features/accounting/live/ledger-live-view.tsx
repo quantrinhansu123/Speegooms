@@ -177,7 +177,7 @@ export function EntryDialog({
           <p className="font-semibold">{amount != null && (currency === "VND" || (exchangeRate != null && exchangeRate > 0)) ? formatMoney(ledgerAmountVnd({ amount, currency, exchangeRate }), "VND") : "Nhập số tiền và tỷ giá"}</p>
         </div>
         {mode === "ledger" ? <>
-          <Field label="Tài khoản nhận" htmlFor="ledger-account" className="sm:col-span-2">
+          <Field label="Tài khoản đến" htmlFor="ledger-account" className="sm:col-span-2">
             <NativeSelect id="ledger-account" value={receivingAccount} onChange={event => setReceivingAccount(event.target.value)}>
               <option value="">Chưa chọn tài khoản</option>
               {receivingAccount && !accounts.includes(receivingAccount) && <option value={receivingAccount}>{receivingAccount}</option>}
