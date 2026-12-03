@@ -110,6 +110,7 @@ export {
   ledgerCategories,
   internalLedgerCategories,
   isInternalLedgerCategory,
+  isOffsetLedgerCategory,
   ledgerCategoryLabels,
   ledgerReportGroups,
   type LedgerReportGroup,

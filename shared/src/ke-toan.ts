@@ -2,9 +2,12 @@ import { z } from "zod";
 import { quoteCurrencySchema } from "./crm";
 
 export const ledgerKinds = ["THU", "CHI"] as const;
-export const internalLedgerCategories = ["THU_NOI_BO", "CHI_NOI_BO"] as const;
+export const offsetLedgerCategories = ["THU_DOI_TRU", "CHI_DOI_TRU"] as const;
+/** Khoản nội bộ (thu chi nội bộ và đối trừ nội bộ) cùng cấu trúc: phòng ban, hạng mục, nội dung; không gắn hợp đồng. */
+export const internalLedgerCategories = ["THU_NOI_BO", "CHI_NOI_BO", ...offsetLedgerCategories] as const;
 export const ledgerCategories = ["COC_KHACH", "THU_KHACH", "CHI_XUONG", "CHI_VAN_CHUYEN", "CHI_KHAC", ...internalLedgerCategories] as const;
 export const isInternalLedgerCategory = (category: string) => internalLedgerCategories.some((value) => value === category);
+export const isOffsetLedgerCategory = (category: string) => offsetLedgerCategories.some((value) => value === category);
 export const ledgerCategoryLabels: Record<(typeof ledgerCategories)[number], string> = {
   COC_KHACH: "Cọc khách",
   THU_KHACH: "Thu thanh toán khách",
@@ -13,6 +16,8 @@ export const ledgerCategoryLabels: Record<(typeof ledgerCategories)[number], str
   CHI_KHAC: "Chi khác",
   THU_NOI_BO: "Thu nội bộ",
   CHI_NOI_BO: "Chi nội bộ",
+  THU_DOI_TRU: "Thu đối trừ nội bộ",
+  CHI_DOI_TRU: "Chi đối trừ nội bộ",
 };
 const ledgerMoney = z.number().finite().positive("Số tiền phải lớn hơn 0")
   .max(9_999_999_999_999)

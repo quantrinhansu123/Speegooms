@@ -12,23 +12,24 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { EntryDialog, type LedgerEntry } from "./ledger-live-view";
 import { useListData } from "./list-query";
 
-export function InternalLedgerSection({ canWrite }: { canWrite: boolean }) {
+export function InternalLedgerSection({ canWrite, offset = false }: { canWrite: boolean; offset?: boolean }) {
+  const label = offset ? "đối trừ nội bộ" : "thu chi nội bộ";
   const filters = useAppliedSearch({ q: "", from: "", to: "", kind: "" });
-  const ledger = useListData<LedgerEntry>("/api/ke-toan/ledger", "entries", { ...filters.applied, scope: "internal" }, "Không tải được thu chi nội bộ", true);
+  const ledger = useListData<LedgerEntry>("/api/ke-toan/ledger", "entries", { ...filters.applied, scope: offset ? "offset" : "internal" }, `Không tải được ${label}`, true);
   const accounts = useListData<string>("/api/ke-toan/receiving-accounts", "accounts", {}, "Không tải được tài khoản nhận", false, canWrite);
   const [editing, setEditing] = useState<LedgerEntry | "new" | null>(null);
   const [notice, setNotice] = useState(false);
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-muted-foreground">Ghi nhận khoản đã thu hoặc đã chi. Tách riêng, không nằm trong sổ Thu chi &amp; đối soát.</p>
-      {canWrite && <Button onClick={() => { setNotice(false); setEditing("new"); }}><Plus aria-hidden /> Nhập thu chi nội bộ</Button>}
+      <p className="text-sm text-muted-foreground">{offset ? "Ghi nhận các khoản đối trừ nội bộ giữa phòng ban. " : "Ghi nhận khoản đã thu hoặc đã chi. "}Tách riêng, không nằm trong sổ Thu chi &amp; đối soát.</p>
+      {canWrite && <Button onClick={() => { setNotice(false); setEditing("new"); }}><Plus aria-hidden /> Nhập {label}</Button>}
     </div>
     <div className="mb-4 grid gap-3 sm:grid-cols-3">
       {[["Tổng thu", ledger.paging.summary.thu], ["Tổng chi", ledger.paging.summary.chi], ["Còn lại (thu − chi)", Number(ledger.paging.summary.thu ?? 0) - Number(ledger.paging.summary.chi ?? 0)]].map(([label, value]) =>
         <div key={String(label)} className="rounded-lg border p-4"><p className="text-sm text-muted-foreground">{String(label)}</p><p className="text-xl font-semibold">{formatMoney(Number(value ?? 0), "VND")}</p></div>)}
     </div>
-    {notice && <InlineAlert tone="success" className="mb-4">Đã lưu khoản thu chi nội bộ.</InlineAlert>}
+    {notice && <InlineAlert tone="success" className="mb-4">Đã lưu khoản {label}.</InlineAlert>}
     {(ledger.error || accounts.error) && <InlineAlert className="mb-4">{ledger.error || accounts.error}</InlineAlert>}
     <ListSearchBar q={filters.draft.q} from={filters.draft.from} to={filters.draft.to}
       onQ={(value) => filters.set("q", value)} onFrom={(value) => filters.set("from", value)} onTo={(value) => filters.set("to", value)}
@@ -43,7 +44,7 @@ export function InternalLedgerSection({ canWrite }: { canWrite: boolean }) {
           {canWrite && <th scope="col" className="px-3 py-2">Thao tác</th>}
         </tr></thead>
         <tbody>
-          {ledger.rows.length === 0 && <tr><td colSpan={canWrite ? 10 : 9} className="p-6 text-center text-muted-foreground">{ledger.loading ? "Đang tải…" : "Chưa có khoản thu chi nội bộ phù hợp."}</td></tr>}
+          {ledger.rows.length === 0 && <tr><td colSpan={canWrite ? 10 : 9} className="p-6 text-center text-muted-foreground">{ledger.loading ? "Đang tải…" : `Chưa có khoản ${label} phù hợp.`}</td></tr>}
           {ledger.rows.map((row) => <tr key={row.id} className="border-b last:border-0">
             <td className="whitespace-nowrap px-3 py-3">{formatDate(row.date)}</td>
             <td className="px-3 py-3">{row.kind === "THU" ? "Thu" : "Chi"}</td>
@@ -60,7 +61,7 @@ export function InternalLedgerSection({ canWrite }: { canWrite: boolean }) {
       </table>
     </TableHScroll>
     <ServerPagination paging={ledger.paging} loading={ledger.loading} />
-    {editing && <EntryDialog mode="ledger" internal entry={editing === "new" ? undefined : editing}
+    {editing && <EntryDialog mode="ledger" internal offset={offset} entry={editing === "new" ? undefined : editing}
       accounts={accounts.rows} onAccountAdded={accounts.reload} onClose={() => setEditing(null)}
       onSaved={() => { setEditing(null); setNotice(true); ledger.reload(); }} />}
   </>;

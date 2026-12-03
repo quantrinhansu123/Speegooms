@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   quoteCurrencies, ledgerAmountVnd, createReceivingAccountSchema,
-  createLedgerEntrySchema, createStatementSchema, isInternalLedgerCategory, ledgerCategories, ledgerCategoryLabels,
+  createLedgerEntrySchema, createStatementSchema, isInternalLedgerCategory, isOffsetLedgerCategory, ledgerCategories, ledgerCategoryLabels,
   type CreateLedgerEntryInput, type CreateStatementInput, type LedgerReportGroup,
 } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -53,11 +53,12 @@ const categoriesFor = (kind: "THU" | "CHI") => ledgerCategories.filter((category
   !isInternalLedgerCategory(category) && (category.startsWith(`${kind}_`) || (kind === "THU" && category === "COC_KHACH")));
 
 export function EntryDialog({
-  mode, accounts, onAccountAdded, entry, onClose, onSaved, internal = false,
+  mode, accounts, onAccountAdded, entry, onClose, onSaved, internal = false, offset = false,
 }: {
-  mode: Mode; accounts: string[]; onAccountAdded: (account: string) => void; entry?: LedgerEntry; onClose: () => void; onSaved: () => void; internal?: boolean;
+  mode: Mode; accounts: string[]; onAccountAdded: (account: string) => void; entry?: LedgerEntry; onClose: () => void; onSaved: () => void; internal?: boolean; offset?: boolean;
 }) {
-  const isInternal = internal || Boolean(entry && isInternalLedgerCategory(entry.category));
+  const isOffset = offset || Boolean(entry && isOffsetLedgerCategory(entry.category));
+  const isInternal = internal || isOffset || Boolean(entry && isInternalLedgerCategory(entry.category));
   const [date, setDate] = useState(entry?.date ?? today());
   const [kind, setKind] = useState<"THU" | "CHI">(entry?.kind ?? "THU");
   const [category, setCategory] = useState<LedgerEntry["category"]>(entry?.category ?? "COC_KHACH");
@@ -89,7 +90,7 @@ export function EntryDialog({
     finally { setSavingAccount(false); }
   };
   const submit = async () => {
-    const raw = { date, kind, category: isInternal ? `${kind}_NOI_BO` : category, counterparty, orderCode: order?.code, amount: amount ?? 0,
+    const raw = { date, kind, category: isInternal ? `${kind}_${isOffset ? "DOI_TRU" : "NOI_BO"}` : category, counterparty, orderCode: order?.code, amount: amount ?? 0,
       currency, exchangeRate: currency === "VND" ? 1 : exchangeRate, reference, description,
       ...(isInternal ? { department, item, content } : mode === "ledger" ? { content: content.trim() || null } : {}),
       transactionDate: transactionDate || null, receivingAccount: receivingAccount || null };
@@ -111,7 +112,7 @@ export function EntryDialog({
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving && !savingAccount) onClose(); }}>
     <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
-      <DialogHeader><DialogTitle>{isInternal ? (entry ? "Sửa thu chi nội bộ" : "Nhập thu chi nội bộ") : entry ? "Sửa thu chi" : mode === "ledger" ? "Nhập mới thu chi" : "Nhập dòng sao kê"}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{isOffset ? (entry ? "Sửa đối trừ nội bộ" : "Nhập đối trừ nội bộ") : isInternal ? (entry ? "Sửa thu chi nội bộ" : "Nhập thu chi nội bộ") : entry ? "Sửa thu chi" : mode === "ledger" ? "Nhập mới thu chi" : "Nhập dòng sao kê"}</DialogTitle></DialogHeader>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Ngày" htmlFor="ledger-date" required>
           <Input id="ledger-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />

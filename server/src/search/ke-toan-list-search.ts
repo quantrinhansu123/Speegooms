@@ -27,12 +27,15 @@ export interface LedgerListSearch extends ListSearch {
   counterparty: string;
   receivingAccount?: string;
   internal?: boolean;
+  /** Đối trừ nội bộ: tách riêng với thu chi nội bộ. */
+  offset?: boolean;
   reportMonth?: string;
   customerKey?: string;
 }
 
 export const ledgerDateColumn = (dateField: string) => dateField === "transaction" ? "l.ngay_giao_dich" : "l.ngay";
 export const ledgerInternalCondition = "l.khoan_muc::text in ('THU_NOI_BO', 'CHI_NOI_BO')";
+export const ledgerOffsetCondition = "l.khoan_muc::text in ('THU_DOI_TRU', 'CHI_DOI_TRU')";
 
 export function ledgerSearch(input: LedgerListSearch): SearchBuilder {
   const date = ledgerDateColumn(input.dateField);
@@ -49,7 +52,7 @@ export function ledgerSearch(input: LedgerListSearch): SearchBuilder {
     } });
   if (account === "missing") search.add({ apply: (query) => query.where("l.tai_khoan_nhan is null") });
   // Thu chi nội bộ tách riêng: sổ Thu chi & đối soát không hiện, chỉ xem ở Lương & chi phí nội bộ.
-  search.add({ apply: (query) => query.where(input.internal ? ledgerInternalCondition : `not (${ledgerInternalCondition})`) });
+  search.add({ apply: (query) => query.where(input.offset ? ledgerOffsetCondition : input.internal ? ledgerInternalCondition : `not (${ledgerInternalCondition} or ${ledgerOffsetCondition})`) });
   if (input.reportMonth === "missing") search.add({ apply: (query) => query.where(`${date} is null`) });
   else if (input.reportMonth) {
     const firstDay = `${input.reportMonth}-01`;
