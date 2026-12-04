@@ -7,10 +7,24 @@ const entry: ExcelLedgerEntry = {
   counterparty: "Công ty thử nghiệm", orderCode: null, amount: 100.29, currency: "USD", exchangeRate: 25000.123456,
   reference: "000123", reconciled: false,
 };
-async function read(workbook: Awaited<ReturnType<typeof buildLedgerWorkbook>>) {
+async function read(workbook: Awaited<ReturnType<typeof buildLedgerWorkbook>>, bank = false) {
   const buffer = await workbook.xlsx.writeBuffer();
-  return readLedgerWorkbook(Uint8Array.from(new Uint8Array(buffer)).buffer);
+  return readLedgerWorkbook(Uint8Array.from(new Uint8Array(buffer)).buffer, bank);
 }
+
+test("bank sheet imports its own columns and ignores reconciliation text", async () => {
+  const workbook = await buildLedgerWorkbook([], true);
+  const sheet = workbook.getWorksheet("Thu chi")!;
+  sheet.addRow(["2026-11-12", "Chi", "ke-toan", "Phí ngân hàng", "Phí chuyển tiền", "Ngân hàng", 15000, "TK công ty", "Đã đối soát"]);
+  const result = await read(workbook, true);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.rows[0].input.category, "CHI_NGAN_HANG");
+  assert.equal(result.rows[0].input.content, "Phí chuyển tiền");
+  assert.equal(result.rows[0].input.receivingAccount, "TK công ty");
+  assert.equal(result.rows[0].input.currency, "VND");
+  assert.equal("reconciled" in result.rows[0].input, false);
+  await assert.rejects(read(workbook));
+});
 
 test("export/import preserves IDs, amounts, currency, rate and optional order", async () => {
   const workbook = await buildLedgerWorkbook([entry, { ...entry, id: "00000000-0000-4000-8000-000000000002", kind: "THU", category: "COC_KHACH", currency: "VND", exchangeRate: 1 }]);

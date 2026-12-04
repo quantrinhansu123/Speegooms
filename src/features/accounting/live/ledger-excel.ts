@@ -1,4 +1,4 @@
-import { createLedgerEntrySchema, ledgerCategoryLabels, ledgerCategories, ledgerAmountVnd, type CreateLedgerEntryInput } from "@speego/shared";
+import { createLedgerEntrySchema, isBankLedgerCategory, ledgerCategoryLabels, ledgerCategories, ledgerAmountVnd, type CreateLedgerEntryInput } from "@speego/shared";
 import type { CellValue } from "exceljs";
 import { z } from "zod";
 
@@ -17,17 +17,24 @@ const optionalColumns = [
   ["receivingAccount", "Tài khoản nhận", 45], ["transactionDate", "Ngày giao dịch", 18],
   ["department", "Phòng ban", 22], ["item", "Hạng mục nội bộ", 28], ["content", "Nội dung nội bộ", 40],
 ] as const;
+const bankColumns = [
+  ["date", "Ngày ghi sổ", 15], columns[2], optionalColumns[2],
+  ["item", "Hạng mục", 28], ["content", "Nội dung", 40], columns[4], columns[6],
+  ["receivingAccount", "Tài khoản", 38], ["reconciled", "Đối soát", 22],
+  columns[0], optionalColumns[1], columns[7], columns[8], columns[9], ["amountVnd", "Thành tiền VND", 22],
+] as const;
+const bankRequired = ["date", "kind", "department", "item", "content", "counterparty", "amount"];
 
-export async function buildLedgerWorkbook(entries: ExcelLedgerEntry[] = []) {
+export async function buildLedgerWorkbook(entries: ExcelLedgerEntry[] = [], bank = false) {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Thu chi");
-  sheet.columns = [
+  sheet.columns = (bank ? bankColumns : [
     columns[0], columns[1], optionalColumns[1], ...columns.slice(2),
     ["amountVnd", "Thành tiền VND", 22] as const,
     ["reconciled", "Đối soát", 22] as const,
     optionalColumns[0], ...optionalColumns.slice(2),
-  ].map(([key, header, width]) => ({ key, header, width }));
+  ]).map(([key, header, width]) => ({ key, header, width }));
   for (const entry of entries) sheet.addRow({ ...entry,
     kind: entry.kind === "THU" ? "Thu" : "Chi", category: ledgerCategoryLabels[entry.category],
     amountVnd: ledgerAmountVnd(entry), reconciled: entry.reconciled ? "Đã đối soát" : "Chờ đối soát" });
@@ -39,10 +46,16 @@ export async function buildLedgerWorkbook(entries: ExcelLedgerEntry[] = []) {
   sheet.getColumn("amountVnd").numFmt = "#,##0.00";
   const instructions = workbook.addWorksheet("Hướng dẫn");
   instructions.getColumn(1).width = 120;
-  [
+  (bank ? [
+    "Điền dữ liệu vào sheet Thu chi. Ngày ghi sổ: YYYY-MM-DD hoặc ô ngày Excel. Loại: Thu hoặc Chi.",
+    "Điền Phòng ban, Hạng mục, Nội dung, Đối tượng và Số tiền. Tiền tệ để trống mặc định VND; ngoại tệ cần tỷ giá.",
+    "Tài khoản là tài khoản nhận. Tài khoản mới sẽ được thêm vào danh sách khi xác nhận nhập.",
+    "Mã dòng trống để thêm mới. Dùng mã từ file xuất của sổ ngân hàng để cập nhật. Đối soát và Thành tiền VND chỉ để xem.",
+    `Mỗi lần nhập tối đa ${ledgerExcelLimit} dòng và 10 MB. Kiểm tra bản xem trước trước khi lưu.`,
+  ] : [
     "Điền dữ liệu vào sheet Thu chi; giữ nguyên hàng tiêu đề. Ngày: YYYY-MM-DD hoặc ô ngày Excel.",
     "Mã dòng trống: thêm mới. Giữ Mã dòng từ file xuất: cập nhật khoản cũ. Không tự sửa hoặc sao chép mã này.",
-    "Loại: Thu hoặc Chi. Khoản mục: " + Object.values(ledgerCategoryLabels).join(", ") + ".",
+    "Loại: Thu hoặc Chi. Khoản mục: " + ledgerCategories.filter((category) => !isBankLedgerCategory(category)).map((category) => ledgerCategoryLabels[category]).join(", ") + ".",
     "Số tiền là số dương; tiền tệ: VND, USD, AUD, EUR, GBP, CAD, SGD, CNY, JPY. Tỷ giá quy đổi VND bắt buộc với ngoại tệ; VND dùng 1.",
     "Đơn hàng và tham chiếu có thể để trống. Nếu điền đơn hàng, dùng mã có trên hệ thống.",
     "Ngày là ngày ghi sổ. Ngày giao dịch là ngày thực tế, nhập riêng (YYYY-MM-DD hoặc ô ngày Excel); có thể để trống.",
@@ -52,7 +65,7 @@ export async function buildLedgerWorkbook(entries: ExcelLedgerEntry[] = []) {
     "Thành tiền VND và Đối soát chỉ để xem. Không nhập trạng thái đối soát từ Excel; dòng đã đối soát không được sửa.",
     `Mỗi lần nhập tối đa ${ledgerExcelLimit} dòng, file .xlsx tối đa 10 MB. Kiểm tra bản xem trước rồi xác nhận nhập.`,
     "Dòng lỗi không được lưu; các dòng khác vẫn được lưu. Chỉ sửa và nhập lại các dòng lỗi để tránh thêm trùng dòng mới.",
-  ].forEach((line) => instructions.addRow([line]));
+  ]).forEach((line) => instructions.addRow([line]));
   return workbook;
 }
 
@@ -66,7 +79,7 @@ function number(value: CellValue): number {
   return /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : NaN;
 }
 
-export async function readLedgerWorkbook(buffer: ArrayBuffer) {
+export async function readLedgerWorkbook(buffer: ArrayBuffer, bank = false) {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   try { await workbook.xlsx.load(buffer); }
@@ -74,32 +87,36 @@ export async function readLedgerWorkbook(buffer: ArrayBuffer) {
   const sheet = workbook.getWorksheet("Thu chi");
   if (!sheet) throw new Error("Thiếu sheet Thu chi. Hãy dùng file mẫu hoặc file xuất từ hệ thống.");
   if (sheet.rowCount > ledgerExcelLimit + 1) throw new Error(`Tối đa ${ledgerExcelLimit} dòng mỗi lần nhập.`);
-  const positions = columns.map(([, header]) => {
+  const positionOf = (key: string, header: string, required: boolean) => {
+    const bankHeader = bank ? bankColumns.find(([column]) => column === key)?.[1] : undefined;
+    if (bank && !bankHeader) return undefined;
     const matches: number[] = [];
-    sheet.getRow(1).eachCell((cell, col) => { if (text(cell.value) === header) matches.push(col); });
-    if (matches.length !== 1) throw new Error(`Thiếu hoặc trùng cột ${header}. Hãy dùng file mẫu.`);
+    sheet.getRow(1).eachCell((cell, col) => {
+      const name = text(cell.value);
+      if (name === header || name === bankHeader) matches.push(col);
+    });
+    if (required && matches.length !== 1) throw new Error(`Thiếu hoặc trùng cột ${bankHeader ?? header}. Hãy dùng file mẫu.`);
+    if (matches.length > 1) throw new Error(`Trùng cột ${bankHeader ?? header}. Hãy dùng file mẫu.`);
     return matches[0];
-  });
-  const optionalPositions = optionalColumns.map(([, header]) => {
-    const matches: number[] = [];
-    sheet.getRow(1).eachCell((cell, col) => { if (text(cell.value) === header) matches.push(col); });
-    if (matches.length > 1) throw new Error(`Trùng cột ${header}. Hãy dùng file mẫu.`);
-    return matches[0];
-  });
+  };
+  const positions = columns.map(([key, header]) => positionOf(key, header, !bank || bankRequired.includes(key)));
+  const optionalPositions = optionalColumns.map(([key, header]) => positionOf(key, header, bank && bankRequired.includes(key)));
+  const presentPositions = [...positions, ...optionalPositions].filter((col) => col !== undefined);
   const rows: LedgerImportRow[] = [];
   const errors: string[] = [];
   const ids = new Set<string>();
   sheet.eachRow((row, index) => {
-    if (index === 1 || [...positions, ...optionalPositions.filter(col => col !== undefined)].every((col) => row.getCell(col).value == null || row.getCell(col).value === "")) return;
+    if (index === 1 || presentPositions.every((col) => row.getCell(col).value == null || row.getCell(col).value === "")) return;
     try {
-      const cells = positions.map((col) => row.getCell(col).value);
+      const cells = positions.map((col) => col === undefined ? null : row.getCell(col).value);
       const id = text(cells[0]).toLowerCase();
       if (id && !z.uuid().safeParse(id).success) throw new Error("Mã dòng không hợp lệ");
       if (id && ids.has(id)) throw new Error("Mã dòng trùng trong file");
       if (id) ids.add(id);
       const kind = text(cells[2]).toLocaleUpperCase("vi-VN");
       const categoryText = text(cells[3]);
-      const category = ledgerCategories.find((key) => key === categoryText || ledgerCategoryLabels[key] === categoryText);
+      const category = bank ? `${kind}_NGAN_HANG` : ledgerCategories.find((key) => key === categoryText || ledgerCategoryLabels[key] === categoryText);
+      if (!bank && category && isBankLedgerCategory(category)) throw new Error("Import giao dịch ngân hàng trong tab Thu chi ngân hàng.");
       const extra: Record<string, unknown> = {};
       optionalPositions.forEach((col, position) => {
         if (col === undefined) return;

@@ -26,7 +26,6 @@ import { matchesQuery } from "@/lib/text";
 import type { StatusTone } from "@/types/status";
 import { useListData } from "./list-query";
 import { InternalLedgerSection } from "./internal-ledger-section";
-import { LedgerLiveView } from "./ledger-live-view";
 
 type PayrollRecord = {
   id: string;
@@ -496,7 +495,7 @@ export function PayrollLiveView() {
         <TabsContent value="payroll"><PayrollSection canWrite={canPerform(user.role, "payroll.write")} /></TabsContent>
         <TabsContent value="expenses"><ExpenseSection canWrite={canPerform(user.role, "expense.write")} /></TabsContent>
         <TabsContent value="internal-ledger"><InternalLedgerSection canWrite={canPerform(user.role, "ledger.write")} /></TabsContent>
-        <TabsContent value="bank"><LedgerLiveView bankTab /></TabsContent>
+        <TabsContent value="bank"><InternalLedgerSection bank canWrite={canPerform(user.role, "ledger.write")} /></TabsContent>
       </Tabs>
     </>
   );

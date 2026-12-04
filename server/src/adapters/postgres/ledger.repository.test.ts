@@ -117,6 +117,13 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     assert.deepEqual(nextDayCashflow.accounts[0].entries, [
       { id: internalIncome.id, date: "2099-11-01", kind: "THU", category: "THU_NOI_BO", content: "Tiền thừa", amount: 200 },
     ]);
+    const bankInput = createLedgerEntrySchema.parse({ ...internalInput, category: "CHI_NGAN_HANG" });
+    const bankEntry = await repository.createLedger(bankInput);
+    assert.deepEqual((await repository.pageLedger({ ...search, bank: true }, page)).rows.map((row) => row.id), [bankEntry.id]);
+    assert.ok(!(await repository.pageLedger({ ...search, internal: true }, page)).rows.some((row) => row.id === bankEntry.id));
+    assert.ok(!(await repository.pageLedger(search, page)).rows.some((row) => row.id === bankEntry.id));
+    await assert.rejects(repository.updateLedger(bankEntry.id, internalInput), /Không thể chuyển giao dịch/);
+    assert.equal((await repository.cashflow("month", "2099-10-31", "2099-10-31"))[0].expense, 725);
 
     const [contract] = await repository.listContractFinance(contractCode, "2001-01-01", "2001-01-31");
     assert.equal(contract.code, contractCode);

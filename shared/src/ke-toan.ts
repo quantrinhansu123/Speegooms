@@ -3,11 +3,13 @@ import { quoteCurrencySchema } from "./crm";
 
 export const ledgerKinds = ["THU", "CHI"] as const;
 export const offsetLedgerCategories = ["THU_DOI_TRU", "CHI_DOI_TRU"] as const;
+export const bankLedgerCategories = ["THU_NGAN_HANG", "CHI_NGAN_HANG"] as const;
 /** Khoản nội bộ (thu chi nội bộ và đối trừ nội bộ) cùng cấu trúc: phòng ban, hạng mục, nội dung; không gắn hợp đồng. */
-export const internalLedgerCategories = ["THU_NOI_BO", "CHI_NOI_BO", ...offsetLedgerCategories] as const;
+export const internalLedgerCategories = ["THU_NOI_BO", "CHI_NOI_BO", ...offsetLedgerCategories, ...bankLedgerCategories] as const;
 export const ledgerCategories = ["COC_KHACH", "THU_KHACH", "CHI_XUONG", "CHI_VAN_CHUYEN", "CHI_KHAC", ...internalLedgerCategories] as const;
 export const isInternalLedgerCategory = (category: string) => internalLedgerCategories.some((value) => value === category);
 export const isOffsetLedgerCategory = (category: string) => offsetLedgerCategories.some((value) => value === category);
+export const isBankLedgerCategory = (category: string) => bankLedgerCategories.some((value) => value === category);
 export const ledgerCategoryLabels: Record<(typeof ledgerCategories)[number], string> = {
   COC_KHACH: "Cọc khách",
   THU_KHACH: "Thu thanh toán khách",
@@ -18,6 +20,8 @@ export const ledgerCategoryLabels: Record<(typeof ledgerCategories)[number], str
   CHI_NOI_BO: "Chi nội bộ",
   THU_DOI_TRU: "Thu đối trừ nội bộ",
   CHI_DOI_TRU: "Chi đối trừ nội bộ",
+  THU_NGAN_HANG: "Thu ngân hàng",
+  CHI_NGAN_HANG: "Chi ngân hàng",
 };
 const ledgerMoney = z.number().finite().positive("Số tiền phải lớn hơn 0")
   .max(9_999_999_999_999)

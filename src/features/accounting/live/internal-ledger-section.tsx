@@ -8,22 +8,31 @@ import { Button } from "@/components/ui/button";
 import { departmentLabels } from "@/config/departments";
 import { FilterSelect, ListSearchBar, useAppliedSearch } from "@/features/crm/live/list-search-bar";
 import { TableHScroll } from "@/features/crm/live/table-h-scroll";
+import { fetchListPages } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
+import { LedgerExcelActions } from "./ledger-excel-actions";
 import { EntryDialog, type LedgerEntry } from "./ledger-live-view";
-import { useListData } from "./list-query";
+import { listQuery, useListData } from "./list-query";
 
-export function InternalLedgerSection({ canWrite, offset = false }: { canWrite: boolean; offset?: boolean }) {
-  const label = offset ? "đối trừ nội bộ" : "thu chi nội bộ";
+export function InternalLedgerSection({ canWrite, offset = false, bank = false }: { canWrite: boolean; offset?: boolean; bank?: boolean }) {
+  const label = bank ? "thu chi ngân hàng" : offset ? "đối trừ nội bộ" : "thu chi nội bộ";
   const filters = useAppliedSearch({ q: "", from: "", to: "", kind: "" });
-  const ledger = useListData<LedgerEntry>("/api/ke-toan/ledger", "entries", { ...filters.applied, scope: offset ? "offset" : "internal" }, `Không tải được ${label}`, true);
+  const query = { ...filters.applied, scope: bank ? "bank" : offset ? "offset" : "internal" };
+  const ledger = useListData<LedgerEntry>("/api/ke-toan/ledger", "entries", query, `Không tải được ${label}`, true);
   const accounts = useListData<string>("/api/ke-toan/receiving-accounts", "accounts", {}, "Không tải được tài khoản nhận", false, canWrite);
   const [editing, setEditing] = useState<LedgerEntry | "new" | null>(null);
   const [notice, setNotice] = useState(false);
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-muted-foreground">{offset ? "Ghi nhận các khoản đối trừ nội bộ giữa phòng ban. " : "Ghi nhận khoản đã thu hoặc đã chi. "}Tách riêng, không nằm trong sổ Thu chi &amp; đối soát.</p>
-      {canWrite && <Button onClick={() => { setNotice(false); setEditing("new"); }}><Plus aria-hidden /> Nhập {label}</Button>}
+      <p className="text-sm text-muted-foreground">{bank ? "Sổ thu chi ngân hàng." :
+        `${offset ? "Ghi nhận các khoản đối trừ nội bộ giữa phòng ban." : "Ghi nhận khoản đã thu hoặc đã chi."} Tách riêng, không nằm trong sổ Thu chi & đối soát.`}</p>
+      <div className="flex flex-wrap gap-2">
+        {bank && <LedgerExcelActions bank total={ledger.paging.total} canWrite={canWrite} loading={ledger.loading || Boolean(ledger.error)}
+          loadRows={() => fetchListPages<LedgerEntry>(`/api/ke-toan/ledger${listQuery(query)}`, "entries")}
+          onDone={() => { ledger.reload(); accounts.reload(); }} />}
+        {canWrite && <Button onClick={() => { setNotice(false); setEditing("new"); }}><Plus aria-hidden /> Nhập {label}</Button>}
+      </div>
     </div>
     <div className="mb-4 grid gap-3 sm:grid-cols-3">
       {[["Tổng thu", ledger.paging.summary.thu], ["Tổng chi", ledger.paging.summary.chi], ["Còn lại (thu − chi)", Number(ledger.paging.summary.thu ?? 0) - Number(ledger.paging.summary.chi ?? 0)]].map(([label, value]) =>
@@ -61,7 +70,7 @@ export function InternalLedgerSection({ canWrite, offset = false }: { canWrite: 
       </table>
     </TableHScroll>
     <ServerPagination paging={ledger.paging} loading={ledger.loading} />
-    {editing && <EntryDialog mode="ledger" internal offset={offset} entry={editing === "new" ? undefined : editing}
+    {editing && <EntryDialog mode="ledger" internal offset={offset} bank={bank} entry={editing === "new" ? undefined : editing}
       accounts={accounts.rows} onAccountAdded={accounts.reload} onClose={() => setEditing(null)}
       onSaved={() => { setEditing(null); setNotice(true); ledger.reload(); }} />}
   </>;

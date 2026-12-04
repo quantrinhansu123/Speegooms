@@ -109,9 +109,10 @@ export function readLedgerSearch(req: Request): LedgerListSearch {
   if (reportMonth && reportMonth !== "missing" && !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(reportMonth)) {
     throw new AppError(400, "VALIDATION_ERROR", "Tháng báo cáo không hợp lệ");
   }
+  const scope = oneOf(req, "scope", ["internal", "offset", "bank"]);
   return { ...readListSearch(req), kind: oneOf(req, "kind", ["THU", "CHI"]), category: oneOf(req, "category", ledgerCategories),
     dateField: oneOf(req, "dateField", ["transaction"]), counterparty: queryText(req, "counterparty").trim().slice(0, 4000),
-    receivingAccount: queryText(req, "receivingAccount").trim().slice(0, 205), internal: oneOf(req, "scope", ["internal", "offset"]) === "internal", offset: oneOf(req, "scope", ["internal", "offset"]) === "offset",
+    receivingAccount: queryText(req, "receivingAccount").trim().slice(0, 205), internal: scope === "internal", offset: scope === "offset", bank: scope === "bank",
     reportMonth, customerKey: queryText(req, "customerKey").trim() };
 }
 

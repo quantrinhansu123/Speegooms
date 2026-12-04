@@ -9,8 +9,8 @@ import { api, ApiError, fetchListPages } from "@/lib/api";
 import { downloadBlob } from "@/lib/download";
 import { buildLedgerWorkbook, readLedgerWorkbook, unchangedLedgerRow, type ExcelLedgerEntry, type LedgerImportRow } from "./ledger-excel";
 
-export function LedgerExcelActions({ loadRows, total, canWrite, loading, onDone }: {
-  loadRows: () => Promise<ExcelLedgerEntry[]>; total: number; canWrite: boolean; loading: boolean; onDone: () => void;
+export function LedgerExcelActions({ loadRows, total, canWrite, loading, onDone, bank = false }: {
+  loadRows: () => Promise<ExcelLedgerEntry[]>; total: number; canWrite: boolean; loading: boolean; onDone: () => void; bank?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -22,9 +22,9 @@ export function LedgerExcelActions({ loadRows, total, canWrite, loading, onDone 
   const download = async (template: boolean) => {
     setBusy(true); setMessage(undefined);
     try {
-      const workbook = await buildLedgerWorkbook(template ? [] : await loadRows());
+      const workbook = await buildLedgerWorkbook(template ? [] : await loadRows(), bank);
       const buffer = await workbook.xlsx.writeBuffer();
-      downloadBlob(template ? "mau-thu-chi.xlsx" : "thu-chi.xlsx", new Blob([buffer], {
+      downloadBlob(`${template ? "mau-" : ""}thu-chi${bank ? "-ngan-hang" : ""}.xlsx`, new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       }));
     } catch { setMessage("Không tạo được file Excel. Vui lòng thử lại."); }
@@ -36,7 +36,7 @@ export function LedgerExcelActions({ loadRows, total, canWrite, loading, onDone 
     try {
       if (!file.name.toLowerCase().endsWith(".xlsx")) throw new Error("Chọn file Excel .xlsx.");
       if (file.size > 10 * 1024 * 1024) throw new Error("File tối đa 10 MB.");
-      const result = await readLedgerWorkbook(await file.arrayBuffer());
+      const result = await readLedgerWorkbook(await file.arrayBuffer(), bank);
       setPending(result.rows); setErrors(result.errors); setFileErrors(result.errors);
     } catch (cause) { setMessage(cause instanceof Error ? cause.message : "Không đọc được file Excel."); }
     finally { setBusy(false); if (input.current) input.current.value = ""; }
@@ -48,7 +48,7 @@ export function LedgerExcelActions({ loadRows, total, canWrite, loading, onDone 
     const remaining: LedgerImportRow[] = [];
     const failures: string[] = [];
     try {
-      const current = await fetchListPages<ExcelLedgerEntry>("/api/ke-toan/ledger", "entries");
+      const current = await fetchListPages<ExcelLedgerEntry>(bank ? "/api/ke-toan/ledger?scope=bank" : "/api/ke-toan/ledger", "entries");
       const accounts = await api<{ accounts: string[] }>("/api/ke-toan/receiving-accounts");
       const accountNames = new Set(accounts.accounts);
       const byId = new Map(current.map((entry) => [entry.id, entry]));

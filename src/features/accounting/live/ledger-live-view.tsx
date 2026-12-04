@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   quoteCurrencies, ledgerAmountVnd, createReceivingAccountSchema,
-  createLedgerEntrySchema, createStatementSchema, isInternalLedgerCategory, isOffsetLedgerCategory, ledgerCategories, ledgerCategoryLabels,
+  createLedgerEntrySchema, createStatementSchema, isBankLedgerCategory, isInternalLedgerCategory, isOffsetLedgerCategory, ledgerCategories, ledgerCategoryLabels,
   type CreateLedgerEntryInput, type CreateStatementInput, type LedgerReportGroup,
 } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -53,12 +53,13 @@ const categoriesFor = (kind: "THU" | "CHI") => ledgerCategories.filter((category
   !isInternalLedgerCategory(category) && (category.startsWith(`${kind}_`) || (kind === "THU" && category === "COC_KHACH")));
 
 export function EntryDialog({
-  mode, accounts, onAccountAdded, entry, onClose, onSaved, internal = false, offset = false,
+  mode, accounts, onAccountAdded, entry, onClose, onSaved, internal = false, offset = false, bank = false,
 }: {
-  mode: Mode; accounts: string[]; onAccountAdded: (account: string) => void; entry?: LedgerEntry; onClose: () => void; onSaved: () => void; internal?: boolean; offset?: boolean;
+  mode: Mode; accounts: string[]; onAccountAdded: (account: string) => void; entry?: LedgerEntry; onClose: () => void; onSaved: () => void; internal?: boolean; offset?: boolean; bank?: boolean;
 }) {
+  const isBank = bank || Boolean(entry && isBankLedgerCategory(entry.category));
   const isOffset = offset || Boolean(entry && isOffsetLedgerCategory(entry.category));
-  const isInternal = internal || isOffset || Boolean(entry && isInternalLedgerCategory(entry.category));
+  const isInternal = internal || isOffset || isBank || Boolean(entry && isInternalLedgerCategory(entry.category));
   const [date, setDate] = useState(entry?.date ?? today());
   const [kind, setKind] = useState<"THU" | "CHI">(entry?.kind ?? "THU");
   const [category, setCategory] = useState<LedgerEntry["category"]>(entry?.category ?? "COC_KHACH");
@@ -90,7 +91,7 @@ export function EntryDialog({
     finally { setSavingAccount(false); }
   };
   const submit = async () => {
-    const raw = { date, kind, category: isInternal ? `${kind}_${isOffset ? "DOI_TRU" : "NOI_BO"}` : category, counterparty, orderCode: order?.code, amount: amount ?? 0,
+    const raw = { date, kind, category: isInternal ? `${kind}_${isBank ? "NGAN_HANG" : isOffset ? "DOI_TRU" : "NOI_BO"}` : category, counterparty, orderCode: order?.code, amount: amount ?? 0,
       currency, exchangeRate: currency === "VND" ? 1 : exchangeRate, reference, description,
       ...(isInternal ? { department, item, content } : mode === "ledger" ? { content: content.trim() || null } : {}),
       transactionDate: transactionDate || null, receivingAccount: receivingAccount || null };
@@ -112,9 +113,11 @@ export function EntryDialog({
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving && !savingAccount) onClose(); }}>
     <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
-      <DialogHeader><DialogTitle>{isOffset ? (entry ? "Sửa đối trừ nội bộ" : "Nhập đối trừ nội bộ") : isInternal ? (entry ? "Sửa thu chi nội bộ" : "Nhập thu chi nội bộ") : entry ? "Sửa thu chi" : mode === "ledger" ? "Nhập mới thu chi" : "Nhập dòng sao kê"}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{isInternal
+        ? `${entry ? "Sửa" : "Nhập"} ${isBank ? "thu chi ngân hàng" : isOffset ? "đối trừ nội bộ" : "thu chi nội bộ"}`
+        : entry ? "Sửa thu chi" : mode === "ledger" ? "Nhập mới thu chi" : "Nhập dòng sao kê"}</DialogTitle></DialogHeader>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Ngày" htmlFor="ledger-date" required>
+        <Field label={isBank ? "Ngày ghi sổ" : "Ngày"} htmlFor="ledger-date" required>
           <Input id="ledger-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </Field>
         {mode === "ledger" && <Field label="Ngày giao dịch" htmlFor="ledger-transaction-date" hint="Ngày giao dịch thực tế, độc lập với Ngày ghi sổ.">
@@ -133,7 +136,7 @@ export function EntryDialog({
             {categoriesFor(kind).map((value) => <option key={value} value={value}>{ledgerCategoryLabels[value]}</option>)}
           </NativeSelect>
         </Field>}
-        <Field label="Tài khoản đi" htmlFor="ledger-counterparty" required
+        <Field label={isBank ? "Đối tượng" : "Tài khoản đi"} htmlFor="ledger-counterparty" required
           hint={kind === "THU" ? "Tài khoản/người nộp tiền. Ví dụ: Nguyễn Phạm nộp tiền cọc, có thể khác khách hàng." : "Tài khoản chi tiền đi. Ví dụ: tài khoản công ty hoặc người chi."}>
           <Input id="ledger-counterparty" maxLength={200} value={counterparty} onChange={(event) => setCounterparty(event.target.value)} />
         </Field>
@@ -145,7 +148,7 @@ export function EntryDialog({
               {departmentOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Hạng mục nội bộ" htmlFor="ledger-item" required>
+          <Field label={isBank ? "Hạng mục" : "Hạng mục nội bộ"} htmlFor="ledger-item" required>
             <Input id="ledger-item" value={item} maxLength={120} onChange={(event) => setItem(event.target.value)} />
           </Field>
           <Field label="Nội dung" htmlFor="ledger-content" required className="sm:col-span-2">
@@ -206,7 +209,7 @@ export function EntryDialog({
   </Dialog>;
 }
 
-export function LedgerLiveView({ bankTab = false }: { bankTab?: boolean }) {
+export function LedgerLiveView() {
   const user = useSession();
   const canWrite = canPerform(user.role, "ledger.write");
   const filters = useAppliedSearch({ q: "", from: "", to: "", kind: "", category: "", dateField: "", counterparty: "", receivingAccount: "" });
@@ -256,7 +259,7 @@ export function LedgerLiveView({ bankTab = false }: { bankTab?: boolean }) {
     finally { setBusy(false); }
   };
   return <>
-    <PageHeader className="[&>div:last-child]:max-w-full" title={bankTab ? "Thu chi ngân hàng" : "Thu chi & đối soát"} headingLevel={bankTab ? 2 : 1}
+    <PageHeader className="[&>div:last-child]:max-w-full" title="Thu chi & đối soát"
       description="Sổ thu chi và sao kê lưu trên hệ thống. Đối soát theo loại, loại tiền, số tiền và đơn hàng. Tổng thu/chi tính theo VND."
       actions={<div className="flex flex-wrap gap-2">
         <Button variant="outline" aria-expanded={showReport} aria-controls="ledger-report" onClick={() => setShowReport(!showReport)}>Báo cáo thu chi</Button>

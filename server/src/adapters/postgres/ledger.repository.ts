@@ -1,8 +1,8 @@
-import { ledgerMatchesStatement } from "@speego/shared";
+import { isBankLedgerCategory, ledgerMatchesStatement } from "@speego/shared";
 import type pg from "pg";
 import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
-import { ledgerDateColumn, ledgerOffsetCondition, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
+import { ledgerBankCondition, ledgerDateColumn, ledgerOffsetCondition, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
 import type { CreateLedgerEntryInput, CreateStatementInput } from "@speego/shared";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import type { LedgerOrderOption, LedgerRecord, StatementRecord } from "../../repositories/ke-toan.repository";
@@ -194,7 +194,7 @@ export class PostgresLedgerRepository {
               'kind', l.loai, 'category', l.khoan_muc, 'content', l.noi_dung_noi_bo, 'amount', l.so_tien_vnd
             ) order by coalesce(l.ngay_giao_dich, l.ngay), l.id) as entries
           from ke_toan.so_thu_chi l
-          where not (${ledgerOffsetCondition})
+          where not (${ledgerOffsetCondition} or ${ledgerBankCondition})
             and ($1::date is null or coalesce(l.ngay_giao_dich, l.ngay) >= $1::date) and ($2::date is null or coalesce(l.ngay_giao_dich, l.ngay) <= $2::date)
           group by 1, 2, 3
         )
@@ -344,17 +344,21 @@ export class PostgresLedgerRepository {
   }
 
   /** Khóa dòng thu chi để sửa/xóa; dòng đã đối soát thì không được đổi. */
-  private async lockEditable(client: pg.PoolClient, id: string): Promise<void> {
-    const found = await client.query<{ reconciled: boolean }>(
-      `select da_doi_soat as reconciled from ke_toan.so_thu_chi where id = $1::uuid for update`, [id],
+  private async lockEditable(client: pg.PoolClient, id: string) {
+    const found = await client.query<{ reconciled: boolean; category: string }>(
+      `select da_doi_soat as reconciled, khoan_muc::text as category from ke_toan.so_thu_chi where id = $1::uuid for update`, [id],
     );
     if (!found.rows[0]) throw new AppError(404, "NOT_FOUND", "Không tìm thấy dòng thu chi");
     if (found.rows[0].reconciled) throw new AppError(409, "CONFLICT", "Dòng đã đối soát, không thể sửa hoặc xóa");
+    return found.rows[0];
   }
 
   async updateLedger(id: string, input: CreateLedgerEntryInput): Promise<LedgerRecord> {
     return this.transaction(async (client) => {
-      await this.lockEditable(client, id);
+      const existing = await this.lockEditable(client, id);
+      if (isBankLedgerCategory(existing.category) !== isBankLedgerCategory(input.category)) {
+        throw new AppError(400, "VALIDATION_ERROR", "Không thể chuyển giao dịch giữa các sổ thu chi");
+      }
       if (input.orderCode) {
         const order = await client.query(`select 1 from crm.hop_dong where ma_hien_thi = $1`, [input.orderCode]);
         if (!order.rowCount) throw new AppError(404, "NOT_FOUND", "Không tìm thấy đơn hàng");
