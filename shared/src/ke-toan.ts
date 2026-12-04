@@ -145,7 +145,14 @@ export type ExpectedDatesInput = z.infer<typeof expectedDatesSchema>;
 export const cashflowPeriods = ["day", "week", "month", "quarter", "year"] as const;
 export type CashflowPeriod = typeof cashflowPeriods[number];
 /** Thu chi thực tế trong kỳ, quy đổi sang VND. */
-export type CashflowRow = { period: string; income: number; expense: number; accounts: LedgerAccountBreakdown[] };
+export type CashflowRow = {
+  period: string;
+  income: number;
+  expense: number;
+  accounts: (LedgerAccountBreakdown & {
+    entries: { id: string; date: string; kind: typeof ledgerKinds[number]; category: typeof ledgerCategories[number]; amount: number }[];
+  })[];
+};
 
 export const reconcileLedgerEntrySchema = z.object({ statementId: z.string().uuid() });
 export type ReconcileLedgerEntryInput = z.infer<typeof reconcileLedgerEntrySchema>;

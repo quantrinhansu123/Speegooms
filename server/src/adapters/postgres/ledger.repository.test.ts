@@ -105,15 +105,18 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     const [cashflow] = await repository.cashflow("month", "2099-10-31", "2099-10-31");
     assert.equal(cashflow.income, 1000);
     assert.equal(cashflow.expense, 725);
-    assert.deepEqual(cashflow.accounts, [
+    assert.deepEqual(cashflow.accounts.map(({ fromAccount, toAccount, income, expense }) => ({ fromAccount, toAccount, income, expense })), [
       { fromAccount: base.counterparty, toAccount: account, income: 1000, expense: 650 },
       { fromAccount: base.counterparty, toAccount: null, income: 0, expense: 75 },
     ]);
+    assert.deepEqual(cashflow.accounts[0].entries.map(({ amount }) => amount).sort((a, b) => a - b), [100, 150, 500, 900]);
+    assert.equal(cashflow.accounts[0].entries.find((entry) => entry.id === internal.id)?.category, "CHI_NOI_BO");
     const [nextDayCashflow] = await repository.cashflow("day", "2099-11-01", "2099-11-01");
-    assert.deepEqual(nextDayCashflow, {
-      period: "2099-11-01", income: 200, expense: 0,
-      accounts: [{ fromAccount: base.counterparty, toAccount: null, income: 200, expense: 0 }],
-    });
+    assert.equal(nextDayCashflow.income, 200);
+    assert.equal(nextDayCashflow.expense, 0);
+    assert.deepEqual(nextDayCashflow.accounts[0].entries, [
+      { id: internalIncome.id, date: "2099-11-01", kind: "THU", category: "THU_NOI_BO", amount: 200 },
+    ]);
 
     const [contract] = await repository.listContractFinance(contractCode, "2001-01-01", "2001-01-31");
     assert.equal(contract.code, contractCode);

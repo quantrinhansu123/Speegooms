@@ -186,13 +186,20 @@ export class PostgresLedgerRepository {
         with actual_by_account as (
           select date_trunc('${period}', coalesce(l.ngay_giao_dich, l.ngay))::date as p,
             nullif(btrim(l.doi_tuong), '') as from_account, nullif(btrim(l.tai_khoan_nhan), '') as to_account,
-            ${accountAmounts}
+            ${accountAmounts},
+            jsonb_agg(jsonb_build_object(
+              'id', l.id, 'date', coalesce(l.ngay_giao_dich, l.ngay),
+              'kind', l.loai, 'category', l.khoan_muc, 'amount', l.so_tien_vnd
+            ) order by coalesce(l.ngay_giao_dich, l.ngay), l.id) as entries
           from ke_toan.so_thu_chi l
           where not (${ledgerOffsetCondition})
             and ($1::date is null or coalesce(l.ngay_giao_dich, l.ngay) >= $1::date) and ($2::date is null or coalesce(l.ngay_giao_dich, l.ngay) <= $2::date)
           group by 1, 2, 3
         )
-        select p::text as period, sum(income) as income, sum(expense) as expense, ${accountBreakdown} as accounts
+        select p::text as period, sum(income) as income, sum(expense) as expense,
+          jsonb_agg(jsonb_build_object(
+            'fromAccount', from_account, 'toAccount', to_account, 'income', income, 'expense', expense, 'entries', entries
+          ) order by from_account, to_account) as accounts
         from actual_by_account group by p order by p`, values);
       return result.rows.map((row) => ({ period: row.period, income: Number(row.income), expense: Number(row.expense), accounts: row.accounts }));
     } catch (cause) { databaseError(cause); }

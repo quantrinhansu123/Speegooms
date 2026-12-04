@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import type { CashflowPeriod, CashflowRow, LedgerAccountBreakdown } from "@speego/shared";
+import { Fragment, useState } from "react";
+import { ledgerCategoryLabels, type CashflowPeriod, type CashflowRow } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { TableHScroll } from "@/features/crm/live/table-h-scroll";
 import { formatMoney } from "@/lib/format";
 import { FinanceSummary } from "./finance-summary";
+import { accountPairKey } from "./ledger-account-details";
 import { useListData } from "./list-query";
 
 const periodLabels: Record<CashflowPeriod, string> = { day: "Ngày", week: "Tuần", month: "Tháng", quarter: "Quý", year: "Năm" };
@@ -37,57 +37,22 @@ function defaultFrom(period: CashflowPeriod): string {
 }
 
 const money = (value: number) => formatMoney(value, "VND");
-const movements = [["income", "Khoản thu"], ["expense", "Khoản chi"]] as const;
-type AccountAmounts = Map<string | null, number>;
-
-function accountsByMovement(accounts: LedgerAccountBreakdown[]) {
-  return movements.map(([kind, label]) => {
-    const outgoing: AccountAmounts = new Map();
-    const incoming: AccountAmounts = new Map();
-    for (const account of accounts) {
-      const amount = account[kind];
-      if (amount === 0) continue;
-      outgoing.set(account.fromAccount, (outgoing.get(account.fromAccount) ?? 0) + amount);
-      incoming.set(account.toAccount, (incoming.get(account.toAccount) ?? 0) + amount);
-    }
-    return { kind, label, outgoing, incoming };
-  });
-}
-
-const accountCount = (amounts: AccountAmounts) => amounts.size - Number(amounts.has(null));
-
-function AccountAmountsTable({ title, amounts }: { title: string; amounts: AccountAmounts }) {
-  return <table className="w-full text-sm">
-    <thead className="border-b bg-muted/50"><tr>
-      <th scope="col" className="px-3 py-2 text-left">{title}</th>
-      <th scope="col" className="px-3 py-2 text-right">Số tiền</th>
-    </tr></thead>
-    <tbody className="divide-y">
-      {amounts.size === 0 && <tr><td colSpan={2} className="px-3 py-2 text-muted-foreground">Chưa có giao dịch</td></tr>}
-      {Array.from(amounts, ([name, amount]) => <tr key={JSON.stringify(name)}>
-        <td className="px-3 py-2 wrap-anywhere">{name ?? "Chưa ghi nhận"}</td>
-        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(amount)}</td>
-      </tr>)}
-    </tbody>
-  </table>;
-}
+const right = "whitespace-nowrap px-3 py-2 text-right tabular-nums";
 
 export function CashflowReport() {
   const [period, setPeriod] = useState<CashflowPeriod>("month");
   const [from, setFrom] = useState(() => defaultFrom("month"));
   const [to, setTo] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
   const data = useListData<CashflowRow>("/api/ke-toan/cashflow", "cashflow", { period, from, to }, "Không tải được báo cáo dòng tiền");
-  const rows = [];
   const total = { income: 0, expense: 0 };
   for (const row of data.rows) {
     total.income += row.income;
     total.expense += row.expense;
-    rows.push({ ...row, running: total.income - total.expense, movements: accountsByMovement(row.accounts ?? []) });
   }
-  const right = "whitespace-nowrap px-3 py-2 text-right tabular-nums";
 
   return <>
-    <PageHeader title="Báo cáo dòng tiền" description="Tổng hợp thu, chi thực tế từ Thu chi & đối soát và Thu chi nội bộ trong Lương & chi phí nội bộ. Lợi nhuận là chênh lệch thu − chi thực tế. Số tiền quy đổi sang VND." />
+    <PageHeader title="Báo cáo dòng tiền" description="Tổng hợp thu, chi thực tế từ Thu chi & đối soát và Thu chi nội bộ trong Lương & chi phí nội bộ. Số tiền quy đổi sang VND." />
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Xem theo" htmlFor="cashflow-period">
@@ -98,52 +63,64 @@ export function CashflowReport() {
         <Field label="Từ ngày" htmlFor="cashflow-from"><Input id="cashflow-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
         <Field label="Đến ngày" htmlFor="cashflow-to"><Input id="cashflow-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
       </div>
-      <FinanceSummary income={total.income} expense={total.expense} unavailable={data.loading || Boolean(data.error)} />
+      <FinanceSummary income={total.income} expense={total.expense} balanceLabel="Chênh lệch thu − chi" unavailable={data.loading || Boolean(data.error)} />
     </div>
     {data.error && <InlineAlert className="mb-3">{data.error}</InlineAlert>}
     <TableHScroll><table className="w-full min-w-[820px] text-sm">
       <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
-        <th scope="col" className="px-3 py-2 text-left">{periodLabels[period]}</th>
-        {["Thu", "Chi", "Chênh lệch thu − chi", "Lũy kế"].map((label) => <th key={label} scope="col" className="px-3 py-2 text-right">{label}</th>)}
         <th scope="col" className="px-3 py-2 text-left">Tài khoản đi</th>
         <th scope="col" className="px-3 py-2 text-left">Tài khoản đến</th>
+        {["Thu", "Chi", "Chênh lệch thu − chi"].map((label) => <th key={label} scope="col" className="px-3 py-2 text-right">{label}</th>)}
         <th scope="col" className="px-3 py-2 text-left">Chi tiết tài khoản</th>
       </tr></thead>
-      <tbody>
-        {rows.length === 0 && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">{data.loading ? "Đang tải…" : "Không có dữ liệu trong khoảng này."}</td></tr>}
-        {rows.map((row) => <tr key={row.period} className="border-b last:border-0">
-          <td className="whitespace-nowrap px-3 py-2">{periodText(period, row.period)}</td>
-          <td className={right}>{money(row.income)}</td><td className={right}>{money(row.expense)}</td>
-          <td className={`${right} font-medium`}>{money(row.income - row.expense)}</td><td className={right}>{money(row.running)}</td>
-          {(["outgoing", "incoming"] as const).map((direction) => <td key={direction} className="whitespace-nowrap px-3 py-2 tabular-nums">
-            <div>Thu {accountCount(row.movements[0][direction])}</div>
-            <div>Chi {accountCount(row.movements[1][direction])}</div>
-          </td>)}
-          <td className="px-3 py-2">
-            <Dialog>
-              <DialogTrigger render={<Button variant="outline" size="sm" />} aria-label={`Xem chi tiết kỳ ${periodText(period, row.period)}`}>
-                Xem chi tiết
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-3xl">
-                <DialogTitle className="pr-8">Chi tiết tài khoản · {periodText(period, row.period)}</DialogTitle>
-                {row.movements.map(({ kind, label, outgoing, incoming }) => <section key={kind}>
-                  <h3 className="mb-2 font-semibold">{label}</h3>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <AccountAmountsTable title="Tài khoản đi" amounts={outgoing} />
-                    <AccountAmountsTable title="Tài khoản đến" amounts={incoming} />
-                  </div>
-                </section>)}
-              </DialogContent>
-            </Dialog>
-          </td>
-        </tr>)}
-        {rows.length > 0 && <tr className="bg-muted/50 font-semibold">
-          <td className="px-3 py-2">Tổng cộng</td>
-          <td className={right}>{money(total.income)}</td><td className={right}>{money(total.expense)}</td>
-          <td className={right}>{money(total.income - total.expense)}</td><td className={right}>{money(total.income - total.expense)}</td>
-          <td colSpan={3} />
-        </tr>}
-      </tbody>
+      {data.rows.length === 0 && <tbody><tr><td colSpan={6} className="p-6 text-center text-muted-foreground">{data.loading ? "Đang tải…" : "Không có dữ liệu trong khoảng này."}</td></tr></tbody>}
+      {data.rows.map((row) => <tbody key={row.period}>
+        <tr className="border-y bg-muted/50">
+          <th scope="rowgroup" colSpan={6} className="px-3 py-2 text-left">
+            {periodText(period, row.period)}
+          </th>
+        </tr>
+        {row.accounts.map((account) => {
+          const key = JSON.stringify([period, from, to, row.period, accountPairKey(account)]);
+          const open = expanded === key;
+          const fromName = account.fromAccount ?? "Chưa ghi nhận";
+          const toName = account.toAccount ?? "Chưa ghi nhận";
+          return <Fragment key={key}>
+            <tr className="border-b">
+              <td className="max-w-64 px-3 py-2 wrap-anywhere">{fromName}</td>
+              <td className="max-w-64 px-3 py-2 wrap-anywhere">{toName}</td>
+              <td className={right}>{money(account.income)}</td>
+              <td className={right}>{money(account.expense)}</td>
+              <td className={`${right} font-medium`}>{money(account.income - account.expense)}</td>
+              <td className="px-3 py-2">
+                <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}>
+                  {open ? "Ẩn chi tiết" : "Xem chi tiết"}
+                </Button>
+              </td>
+            </tr>
+            {open && <tr className="border-b bg-muted/30"><td colSpan={6} className="p-3">
+              <table className="w-full text-sm" aria-label={`Giao dịch từ ${fromName} đến ${toName}`}>
+                <thead className="border-b text-muted-foreground"><tr>
+                  {["Ngày giao dịch", "Khoản mục", "Tài khoản đi", "Tài khoản đến"].map((label) => <th key={label} scope="col" className="px-3 py-2 text-left">{label}</th>)}
+                  <th scope="col" className={right}>Thu</th>
+                  <th scope="col" className={right}>Chi</th>
+                </tr></thead>
+                <tbody className="divide-y">
+                  {!account.entries?.length && <tr><td colSpan={6} className="px-3 py-2 text-muted-foreground">Chưa có chi tiết giao dịch.</td></tr>}
+                  {account.entries?.map((entry) => <tr key={entry.id}>
+                    <td className="whitespace-nowrap px-3 py-2">{dmy(entry.date)}</td>
+                    <td className="px-3 py-2">{ledgerCategoryLabels[entry.category]}</td>
+                    <td className="max-w-64 px-3 py-2 wrap-anywhere">{fromName}</td>
+                    <td className="max-w-64 px-3 py-2 wrap-anywhere">{toName}</td>
+                    <td className={right}>{entry.kind === "THU" ? money(entry.amount) : "—"}</td>
+                    <td className={right}>{entry.kind === "CHI" ? money(entry.amount) : "—"}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </td></tr>}
+          </Fragment>;
+        })}
+      </tbody>)}
     </table></TableHScroll>
   </>;
 }
