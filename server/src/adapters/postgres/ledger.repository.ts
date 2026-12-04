@@ -191,7 +191,7 @@ export class PostgresLedgerRepository {
             ${accountAmounts},
             jsonb_agg(jsonb_build_object(
               'id', l.id, 'date', coalesce(l.ngay_giao_dich, l.ngay),
-              'kind', l.loai, 'category', l.khoan_muc, 'amount', l.so_tien_vnd
+              'kind', l.loai, 'category', l.khoan_muc, 'content', l.noi_dung_noi_bo, 'amount', l.so_tien_vnd
             ) order by coalesce(l.ngay_giao_dich, l.ngay), l.id) as entries
           from ke_toan.so_thu_chi l
           where not (${ledgerOffsetCondition})

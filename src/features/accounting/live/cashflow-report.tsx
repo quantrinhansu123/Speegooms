@@ -145,17 +145,18 @@ export function CashflowReport() {
             {open && <tr className="border-b bg-muted/30"><td colSpan={6} className="p-3">
               <table className="w-full text-sm" aria-label={`Giao dịch từ ${fromName} đến ${toName}`}>
                 <thead className="border-b text-muted-foreground"><tr>
-                  {["Ngày giao dịch", "Khoản mục", "Tài khoản đi", "Tài khoản đến"].map((label) => <th key={label} scope="col" className="px-3 py-2 text-left">{label}</th>)}
+                  {["Ngày giao dịch", "Khoản mục", "Tài khoản đi", "Tài khoản đến", "Nội dung thu chi"].map((label) => <th key={label} scope="col" className="px-3 py-2 text-left">{label}</th>)}
                   <th scope="col" className={right}>Thu</th>
                   <th scope="col" className={right}>Chi</th>
                 </tr></thead>
                 <tbody className="divide-y">
-                  {!account.entries?.length && <tr><td colSpan={6} className="px-3 py-2 text-muted-foreground">Chưa có chi tiết giao dịch.</td></tr>}
+                  {!account.entries?.length && <tr><td colSpan={7} className="px-3 py-2 text-muted-foreground">Chưa có chi tiết giao dịch.</td></tr>}
                   {account.entries?.map((entry) => <tr key={entry.id}>
                     <td className="whitespace-nowrap px-3 py-2">{dmy(entry.date)}</td>
                     <td className="px-3 py-2">{ledgerCategoryLabels[entry.category]}</td>
                     <td className="max-w-64 px-3 py-2 wrap-anywhere">{fromName}</td>
                     <td className="max-w-64 px-3 py-2 wrap-anywhere">{toName}</td>
+                    <td className="max-w-96 px-3 py-2 wrap-anywhere">{entry.content || "—"}</td>
                     <td className={right}>{entry.kind === "THU" ? money(entry.amount) : "—"}</td>
                     <td className={right}>{entry.kind === "CHI" ? money(entry.amount) : "—"}</td>
                   </tr>)}

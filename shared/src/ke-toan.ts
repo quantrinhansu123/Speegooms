@@ -151,7 +151,7 @@ export type CashflowRow = {
   income: number;
   expense: number;
   accounts: (LedgerAccountBreakdown & {
-    entries: { id: string; date: string; kind: typeof ledgerKinds[number]; category: typeof ledgerCategories[number]; amount: number }[];
+    entries: { id: string; date: string; kind: typeof ledgerKinds[number]; category: typeof ledgerCategories[number]; content: string | null; amount: number }[];
   })[];
 };
 
