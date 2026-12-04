@@ -1,8 +1,9 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { ledgerCategoryLabels, type CashflowPeriod, type CashflowRow } from "@speego/shared";
+import { ledgerCategoryLabels, type CashflowPeriod, type CashflowRow, type ledgerKinds } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
+import { MultiCombobox } from "@/components/shared/multi-combobox";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,23 +39,45 @@ function defaultFrom(period: CashflowPeriod): string {
 
 const money = (value: number) => formatMoney(value, "VND");
 const right = "whitespace-nowrap px-3 py-2 text-right tabular-nums";
+const accountName = (account: string | null) => account ?? "Chưa ghi nhận";
+type LedgerKind = typeof ledgerKinds[number];
 
 export function CashflowReport() {
   const [period, setPeriod] = useState<CashflowPeriod>("month");
   const [from, setFrom] = useState(() => defaultFrom("month"));
   const [to, setTo] = useState("");
+  const [kind, setKind] = useState<LedgerKind | "">("");
+  const [outgoing, setOutgoing] = useState<string[]>([]);
+  const [incoming, setIncoming] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const data = useListData<CashflowRow>("/api/ke-toan/cashflow", "cashflow", { period, from, to }, "Không tải được báo cáo dòng tiền");
+  const outgoingOptions = new Set<string>();
+  const incomingOptions = new Set<string>();
   const total = { income: 0, expense: 0 };
+  const rows = [];
   for (const row of data.rows) {
-    total.income += row.income;
-    total.expense += row.expense;
+    const accounts = [];
+    for (const account of row.accounts) {
+      const fromName = accountName(account.fromAccount);
+      const toName = accountName(account.toAccount);
+      outgoingOptions.add(fromName);
+      incomingOptions.add(toName);
+      if ((outgoing.length && !outgoing.includes(fromName)) || (incoming.length && !incoming.includes(toName))) continue;
+
+      const income = kind === "CHI" ? 0 : account.income;
+      const expense = kind === "THU" ? 0 : account.expense;
+      if (kind && income === 0 && expense === 0) continue;
+      total.income += income;
+      total.expense += expense;
+      accounts.push({ ...account, income, expense, entries: kind ? account.entries?.filter((entry) => entry.kind === kind) : account.entries });
+    }
+    if (accounts.length) rows.push({ period: row.period, accounts });
   }
 
   return <>
     <PageHeader title="Báo cáo dòng tiền" description="Tổng hợp thu, chi thực tế từ Thu chi & đối soát và Thu chi nội bộ trong Lương & chi phí nội bộ. Số tiền quy đổi sang VND." />
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 [&_label]:block">
         <Field label="Xem theo" htmlFor="cashflow-period">
           <NativeSelect id="cashflow-period" value={period} onChange={(event) => { const next = event.target.value as CashflowPeriod; setPeriod(next); setFrom(defaultFrom(next)); }}>
             {(Object.keys(periodLabels) as CashflowPeriod[]).map((value) => <option key={value} value={value}>{periodLabels[value]}</option>)}
@@ -62,6 +85,27 @@ export function CashflowReport() {
         </Field>
         <Field label="Từ ngày" htmlFor="cashflow-from"><Input id="cashflow-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
         <Field label="Đến ngày" htmlFor="cashflow-to"><Input id="cashflow-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
+        <Field label="Loại giao dịch" htmlFor="cashflow-kind">
+          <NativeSelect id="cashflow-kind" value={kind} onChange={(event) => setKind(event.target.value as LedgerKind | "")}>
+            <option value="">Thu và chi</option>
+            <option value="THU">Thu</option>
+            <option value="CHI">Chi</option>
+          </NativeSelect>
+        </Field>
+        <Field label="Tài khoản đi" htmlFor="cashflow-outgoing" className="w-48">
+          <div className="[&>button]:h-10">
+            <MultiCombobox id="cashflow-outgoing" options={[...outgoingOptions].sort((a, b) => a.localeCompare(b, "vi"))}
+              value={outgoing} onChange={setOutgoing} placeholder="Tất cả tài khoản đi" searchPlaceholder="Tìm tài khoản đi…" />
+          </div>
+        </Field>
+        <Field label="Tài khoản đến" htmlFor="cashflow-incoming" className="w-48">
+          <div className="[&>button]:h-10">
+            <MultiCombobox id="cashflow-incoming" options={[...incomingOptions].sort((a, b) => a.localeCompare(b, "vi"))}
+              value={incoming} onChange={setIncoming} placeholder="Tất cả tài khoản đến" searchPlaceholder="Tìm tài khoản đến…" />
+          </div>
+        </Field>
+        {(kind || outgoing.length > 0 || incoming.length > 0) && <Button type="button" variant="ghost" className="h-10"
+          onClick={() => { setKind(""); setOutgoing([]); setIncoming([]); }}>Xóa lọc thu chi</Button>}
       </div>
       <FinanceSummary income={total.income} expense={total.expense} balanceLabel="Chênh lệch thu − chi" unavailable={data.loading || Boolean(data.error)} />
     </div>
@@ -73,8 +117,8 @@ export function CashflowReport() {
         {["Thu", "Chi", "Chênh lệch thu − chi"].map((label) => <th key={label} scope="col" className="px-3 py-2 text-right">{label}</th>)}
         <th scope="col" className="px-3 py-2 text-left">Chi tiết tài khoản</th>
       </tr></thead>
-      {data.rows.length === 0 && <tbody><tr><td colSpan={6} className="p-6 text-center text-muted-foreground">{data.loading ? "Đang tải…" : "Không có dữ liệu trong khoảng này."}</td></tr></tbody>}
-      {data.rows.map((row) => <tbody key={row.period}>
+      {rows.length === 0 && <tbody><tr><td colSpan={6} className="p-6 text-center text-muted-foreground">{data.loading ? "Đang tải…" : "Không có giao dịch phù hợp."}</td></tr></tbody>}
+      {rows.map((row) => <tbody key={row.period}>
         <tr className="border-y bg-muted/50">
           <th scope="rowgroup" colSpan={6} className="px-3 py-2 text-left">
             {periodText(period, row.period)}
@@ -83,8 +127,8 @@ export function CashflowReport() {
         {row.accounts.map((account) => {
           const key = JSON.stringify([period, from, to, row.period, accountPairKey(account)]);
           const open = expanded === key;
-          const fromName = account.fromAccount ?? "Chưa ghi nhận";
-          const toName = account.toAccount ?? "Chưa ghi nhận";
+          const fromName = accountName(account.fromAccount);
+          const toName = accountName(account.toAccount);
           return <Fragment key={key}>
             <tr className="border-b">
               <td className="max-w-64 px-3 py-2 wrap-anywhere">{fromName}</td>
