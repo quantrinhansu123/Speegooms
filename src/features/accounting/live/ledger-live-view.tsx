@@ -206,7 +206,7 @@ export function EntryDialog({
   </Dialog>;
 }
 
-export function LedgerLiveView() {
+export function LedgerLiveView({ bankTab = false }: { bankTab?: boolean }) {
   const user = useSession();
   const canWrite = canPerform(user.role, "ledger.write");
   const filters = useAppliedSearch({ q: "", from: "", to: "", kind: "", category: "", dateField: "", counterparty: "", receivingAccount: "" });
@@ -256,7 +256,8 @@ export function LedgerLiveView() {
     finally { setBusy(false); }
   };
   return <>
-    <PageHeader className="[&>div:last-child]:max-w-full" title="Thu chi & đối soát" description="Sổ thu chi và sao kê lưu trên hệ thống. Đối soát theo loại, loại tiền, số tiền và đơn hàng. Tổng thu/chi tính theo VND."
+    <PageHeader className="[&>div:last-child]:max-w-full" title={bankTab ? "Thu chi ngân hàng" : "Thu chi & đối soát"} headingLevel={bankTab ? 2 : 1}
+      description="Sổ thu chi và sao kê lưu trên hệ thống. Đối soát theo loại, loại tiền, số tiền và đơn hàng. Tổng thu/chi tính theo VND."
       actions={<div className="flex flex-wrap gap-2">
         <Button variant="outline" aria-expanded={showReport} aria-controls="ledger-report" onClick={() => setShowReport(!showReport)}>Báo cáo thu chi</Button>
         <LedgerExcelActions total={ledger.paging.total} loadRows={() => fetchListPages<LedgerEntry>(`/api/ke-toan/ledger${listQuery(filters.applied)}`, "entries")} canWrite={canWrite} loading={ledger.loading || !!ledger.error} onDone={reload} />
