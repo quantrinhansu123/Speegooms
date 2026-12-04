@@ -110,19 +110,20 @@ export function CashflowReport() {
       <FinanceSummary income={total.income} expense={total.expense} balanceLabel="Chênh lệch thu − chi" unavailable={data.loading || Boolean(data.error)} />
     </div>
     {data.error && <InlineAlert className="mb-3">{data.error}</InlineAlert>}
-    <TableHScroll><table className="w-full min-w-[900px] table-fixed text-sm">
+    <TableHScroll><table className="w-full min-w-[1100px] table-fixed text-sm">
       <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
-        <th scope="col" className="w-[20%] px-2.5 py-2 text-left">Tài khoản đi</th>
-        <th scope="col" className="w-[20%] px-2.5 py-2 text-left">Tài khoản đến</th>
-        <th scope="col" className={`w-[13%] ${right}`}>Thu</th>
-        <th scope="col" className={`w-[13%] ${right}`}>Chi</th>
-        <th scope="col" className={`w-[18%] ${right}`}>Chênh lệch thu − chi</th>
-        <th scope="col" className="w-[16%] px-2.5 py-2 text-left">Chi tiết tài khoản</th>
+        <th scope="col" className="w-[16%] px-2.5 py-2 text-left">Tài khoản đi</th>
+        <th scope="col" className="w-[16%] px-2.5 py-2 text-left">Tài khoản đến</th>
+        <th scope="col" className="w-[21%] px-2.5 py-2 text-left">Nội dung thu chi</th>
+        <th scope="col" className={`w-[10%] ${right}`}>Thu</th>
+        <th scope="col" className={`w-[10%] ${right}`}>Chi</th>
+        <th scope="col" className={`w-[15%] ${right}`}>Chênh lệch thu − chi</th>
+        <th scope="col" className="w-[12%] px-2.5 py-2 text-left">Chi tiết tài khoản</th>
       </tr></thead>
-      {rows.length === 0 && <tbody><tr><td colSpan={6} className="p-6 text-center text-muted-foreground">{data.loading ? "Đang tải…" : "Không có giao dịch phù hợp."}</td></tr></tbody>}
+      {rows.length === 0 && <tbody><tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{data.loading ? "Đang tải…" : "Không có giao dịch phù hợp."}</td></tr></tbody>}
       {rows.map((row) => <tbody key={row.period}>
         <tr className="border-y bg-muted/50">
-          <th scope="rowgroup" colSpan={6} className="px-3 py-2 text-left">
+          <th scope="rowgroup" colSpan={7} className="px-3 py-2 text-left">
             {periodText(period, row.period)}
           </th>
         </tr>
@@ -131,10 +132,14 @@ export function CashflowReport() {
           const open = expanded === key;
           const fromName = accountName(account.fromAccount);
           const toName = accountName(account.toAccount);
+          const contents = [...new Set(account.entries?.map((entry) => entry.content?.trim()).filter(Boolean))];
           return <Fragment key={key}>
             <tr className="border-b">
               <td className="px-2.5 py-2 wrap-anywhere">{fromName}</td>
               <td className="px-2.5 py-2 wrap-anywhere">{toName}</td>
+              <td className="px-2.5 py-2 wrap-anywhere">
+                {contents.length > 0 ? contents.map((content) => <div key={content}>{content}</div>) : "—"}
+              </td>
               <td className={right}>{money(account.income)}</td>
               <td className={right}>{money(account.expense)}</td>
               <td className={`${right} font-medium`}>{money(account.income - account.expense)}</td>
@@ -146,22 +151,21 @@ export function CashflowReport() {
             </tr>
             {open && <tr className="border-b bg-muted/30">
               <td />
-              <td colSpan={5} className="py-2 pr-2.5">
+              <td colSpan={6} className="py-2 pr-2.5">
                 <div className="overflow-x-auto rounded-md border bg-card" role="region" aria-label={`Chi tiết giao dịch từ ${fromName} đến ${toName}`} tabIndex={0}>
                   <table className="w-full min-w-[640px] text-xs" aria-label={`Giao dịch từ ${fromName} đến ${toName}`}>
                     <thead className="border-b text-muted-foreground"><tr>
-                      {["Ngày giao dịch", "Khoản mục", "Tài khoản đi", "Tài khoản đến", "Nội dung thu chi"].map((label) => <th key={label} scope="col" className="px-2.5 py-2 text-left">{label}</th>)}
+                      {["Ngày giao dịch", "Khoản mục", "Tài khoản đi", "Tài khoản đến"].map((label) => <th key={label} scope="col" className="px-2.5 py-2 text-left">{label}</th>)}
                       <th scope="col" className={right}>Thu</th>
                       <th scope="col" className="px-2.5 py-2 text-left">Chi</th>
                     </tr></thead>
                     <tbody className="divide-y">
-                      {!account.entries?.length && <tr><td colSpan={7} className="px-3 py-2 text-muted-foreground">Chưa có chi tiết giao dịch.</td></tr>}
+                      {!account.entries?.length && <tr><td colSpan={6} className="px-3 py-2 text-muted-foreground">Chưa có chi tiết giao dịch.</td></tr>}
                       {account.entries?.map((entry) => <tr key={entry.id}>
                         <td className="whitespace-nowrap px-2.5 py-2">{dmy(entry.date)}</td>
                         <td className="px-2.5 py-2">{ledgerCategoryLabels[entry.category]}</td>
                         <td className="max-w-48 px-2.5 py-2 wrap-anywhere">{fromName}</td>
                         <td className="max-w-48 px-2.5 py-2 wrap-anywhere">{toName}</td>
-                        <td className="max-w-64 px-2.5 py-2 wrap-anywhere">{entry.content || "—"}</td>
                         <td className={right}>{entry.kind === "THU" ? money(entry.amount) : "—"}</td>
                         <td className="whitespace-nowrap px-2.5 py-2 text-left tabular-nums">{entry.kind === "CHI" ? money(entry.amount) : "—"}</td>
                       </tr>)}
