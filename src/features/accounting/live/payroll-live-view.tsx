@@ -26,6 +26,7 @@ import { matchesQuery } from "@/lib/text";
 import type { StatusTone } from "@/types/status";
 import { useListData } from "./list-query";
 import { InternalLedgerSection } from "./internal-ledger-section";
+import { LedgerLiveView } from "./ledger-live-view";
 
 type PayrollRecord = {
   id: string;
@@ -479,21 +480,22 @@ function ExpenseSection({ canWrite }: { canWrite: boolean }) {
   );
 }
 
-/** Lương & chi phí nội bộ lấy từ API; Kế toán nhập mới dòng lương và chi phí. */
-export function PayrollLiveView() {
+export function PayrollLiveView({ defaultTab = "payroll" }: { defaultTab?: "payroll" | "bank" }) {
   const user = useSession();
   return (
     <>
-      <PageHeader title="Lương & chi phí nội bộ" description="Bảng lương theo nhân sự, chi phí theo phòng ban và thu chi nội bộ thực tế." />
-      <Tabs defaultValue="payroll">
-        <TabsList className="mb-4 h-auto flex-wrap justify-start">
+      <PageHeader title="Thu chi & đối soát" />
+      <Tabs defaultValue={defaultTab}>
+        <TabsList aria-label="Các mục thu chi và đối soát" className="mb-4 h-auto max-w-full flex-wrap justify-start">
           <TabsTrigger value="payroll">Bảng lương nhân sự</TabsTrigger>
           <TabsTrigger value="expenses">Chi phí nội bộ</TabsTrigger>
           <TabsTrigger value="internal-ledger">Thu chi nội bộ</TabsTrigger>
+          <TabsTrigger value="bank">Thu chi ngân hàng</TabsTrigger>
         </TabsList>
         <TabsContent value="payroll"><PayrollSection canWrite={canPerform(user.role, "payroll.write")} /></TabsContent>
         <TabsContent value="expenses"><ExpenseSection canWrite={canPerform(user.role, "expense.write")} /></TabsContent>
         <TabsContent value="internal-ledger"><InternalLedgerSection canWrite={canPerform(user.role, "ledger.write")} /></TabsContent>
+        <TabsContent value="bank"><LedgerLiveView /></TabsContent>
       </Tabs>
     </>
   );

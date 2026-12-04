@@ -22,7 +22,7 @@ export function InternalLedgerSection({ canWrite, offset = false }: { canWrite: 
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-muted-foreground">{offset ? "Ghi nhận các khoản đối trừ nội bộ giữa phòng ban. " : "Ghi nhận khoản đã thu hoặc đã chi. "}Tách riêng, không nằm trong sổ Thu chi &amp; đối soát.</p>
+      <p className="text-sm text-muted-foreground">{offset ? "Ghi nhận các khoản đối trừ nội bộ giữa phòng ban." : "Ghi nhận các khoản thu, chi nội bộ thực tế."}</p>
       {canWrite && <Button onClick={() => { setNotice(false); setEditing("new"); }}><Plus aria-hidden /> Nhập {label}</Button>}
     </div>
     <div className="mb-4 grid gap-3 sm:grid-cols-3">
