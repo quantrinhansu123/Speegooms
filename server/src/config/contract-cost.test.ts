@@ -9,3 +9,16 @@ test("giá gốc hợp đồng = tổng giá gốc × số lượng, bỏ dòng 
   assert.deepEqual(contractAgentCost(quote), [{ label: "Giá gốc hàng", currency: "USD", amount: 40 }]);
   assert.deepEqual(contractAgentCost(null), []);
 });
+
+test("giá gốc hàng dùng số lượng của mẫu đã gửi và lấy giá mới nhập khi khớp dòng hàng", () => {
+  const line = { stt: "1", productName: "Ghế", basis: "unit", quantity: 3 };
+  const sentOrder = { id: "sent", currency: "USD", lines: [line] };
+  const quote = {
+    customerKind: "SOURCING", logisticsSheet: null, sentQuote: { order: sentOrder },
+    orders: [
+      { ...sentOrder, id: "other", selected: true, lines: [{ ...line, originalPrice: 999 }] },
+      { ...sentOrder, lines: [{ ...line, quantity: 5, originalPrice: 10, originalCurrency: "CNY" }] },
+    ],
+  } as unknown as QuoteRecord;
+  assert.deepEqual(contractAgentCost(quote), [{ label: "Giá gốc hàng", currency: "CNY", amount: 30 }]);
+});

@@ -7,13 +7,22 @@ type Cost = { label: string; currency: string; amount: number };
 export function contractAgentCost(quote: QuoteRecord | null): Cost[] {
   if (!quote) return [];
   const costs: Cost[] = [];
-  const order = quote.orders.find(row => row.selected) ?? quote.orders[0];
+  const sentOrder = quote.sentQuote?.order;
+  const draftOrder = sentOrder
+    ? quote.orders.find(row => row.id === sentOrder.id)
+    : quote.orders.find(row => row.selected) ?? quote.orders[0];
+  const order = sentOrder ?? draftOrder;
   const byCurrency = new Map<string, number>();
-  order?.lines.forEach(line => {
-    if (line.originalPrice == null) return;
+  order?.lines.forEach((line, index) => {
+    const draftLine = draftOrder?.lines[index];
+    const pricedLine = line.originalPrice != null ? line
+      : draftLine && draftLine.stt === line.stt && draftLine.productName === line.productName && draftLine.basis === line.basis
+        ? draftLine : null;
+    if (pricedLine?.originalPrice == null) return;
     const metric = line.basis === "kg" ? line.weightKg : line.basis === "m2" ? line.areaM2 : line.basis === "cbm" ? line.cbm : 1;
-    const amount = line.basis === "lump" ? line.originalPrice : line.quantity == null || metric == null ? null : line.quantity * metric * line.originalPrice;
-    if (amount != null) byCurrency.set(line.originalCurrency || order.currency, (byCurrency.get(line.originalCurrency || order.currency) ?? 0) + amount);
+    const amount = line.basis === "lump" ? pricedLine.originalPrice : line.quantity == null || metric == null ? null : line.quantity * metric * pricedLine.originalPrice;
+    const currency = pricedLine.originalCurrency || (pricedLine === line ? order.currency : draftOrder?.currency) || order.currency;
+    if (amount != null) byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + amount);
   });
   for (const [currency, sum] of byCurrency) costs.push({ label: "Giá gốc hàng", currency, amount: Math.round(sum * 1000) / 1000 });
   const sheet = quote.customerKind === "LOGISTICS" ? quote : quote.logisticsSheet;

@@ -871,7 +871,9 @@ export function ContractsLiveView({
           onResend={(contract) => resend(contract)}
           onSaved={(contract, message) => {
             markSeen(contract);
-            setSelected(contract);
+            setSelected((current) => current?.id === contract.id
+              ? { ...contract, agentCost: contract.agentCost ?? current.agentCost }
+              : contract);
             setNotice(message);
             load();
           }}
@@ -964,6 +966,8 @@ function ContractDialog({
   const balanceValue = contract.totalValue - paidValue;
   const amountTotals = totalsInMain(amounts, contract.currency);
   const currencies = amountTotals.map((item) => item.currency).join(", ") || contract.currency;
+  const factoryCost = contract.agentCost?.filter((cost) => cost.label === "Giá gốc hàng");
+  const freightCost = contract.agentCost?.filter((cost) => cost.label === "Giá gốc vận chuyển");
   const vnd = contractVndSummary(amounts, paidLines, contract.currency);
   /** Ngoài danh sách chỉ hiện VND: chưa có lần thu nào thì là 0 đ, còn thiếu tỷ giá thì null (hiện chữ vàng). */
   const paidVnd = paidLines.some((line) => line.amount > 0) ? vnd.received : 0;
@@ -1296,7 +1300,16 @@ function ContractDialog({
               <p><span className="text-muted-foreground">Chi phí vận chuyển: </span><VndOnly value={vnd.shipping} /></p>
               <p><span className="text-muted-foreground">Tổng giá trị: </span><VndOnly value={vnd.total} /></p>
               <p><span className="text-muted-foreground">Còn lại: </span><VndOnly value={vnd.remaining} /></p>
-              {canAccounting && contract.agentCost?.map(cost => <p key={cost.label} className="rounded bg-amber-50 px-2 py-1"><span className="text-muted-foreground">{cost.label} (chi trả agent): </span><strong>{formatMoneyGrouped(cost.amount)} {cost.currency}</strong></p>)}
+              {canAccounting && <>
+                <p className="rounded bg-amber-50 px-2 py-1">
+                  <span className="text-muted-foreground">Giá gốc vận chuyển (chi trả agent): </span>
+                  <strong>{freightCost?.map((cost) => `${formatMoneyGrouped(cost.amount)} ${cost.currency}`).join(" + ") || "Chưa có dữ liệu"}</strong>
+                </p>
+                <p className="rounded bg-amber-50 px-2 py-1">
+                  <span className="text-muted-foreground">Giá gốc hàng hóa (chi trả xưởng): </span>
+                  <strong>{factoryCost?.map((cost) => `${formatMoneyGrouped(cost.amount)} ${cost.currency}`).join(" + ") || "Chưa có giá gốc hàng hóa"}</strong>
+                </p>
+              </>}
             </section>
             {canSale && vndRateSection}
             {canSale ? (
