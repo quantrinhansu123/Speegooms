@@ -121,6 +121,7 @@ export class PostgresLedgerRepository {
     select h.id::text as id, h.ma_hien_thi as code, h.ten_khach_hang as customer_name, customer.key as customer_key,
       sale.ma_nguoi_dung as sale_id, sale.ho_ten as sale_name,
       to_char(coalesce(h.ngay_ky, h.tao_luc::date), 'YYYY-MM') as month,
+      coalesce(h.ngay_ky, h.tao_luc::date)::text as contract_date,
       greatest(coalesce(total.vnd, 0), led.thu) as total_income, led.thu as paid_income,
       greatest(coalesce(total.vnd, 0), led.thu) - led.thu as due_income, h.ngay_du_thu::text as expected_income_date,
       greatest(req.vnd, led.chi) as total_expense, led.chi as paid_expense,
@@ -163,6 +164,7 @@ export class PostgresLedgerRepository {
         ${where.length ? `where ${where.join(" and ")}` : ""} order by c.month desc, c.code desc`, values);
       return result.rows.map((row) => ({
         id: row.id, code: row.code, customerName: row.customer_name, customerKey: row.customer_key, saleId: row.sale_id, saleName: row.sale_name, month: row.month,
+        contractDate: row.contract_date,
         totalIncome: Number(row.total_income), paidIncome: Number(row.paid_income), dueIncome: Number(row.due_income), expectedIncomeDate: row.expected_income_date,
         totalExpense: Number(row.total_expense), paidExpense: Number(row.paid_expense), dueExpense: Number(row.due_expense), expectedExpenseDate: row.expected_expense_date,
         accounts: row.accounts,

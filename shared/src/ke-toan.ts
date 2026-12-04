@@ -131,6 +131,7 @@ export type ContractFinanceRow = {
   saleId: string | null; saleName: string | null;
   /** Tháng ký hợp đồng (YYYY-MM). */
   month: string;
+  contractDate: string;
   totalIncome: number; paidIncome: number; dueIncome: number; expectedIncomeDate: string | null;
   totalExpense: number; paidExpense: number; dueExpense: number; expectedExpenseDate: string | null;
   accounts: LedgerAccountBreakdown[];
