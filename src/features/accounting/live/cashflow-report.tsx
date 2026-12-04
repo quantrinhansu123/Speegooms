@@ -76,7 +76,7 @@ export function CashflowReport() {
 
   return <>
     <PageHeader title="Báo cáo dòng tiền" description="Tổng hợp thu, chi thực tế từ Thu chi & đối soát và Thu chi nội bộ trong Lương & chi phí nội bộ. Số tiền quy đổi sang VND." />
-    <div className="mb-4 flex max-w-6xl flex-wrap items-end justify-between gap-3">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="flex flex-wrap items-end gap-3 [&_label]:block">
         <Field label="Xem theo" htmlFor="cashflow-period">
           <NativeSelect id="cashflow-period" value={period} onChange={(event) => { const next = event.target.value as CashflowPeriod; setPeriod(next); setFrom(defaultFrom(next)); }}>
@@ -110,7 +110,7 @@ export function CashflowReport() {
       <FinanceSummary income={total.income} expense={total.expense} balanceLabel="Chênh lệch thu − chi" unavailable={data.loading || Boolean(data.error)} />
     </div>
     {data.error && <InlineAlert className="mb-3">{data.error}</InlineAlert>}
-    <TableHScroll className="max-w-6xl"><table className="w-full min-w-[900px] table-fixed text-sm">
+    <TableHScroll><table className="w-full min-w-[900px] table-fixed text-sm">
       <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
         <th scope="col" className="w-[20%] px-2.5 py-2 text-left">Tài khoản đi</th>
         <th scope="col" className="w-[20%] px-2.5 py-2 text-left">Tài khoản đến</th>
