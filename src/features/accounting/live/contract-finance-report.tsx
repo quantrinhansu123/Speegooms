@@ -85,29 +85,29 @@ function RecordPicker({ label, options, value, onChange }: {
   label: string; options: Option[]; value: string; onChange: (value: string) => void;
 }) {
   const id = useId();
-  return <Field label={label} htmlFor={id}>
-    <Combobox.Root items={options} value={options.find((item) => item.key === value) ?? null}
-      itemToStringLabel={(item: Option) => item.label} itemToStringValue={(item: Option) => item.key}
-      isItemEqualToValue={(item, selected) => item.key === selected.key}
-      filter={(item, query) => normalize(item.label).includes(normalize(query))}
-      onValueChange={(item) => onChange(item?.key ?? "")}>
-      <Combobox.InputGroup className="relative min-w-48">
+  return <Combobox.Root items={options} value={options.find((item) => item.key === value) ?? null}
+    itemToStringLabel={(item: Option) => item.label} itemToStringValue={(item: Option) => item.key}
+    isItemEqualToValue={(item, selected) => item.key === selected.key}
+    filter={(item, query) => normalize(item.label).includes(normalize(query))}
+    onValueChange={(item) => onChange(item?.key ?? "")}>
+    <Field label={label} htmlFor={id}>
+      <Combobox.InputGroup className="relative h-10 min-w-48">
         <Combobox.Input id={id} placeholder={`Tất cả ${label.toLowerCase()}`} render={<Input className="pr-16" />} />
         <div className="absolute inset-y-0 right-2 flex items-center gap-2 text-muted-foreground">
           <Combobox.Clear type="button" aria-label="Bỏ chọn">×</Combobox.Clear>
           <Combobox.Trigger type="button" aria-label={`Mở danh sách ${label.toLowerCase()}`}>▾</Combobox.Trigger>
         </div>
       </Combobox.InputGroup>
-      <Combobox.Portal><Combobox.Positioner sideOffset={4} className="z-50">
-        <Combobox.Popup className="w-[var(--anchor-width)] rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md">
-          <Combobox.Empty className="px-3 py-2 text-muted-foreground">Không có kết quả.</Combobox.Empty>
-          <Combobox.List className="max-h-60 overflow-y-auto">
-            {(item: Option) => <Combobox.Item key={item.key} value={item} className="cursor-default rounded px-3 py-2 data-highlighted:bg-muted data-selected:font-semibold">{item.label}</Combobox.Item>}
-          </Combobox.List>
-        </Combobox.Popup>
-      </Combobox.Positioner></Combobox.Portal>
-    </Combobox.Root>
-  </Field>;
+    </Field>
+    <Combobox.Portal><Combobox.Positioner sideOffset={4} className="z-50">
+      <Combobox.Popup className="w-[var(--anchor-width)] rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md">
+        <Combobox.Empty className="px-3 py-2 text-muted-foreground">Không có kết quả.</Combobox.Empty>
+        <Combobox.List className="max-h-60 overflow-y-auto">
+          {(item: Option) => <Combobox.Item key={item.key} value={item} className="cursor-default rounded px-3 py-2 data-highlighted:bg-muted data-selected:font-semibold">{item.label}</Combobox.Item>}
+        </Combobox.List>
+      </Combobox.Popup>
+    </Combobox.Positioner></Combobox.Portal>
+  </Combobox.Root>;
 }
 
 function CustomerTransactions({ group, canWrite, reload }: { group: Group; canWrite: boolean; reload: () => void }) {
@@ -191,7 +191,7 @@ export function ContractFinanceReport({ by, canWrite }: { by: FinanceGroup; canW
 
   return <>
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      <form className="flex flex-wrap items-end gap-2 [&_label]:block" onSubmit={(event) => {
         event.preventDefault();
         if (!rangeError) { filters.search(); setOpen(null); }
       }}>
@@ -210,8 +210,8 @@ export function ContractFinanceReport({ by, canWrite }: { by: FinanceGroup; canW
           <Input id={`finance-${key}`} type="date" value={filters.draft[key]} onChange={(event) => filters.set(key, event.target.value)} />
         </Field>)}
         <Field label="Tìm" htmlFor="finance-search"><Input id="finance-search" value={filters.draft.q} onChange={(event) => filters.set("q", event.target.value)} placeholder="Mã hợp đồng, tên khách…" /></Field>
-        <Button type="submit">Lọc</Button>
-        <Button type="button" variant="ghost" onClick={() => { filters.reset(); setOpen(null); }}>Xóa lọc</Button>
+        <Button type="submit" className="h-10">Lọc</Button>
+        <Button type="button" variant="ghost" className="h-10" onClick={() => { filters.reset(); setOpen(null); }}>Xóa lọc</Button>
       </form>
       <FinanceSummary income={all.totalIncome} expense={all.totalExpense} balanceLabel={balanceLabel} unavailable={data.loading || Boolean(data.error)} />
     </div>
