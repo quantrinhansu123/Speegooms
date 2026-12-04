@@ -165,6 +165,8 @@ function viewableQuote(row: RfqQuoteRecord): RfqQuoteRecord {
 export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane(fixedLane);
+  const showShippingMethod = fixedLane === "vn";
+  const columnCount = 15 + crmContactColumns.length + Number(showShippingMethod);
   const canWrite = writeRoles.includes(user.role);
   const canContent = writeRoles.includes(user.role);
   const canCreateContract = contractRoles.includes(user.role);
@@ -492,6 +494,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
               <CrmContactHeaders />
               <th className="whitespace-nowrap px-3 py-2 font-medium">Loại khách</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hàng hóa</th>
+              {showShippingMethod && <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">Phương thức vận chuyển</th>}
               <th className="whitespace-nowrap px-3 py-2 font-medium">Ngành hàng</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Bàn</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Trạng thái</th>
@@ -506,9 +509,9 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
             </tr>
           </thead>
           <tbody>
-            {listLoading && <tr><td colSpan={15 + crmContactColumns.length} role="status" className="px-3 py-8 text-center text-muted-foreground">Đang tải…</td></tr>}
+            {listLoading && <tr><td colSpan={columnCount} role="status" className="px-3 py-8 text-center text-muted-foreground">Đang tải…</td></tr>}
             {!listLoading && rows.length === 0 && (
-              <tr><td colSpan={15 + crmContactColumns.length} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : `Chưa có báo giá trên tuyến ${laneName(lane)}.`}</td></tr>
+              <tr><td colSpan={columnCount} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : `Chưa có báo giá trên tuyến ${laneName(lane)}.`}</td></tr>
             )}
             {(listLoading ? [] : rowsWithTotals).map(({ row, sourcingTotal, logisticsTotal }) => {
               const canHandleRow = canHandleCrm(user, row);
@@ -529,6 +532,10 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                 <CrmContactCells contacts={row.contacts} />
                 <td className="px-3 py-3"><CustomerKindBadge value={row.customerKind} /></td>
                 <td className="max-w-56 truncate px-3 py-3" title={row.goods ?? undefined}>{row.goods || "—"}</td>
+                {showShippingMethod && <td className="whitespace-nowrap px-3 py-3">
+                  {row.shippingMode === "AIR" ? "Đường bay" : row.shippingMode === "SEA" || row.logisticsClass
+                    ? `Đường biển ${row.logisticsClass ?? ""}`.trim() : "—"}
+                </td>}
                 <td className="max-w-56 truncate px-3 py-3" title={labelOf(industryCategoryOptions, row.industry)}>{labelOf(industryCategoryOptions, row.industry)}</td>
                 <td className="px-3 py-3">{isCombinedSourcing(row) ? "Sourcing" : deskLabels[row.desk]}</td>
                 <td className="px-3 py-3">
