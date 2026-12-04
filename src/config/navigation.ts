@@ -141,6 +141,7 @@ export const navigation: NavGroup[] = [
           { title: "Thu chi & đối soát", href: "/ke-toan/thu-chi" },
           { title: "Báo cáo theo KH, tháng & sale", href: "/ke-toan/bao-cao" },
           { title: "Báo cáo dòng tiền", href: "/ke-toan/dong-tien" },
+          { title: "Lương & chi phí nội bộ", href: "/ke-toan/luong-chi-phi" },
           { title: "Đối trừ nội bộ", href: "/ke-toan/doi-tru-noi-bo" },
         ],
       },
