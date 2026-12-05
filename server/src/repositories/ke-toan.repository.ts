@@ -79,6 +79,7 @@ export interface LedgerRecord {
   amountVnd: number;
   reference: string | null;
   receivingAccount: string | null;
+  bankAccount: string | null;
   transactionDate: string | null;
   department: string | null;
   item: string | null;

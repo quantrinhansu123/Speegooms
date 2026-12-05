@@ -43,7 +43,7 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
     <ListSearchBar q={filters.draft.q} from={filters.draft.from} to={filters.draft.to}
       onQ={(value) => filters.set("q", value)} onFrom={(value) => filters.set("from", value)} onTo={(value) => filters.set("to", value)}
       onSearch={filters.search} onReset={filters.reset} activeCount={filters.activeCount} dateLabel="Ngày ghi sổ"
-      searchPlaceholder="Tìm hạng mục, nội dung hoặc đối tượng…">
+      searchPlaceholder={bank ? "Tìm hạng mục, nội dung, đối tượng hoặc tài khoản…" : "Tìm hạng mục, nội dung hoặc đối tượng…"}>
       <FilterSelect id="internal-kind-filter" label="Loại" value={filters.draft.kind} onChange={(value) => filters.set("kind", value)} options={[["THU", "Thu"], ["CHI", "Chi"]]} />
     </ListSearchBar>
     <TableHScroll>
@@ -62,7 +62,7 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
             <td className="min-w-44 break-words px-3 py-3">{row.content}</td>
             <td className="px-3 py-3">{row.counterparty}</td>
             <td className="whitespace-nowrap px-3 py-3">{formatMoney(row.amount, row.currency)}</td>
-            <td className="px-3 py-3">{row.receivingAccount ?? "—"}</td>
+            <td className="px-3 py-3">{(bank ? row.bankAccount ?? row.receivingAccount : row.receivingAccount) ?? "—"}</td>
             <td className="px-3 py-3">{row.reconciled ? "Đã đối soát" : "Chờ đối soát"}</td>
             {canWrite && <td className="px-3 py-3">{!row.reconciled && <Button variant="ghost" size="sm" onClick={() => { setNotice(false); setEditing(row); }}>Sửa</Button>}</td>}
           </tr>)}

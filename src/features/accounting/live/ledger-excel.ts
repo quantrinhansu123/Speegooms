@@ -17,11 +17,12 @@ const optionalColumns = [
   ["receivingAccount", "Tài khoản nhận", 45], ["transactionDate", "Ngày giao dịch", 18],
   ["department", "Phòng ban", 22], ["item", "Hạng mục nội bộ", 28], ["content", "Nội dung nội bộ", 40],
 ] as const;
+const bankAccountColumn = ["bankAccount", "Tài khoản ngân hàng", 38] as const;
 const bankColumns = [
   ["date", "Ngày ghi sổ", 15], columns[2], optionalColumns[2],
   ["item", "Hạng mục", 28], ["content", "Nội dung", 40], columns[4], columns[6],
-  ["receivingAccount", "Tài khoản", 38], ["reconciled", "Đối soát", 22],
-  columns[0], optionalColumns[1], columns[7], columns[8], columns[9], ["amountVnd", "Thành tiền VND", 22],
+  ["receivingAccount", "Tài khoản đến", 38], ["reconciled", "Đối soát", 22],
+  columns[0], optionalColumns[1], columns[7], columns[8], columns[9], ["amountVnd", "Thành tiền VND", 22], bankAccountColumn,
 ] as const;
 const bankRequired = ["date", "kind", "department", "item", "content", "counterparty", "amount"];
 
@@ -44,12 +45,14 @@ export async function buildLedgerWorkbook(entries: ExcelLedgerEntry[] = [], bank
   sheet.getColumn("amount").numFmt = "#,##0.00";
   sheet.getColumn("exchangeRate").numFmt = "#,##0.######";
   sheet.getColumn("amountVnd").numFmt = "#,##0.00";
+  if (bank) sheet.getColumn("bankAccount").numFmt = "@";
   const instructions = workbook.addWorksheet("Hướng dẫn");
   instructions.getColumn(1).width = 120;
   (bank ? [
     "Điền dữ liệu vào sheet Thu chi. Ngày ghi sổ: YYYY-MM-DD hoặc ô ngày Excel. Loại: Thu hoặc Chi.",
     "Điền Phòng ban, Hạng mục, Nội dung, Đối tượng và Số tiền. Tiền tệ để trống mặc định VND; ngoại tệ cần tỷ giá.",
-    "Tài khoản là tài khoản nhận. Tài khoản mới sẽ được thêm vào danh sách khi xác nhận nhập.",
+    "Tài khoản ngân hàng là tài khoản dùng để ghi sổ. Tài khoản đến được nhập riêng và tên mới sẽ được thêm vào danh sách tài khoản nhận.",
+    "File mẫu cũ dùng cột Tài khoản cho Tài khoản đến. Khi cập nhật, file thiếu cột Tài khoản ngân hàng sẽ giữ giá trị đã lưu.",
     "Mã dòng trống để thêm mới. Dùng mã từ file xuất của sổ ngân hàng để cập nhật. Đối soát và Thành tiền VND chỉ để xem.",
     `Mỗi lần nhập tối đa ${ledgerExcelLimit} dòng và 10 MB. Kiểm tra bản xem trước trước khi lưu.`,
   ] : [
@@ -93,14 +96,15 @@ export async function readLedgerWorkbook(buffer: ArrayBuffer, bank = false) {
     const matches: number[] = [];
     sheet.getRow(1).eachCell((cell, col) => {
       const name = text(cell.value);
-      if (name === header || name === bankHeader) matches.push(col);
+      if (name === header || name === bankHeader || (bank && key === "receivingAccount" && name === "Tài khoản")) matches.push(col);
     });
     if (required && matches.length !== 1) throw new Error(`Thiếu hoặc trùng cột ${bankHeader ?? header}. Hãy dùng file mẫu.`);
     if (matches.length > 1) throw new Error(`Trùng cột ${bankHeader ?? header}. Hãy dùng file mẫu.`);
     return matches[0];
   };
   const positions = columns.map(([key, header]) => positionOf(key, header, !bank || bankRequired.includes(key)));
-  const optionalPositions = optionalColumns.map(([key, header]) => positionOf(key, header, bank && bankRequired.includes(key)));
+  const extraColumns = bank ? [...optionalColumns, bankAccountColumn] : optionalColumns;
+  const optionalPositions = extraColumns.map(([key, header]) => positionOf(key, header, bank && bankRequired.includes(key)));
   const presentPositions = [...positions, ...optionalPositions].filter((col) => col !== undefined);
   const rows: LedgerImportRow[] = [];
   const errors: string[] = [];
@@ -121,7 +125,7 @@ export async function readLedgerWorkbook(buffer: ArrayBuffer, bank = false) {
       optionalPositions.forEach((col, position) => {
         if (col === undefined) return;
         const value = row.getCell(col).value;
-        const key = optionalColumns[position][0];
+        const key = extraColumns[position][0];
         extra[key] = key === "transactionDate" && value instanceof Date ? value.toISOString().slice(0, 10) : text(value) || null;
       });
       const parsed = createLedgerEntrySchema.safeParse({
@@ -131,7 +135,7 @@ export async function readLedgerWorkbook(buffer: ArrayBuffer, bank = false) {
         currency: text(cells[7]).toUpperCase() || "VND",
         exchangeRate: text(cells[8]) ? number(cells[8]) : null, reference: text(cells[9]),
       });
-      if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => `${[...columns, ...optionalColumns].find(([key]) => key === issue.path[0])?.[1] ?? "Dữ liệu"}: ${issue.message}`).join("; "));
+      if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => `${[...columns, ...extraColumns].find(([key]) => key === issue.path[0])?.[1] ?? "Dữ liệu"}: ${issue.message}`).join("; "));
       rows.push({ row: index, id, input: parsed.data });
     } catch (cause) { errors.push(`Dòng ${index}: ${cause instanceof Error ? cause.message : "Dữ liệu không hợp lệ"}`); }
   });
@@ -140,8 +144,8 @@ export async function readLedgerWorkbook(buffer: ArrayBuffer, bank = false) {
 }
 
 export function unchangedLedgerRow(input: CreateLedgerEntryInput, entry: ExcelLedgerEntry): boolean {
-  return [...columns, ...optionalColumns].filter(([key]) => key !== "id").every(([key]) => {
-    if ((key === "receivingAccount" || key === "transactionDate") && input[key] === undefined) return true;
+  return [...columns, ...optionalColumns, bankAccountColumn].filter(([key]) => key !== "id").every(([key]) => {
+    if ((key === "receivingAccount" || key === "transactionDate" || key === "bankAccount") && input[key] === undefined) return true;
     if (key === "exchangeRate" && input.currency === "VND") return true;
     return (input[key as keyof CreateLedgerEntryInput] || "") === (entry[key as keyof ExcelLedgerEntry] || "");
   });

@@ -101,10 +101,12 @@ export function LedgerExcelActions({ loadRows, total, canWrite, loading, onDone,
           Dòng đã đối soát chỉ được giữ nguyên. Thành tiền VND và trạng thái đối soát được hệ thống quản lý.</p>
         <p className="text-sm text-muted-foreground">Ngày và Ngày giao dịch nhập riêng. Tài khoản nhận chưa có sẽ được thêm vào danh sách dùng chung khi nhập.</p>
         {!!pending?.length && <div className="overflow-x-auto"><table className="w-full text-sm">
-          <thead><tr className="border-b text-left">{["Dòng", "Thao tác", "Ngày", "Ngày giao dịch", "Tài khoản nhận", "Loại", "Đối tượng", "Đơn hàng", "Số tiền", "Tiền tệ", "Tỷ giá"].map((title) => <th key={title} className="p-2 whitespace-nowrap">{title}</th>)}</tr></thead>
+          <thead><tr className="border-b text-left">{["Dòng", "Thao tác", "Ngày", "Ngày giao dịch", ...(bank ? ["Tài khoản ngân hàng", "Tài khoản đến"] : ["Tài khoản nhận"]), "Loại", "Đối tượng", "Đơn hàng", "Số tiền", "Tiền tệ", "Tỷ giá"].map((title) => <th key={title} className="p-2 whitespace-nowrap">{title}</th>)}</tr></thead>
           <tbody>{pending.slice(0, 10).map((item) => <tr key={item.row} className="border-b">
             <td className="p-2">{item.row}</td><td className="p-2">{item.id ? "Cập nhật" : "Thêm mới"}</td>
-            <td className="p-2 whitespace-nowrap">{item.input.date}</td><td className="p-2 whitespace-nowrap">{item.input.transactionDate ?? "—"}</td><td className="p-2">{item.input.receivingAccount ?? "—"}</td><td className="p-2">{item.input.kind === "THU" ? "Thu" : "Chi"}</td><td className="p-2">{item.input.counterparty}</td><td className="p-2">{item.input.orderCode || "—"}</td>
+            <td className="p-2 whitespace-nowrap">{item.input.date}</td><td className="p-2 whitespace-nowrap">{item.input.transactionDate ?? "—"}</td>
+            {bank && <td className="p-2">{item.input.bankAccount ?? "—"}</td>}
+            <td className="p-2">{item.input.receivingAccount ?? "—"}</td><td className="p-2">{item.input.kind === "THU" ? "Thu" : "Chi"}</td><td className="p-2">{item.input.counterparty}</td><td className="p-2">{item.input.orderCode || "—"}</td>
             <td className="p-2">{item.input.amount.toLocaleString("vi-VN")}</td><td className="p-2">{item.input.currency}</td><td className="p-2">{(item.input.exchangeRate ?? 1).toLocaleString("vi-VN")}</td>
           </tr>)}</tbody>
         </table>{pending.length > 10 && <p className="mt-2 text-xs text-muted-foreground">Hiển thị 10/{pending.length} dòng.</p>}</div>}

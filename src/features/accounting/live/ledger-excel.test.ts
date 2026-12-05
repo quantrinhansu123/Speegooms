@@ -26,6 +26,30 @@ test("bank sheet imports its own columns and ignores reconciliation text", async
   await assert.rejects(read(workbook));
 });
 
+test("bank account roundtrips separately and legacy bank sheets retain the saved account", async () => {
+  const current = { ...entry, category: "CHI_NGAN_HANG", department: "ke-toan", item: "Phí", content: "Phí chuyển tiền",
+    bankAccount: "000123", receivingAccount: "Tài khoản nhận" } as const;
+  const workbook = await buildLedgerWorkbook([current], true);
+  const result = await read(workbook, true);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.rows[0].input.bankAccount, "000123");
+  assert.equal(result.rows[0].input.receivingAccount, current.receivingAccount);
+  assert.ok(unchangedLedgerRow(result.rows[0].input, current));
+
+  const sheet = workbook.getWorksheet("Thu chi")!;
+  sheet.getCell("P2").value = null;
+  const cleared = (await read(workbook, true)).rows[0].input;
+  assert.equal(cleared.bankAccount, null);
+  assert.equal(unchangedLedgerRow(cleared, current), false);
+
+  sheet.getCell("H1").value = "Tài khoản";
+  sheet.spliceColumns(16, 1);
+  const legacy = (await read(workbook, true)).rows[0].input;
+  assert.equal(legacy.bankAccount, undefined);
+  assert.equal(legacy.receivingAccount, current.receivingAccount);
+  assert.ok(unchangedLedgerRow(legacy, current));
+});
+
 test("export/import preserves IDs, amounts, currency, rate and optional order", async () => {
   const workbook = await buildLedgerWorkbook([entry, { ...entry, id: "00000000-0000-4000-8000-000000000002", kind: "THU", category: "COC_KHACH", currency: "VND", exchangeRate: 1 }]);
   const result = await read(workbook);

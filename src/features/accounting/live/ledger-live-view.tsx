@@ -36,6 +36,7 @@ export type LedgerEntry = {
   counterparty: string; orderCode: string | null; customerName: string | null; amount: number; currency: string; exchangeRate: number; amountVnd: number; reference: string | null;
   reconciled: boolean; statementId: string | null;
   receivingAccount: string | null; transactionDate: string | null;
+  bankAccount: string | null;
   department: string | null; item: string | null; content: string | null;
 };
 type Statement = {
@@ -74,6 +75,7 @@ export function EntryDialog({
   const [reference, setReference] = useState(entry?.reference ?? "");
   const [transactionDate, setTransactionDate] = useState(entry ? entry.transactionDate ?? "" : isInternal ? today() : "");
   const [receivingAccount, setReceivingAccount] = useState(entry?.receivingAccount ?? "");
+  const [bankAccount, setBankAccount] = useState(entry?.bankAccount ?? "");
   const [addingAccount, setAddingAccount] = useState(false);
   const [accountName, setAccountName] = useState("");
   const [savingAccount, setSavingAccount] = useState(false);
@@ -94,6 +96,7 @@ export function EntryDialog({
     const raw = { date, kind, category: isInternal ? `${kind}_${isBank ? "NGAN_HANG" : isOffset ? "DOI_TRU" : "NOI_BO"}` : category, counterparty, orderCode: order?.code, amount: amount ?? 0,
       currency, exchangeRate: currency === "VND" ? 1 : exchangeRate, reference, description,
       ...(isInternal ? { department, item, content } : mode === "ledger" ? { content: content.trim() || null } : {}),
+      ...(isBank ? { bankAccount: bankAccount.trim() || null } : {}),
       transactionDate: transactionDate || null, receivingAccount: receivingAccount || null };
     const parsed = mode === "ledger"
       ? createLedgerEntrySchema.safeParse(raw)
@@ -140,6 +143,9 @@ export function EntryDialog({
           hint={kind === "THU" ? "Tài khoản/người nộp tiền. Ví dụ: Nguyễn Phạm nộp tiền cọc, có thể khác khách hàng." : "Tài khoản chi tiền đi. Ví dụ: tài khoản công ty hoặc người chi."}>
           <Input id="ledger-counterparty" maxLength={200} value={counterparty} onChange={(event) => setCounterparty(event.target.value)} />
         </Field>
+        {isBank && <Field label="Tài khoản" htmlFor="ledger-bank-account" className="sm:col-span-2">
+          <Input id="ledger-bank-account" maxLength={200} value={bankAccount} onChange={(event) => setBankAccount(event.target.value)} />
+        </Field>}
         {isInternal ? <>
           <Field label="Phòng ban" htmlFor="ledger-department" required>
             <NativeSelect id="ledger-department" value={department} onChange={(event) => setDepartment(event.target.value)}>

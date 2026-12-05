@@ -118,7 +118,12 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
       { id: internalIncome.id, date: "2099-11-01", kind: "THU", category: "THU_NOI_BO", content: "Tiền thừa", amount: 200 },
     ]);
     const bankInput = createLedgerEntrySchema.parse({ ...internalInput, category: "CHI_NGAN_HANG" });
-    const bankEntry = await repository.createLedger(bankInput);
+    const bankEntry = await repository.createLedger({ ...bankInput, bankAccount: "Test Ledger Account 000123" });
+    assert.equal(bankEntry.bankAccount, "Test Ledger Account 000123");
+    assert.equal(bankEntry.receivingAccount, account);
+    assert.equal((await repository.pageLedger({ ...search, bank: true, q: "Test Ledger Account 000123" }, page)).rows[0]?.bankAccount, bankEntry.bankAccount);
+    assert.equal((await repository.updateLedger(bankEntry.id, bankInput)).bankAccount, bankEntry.bankAccount);
+    assert.equal((await repository.updateLedger(bankEntry.id, { ...bankInput, bankAccount: null })).bankAccount, null);
     assert.deepEqual((await repository.pageLedger({ ...search, bank: true }, page)).rows.map((row) => row.id), [bankEntry.id]);
     assert.ok(!(await repository.pageLedger({ ...search, internal: true }, page)).rows.some((row) => row.id === bankEntry.id));
     assert.ok(!(await repository.pageLedger(search, page)).rows.some((row) => row.id === bankEntry.id));

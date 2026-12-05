@@ -89,12 +89,16 @@ export const createLedgerEntrySchema = z.object({
   ...ledgerCurrency,
   reference: z.string().trim().max(120).optional(),
   receivingAccount: receivingAccountNameSchema.nullable().optional(),
+  bankAccount: z.string().trim().min(1).max(200).nullable().optional(),
   transactionDate: ledgerDay.nullable().optional(),
   department: z.string().trim().min(1).max(120).nullable().optional(),
   item: z.string().trim().min(1).max(120).nullable().optional(),
   content: z.string().trim().min(1).max(500).nullable().optional(),
 }).superRefine((value, ctx) => {
   validateCurrency(value, ctx);
+  if (value.bankAccount && !isBankLedgerCategory(value.category)) {
+    ctx.addIssue({ code: "custom", path: ["bankAccount"], message: "Tài khoản ngân hàng chỉ dùng cho sổ thu chi ngân hàng" });
+  }
   if (value.kind !== (value.category.startsWith("CHI_") ? "CHI" : "THU")) {
     ctx.addIssue({ code: "custom", path: ["category"], message: "Khoản mục không khớp loại thu/chi" });
   }

@@ -98,6 +98,7 @@ const files = [
   "082_freight_rate_settings.sql",
   "087_hop_dong_tai_lieu_ke_toan.sql",
   "089_thu_chi_ngan_hang.sql",
+  "090_tai_khoan_so_ngan_hang.sql",
 ];
 
 await client.connect();

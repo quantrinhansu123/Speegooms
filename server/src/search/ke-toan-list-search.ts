@@ -43,7 +43,7 @@ export function ledgerSearch(input: LedgerListSearch): SearchBuilder {
   const date = ledgerDateColumn(input.dateField);
   const account = input.receivingAccount ?? "";
   const search = new SearchBuilder()
-    .add(new TextSearchCriterion(input.q, [sql("l.doi_tuong"), sql("l.ma_don_hang"), sql("h.ten_khach_hang"), sql("l.ma_tham_chieu"), sql("l.tai_khoan_nhan"), sql("l.phong_ban"), sql("l.hang_muc_noi_bo"), sql("l.noi_dung_noi_bo")]))
+    .add(new TextSearchCriterion(input.q, [sql("l.doi_tuong"), sql("l.ma_don_hang"), sql("h.ten_khach_hang"), sql("l.ma_tham_chieu"), sql("l.tai_khoan_nhan"), sql("l.phong_ban"), sql("l.hang_muc_noi_bo"), sql("l.noi_dung_noi_bo"), ...(input.bank ? [sql("l.tai_khoan_ngan_hang")] : [])]))
     .add(new DateRangeCriterion(sql(date), input.from, input.to, "date"))
     .add(new ExactMatchCriterion(sql("l.loai::text"), input.kind))
     .add(new ExactMatchCriterion(sql("l.khoan_muc::text"), input.category))
