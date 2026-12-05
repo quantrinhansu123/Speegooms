@@ -191,7 +191,10 @@ export function NotificationMenu() {
                 <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", item.read ? "bg-transparent" : "bg-red-600")} />
                 <span className="min-w-0 flex-1">
                   <span className={cn("block text-sm", !item.read && "font-semibold")}>{item.title}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground whitespace-normal">{item.body}</span>
+                  <span className={cn(
+                    "mt-0.5 block text-xs text-muted-foreground",
+                    item.type === "contract.accounting.feedback" ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-normal",
+                  )}>{item.body}</span>
                   <span className="mt-1 block text-[11px] text-muted-foreground">{formatWhen(item.createdAt)}</span>
                 </span>
               </DropdownMenuItem>

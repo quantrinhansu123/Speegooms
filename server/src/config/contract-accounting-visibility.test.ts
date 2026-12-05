@@ -12,6 +12,48 @@ import { contractSearch } from "../search/crm-list-search";
 
 const search = { q: "", from: "", to: "", opsStatus: "", accountingStatus: "", customerKind: "" };
 
+test("accounting feedback reaches Sale and Operations without writing payment or resend state", async () => {
+  for (const lane of ["vn", "global"] as const) {
+    const id = "12345678-1234-1234-1234-123456789abc";
+    let sent = true;
+    const repo = new PostgresCrmRepository({ query: async (sql: string, values: unknown[]) => {
+      assert.match(sql.trimStart(), /^select\b/);
+      assert.deepEqual(values, [lane, id]);
+      return { rows: [{ ...rawContract(lane, sent ? {} : null), id, confirmed_amount: null, accounting_status: null, confirmations: [] }] };
+    } } as unknown as pg.Pool);
+    const deliveries: { recipients: readonly string[]; draft: NotificationDraft }[] = [];
+    const notifications = new NotificationService({
+      listUserIdsByRoles: async (roles) => roles.flatMap((role) => role === "admin" ? ["sender"] : [role]),
+      createMany: async (recipients, draft) => {
+        deliveries.push({ recipients, draft });
+        return recipients.length;
+      },
+    } as NotificationRepository);
+    const controller = new CrmController(new CrmService(repo, notifications));
+    const message = "Vui lòng kiểm tra lại chứng từ.";
+    const request = {
+      user: { id: "sender", name: "Kế toán", role: "ke-toan" }, params: { id }, query: { lane }, body: { message },
+    } as unknown as Request;
+    const response = { status: (status: number) => { assert.equal(status, 204); return response; }, end: () => undefined } as unknown as Response;
+
+    await controller.sendAccountingFeedback(request, response);
+    const saleRole = lane === "vn" ? "sale-vn" : "sale-global";
+    assert.deepEqual(deliveries.map(({ recipients }) => recipients), [[saleRole], ["van-hanh"]]);
+    assert.deepEqual(deliveries.map(({ draft }) => draft.href), [
+      `/${lane === "vn" ? "sale-viet-nam" : "sale-global"}/hop-dong?id=${id}&lane=${lane}`,
+      `/van-hanh/don-hang?id=${id}&lane=${lane}`,
+    ]);
+    for (const { draft } of deliveries) {
+      assert.equal(draft.type, "contract.accounting.feedback");
+      assert.equal(draft.refId, id);
+      assert.ok(draft.body.includes(message));
+    }
+    sent = false;
+    await assert.rejects(controller.sendAccountingFeedback(request, response), /Vận hành chưa gửi hợp đồng sang kế toán/);
+    assert.equal(deliveries.length, 2);
+  }
+});
+
 test("accounting lists all contracts on both lanes, including requests from older clients using sent=1", async () => {
   for (const lane of ["vn", "global"] as const) {
     for (const sent of [undefined, "1"]) {

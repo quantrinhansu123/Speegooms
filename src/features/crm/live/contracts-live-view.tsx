@@ -931,6 +931,10 @@ function ContractDialog({
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [opsReviewSent, setOpsReviewSent] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [feedbackSent, setFeedbackSent] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string>();
   const savedAmounts = enteredAmounts(contract);
   /** Tỷ giá quy đổi VND cho từng loại tiền ngoại tệ của hợp đồng (Sale sửa được). */
   const contractCurrencies = [...new Set([...savedAmounts.product, ...savedAmounts.shipping].map((line) => line.currency))].filter((code) => code !== "VND");
@@ -1126,6 +1130,26 @@ function ContractDialog({
       else onSaved(body.contract, "Đã lưu xác nhận của Kế toán.");
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Không lưu được xác nhận");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const sendAccountingFeedback = async () => {
+    const message = feedback.trim();
+    if (!message || pending) return;
+    setPending(true);
+    setFeedbackError(undefined);
+    try {
+      await api(crmPath(`/api/crm/contracts/${contract.id}/accounting-feedback`, contract.lane), {
+        method: "POST",
+        body: JSON.stringify({ message }),
+      });
+      setFeedback("");
+      setFeedbackOpen(false);
+      setFeedbackSent(true);
+    } catch (cause) {
+      setFeedbackError(cause instanceof ApiError ? cause.message : "Không gửi được phản hồi");
     } finally {
       setPending(false);
     }
@@ -1667,8 +1691,40 @@ function ContractDialog({
                       </Button>
                       <Button type="button" variant="outline" disabled={pending} onClick={() => { void saveAccounting(false); }}>{pending ? "Đang lưu…" : "Lưu xác nhận"}</Button>
                       {canResend && <Button type="button" disabled={pending} onClick={() => { void saveAccounting(true); }}>Gửi lại</Button>}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={pending}
+                        aria-expanded={feedbackOpen}
+                        aria-controls={feedbackOpen ? "acc-feedback-panel" : undefined}
+                        onClick={() => {
+                          setFeedbackSent(false);
+                          setFeedbackOpen(!feedbackOpen);
+                        }}
+                      >
+                        Phản hồi khác
+                      </Button>
                     </div>
                   )}
+                  {canAccounting && feedbackOpen && (
+                    <div id="acc-feedback-panel" className="space-y-3 rounded-lg border p-3">
+                      <Field label="Nội dung phản hồi" htmlFor="acc-feedback" required>
+                        <Textarea
+                          id="acc-feedback"
+                          value={feedback}
+                          maxLength={1000}
+                          rows={3}
+                          disabled={pending}
+                          onChange={(event) => setFeedback(event.target.value)}
+                        />
+                      </Field>
+                      {feedbackError && <InlineAlert>{feedbackError}</InlineAlert>}
+                      <Button type="button" disabled={pending || !feedback.trim()} onClick={() => { void sendAccountingFeedback(); }}>
+                        {pending ? "Đang gửi…" : "Gửi phản hồi cho Sale và Vận hành"}
+                      </Button>
+                    </div>
+                  )}
+                  {feedbackSent && <InlineAlert tone="success">Đã gửi phản hồi cho Sale và Vận hành.</InlineAlert>}
                 </>
               )}
             </section>

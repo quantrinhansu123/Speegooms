@@ -210,6 +210,7 @@ export class NotificationService {
     target: "ops" | "accounting" | "parties" | "ops-review",
     contractCode: string,
     contractId: string,
+    feedback?: string,
   ): Promise<void> {
     if (target === "ops" || target === "ops-review") {
       const review = target === "ops-review";
@@ -249,13 +250,17 @@ export class NotificationService {
       return;
     }
     const saleRole: Role = lane === "vn" ? "sale-vn" : "sale-global";
-    const body = `${actor.name} gửi lại hợp đồng ${contractCode} cho Sale và Vận hành (${laneLabel(lane)}).`;
+    const body = feedback
+      ? `${actor.name} phản hồi về hợp đồng ${contractCode} (${laneLabel(lane)}): ${feedback}`
+      : `${actor.name} gửi lại hợp đồng ${contractCode} cho Sale và Vận hành (${laneLabel(lane)}).`;
+    const title = feedback ? "Kế toán gửi phản hồi khác" : "Kế toán xác nhận hợp đồng";
+    const type = feedback ? "contract.accounting.feedback" : "contract.resend.parties";
     await this.notifyRoles({
       roles: [saleRole, "admin"],
       excludeUserId: actor.id,
       draft: {
-        type: "contract.resend.parties",
-        title: "Kế toán xác nhận hợp đồng",
+        type,
+        title,
         body,
         href: recordHref(salePath(lane, "hop-dong"), contractId, lane),
         lane,
@@ -268,8 +273,8 @@ export class NotificationService {
       roles: ["van-hanh"],
       excludeUserId: actor.id,
       draft: {
-        type: "contract.resend.parties",
-        title: "Kế toán xác nhận hợp đồng",
+        type,
+        title,
         body,
         href: recordHref("/van-hanh/don-hang", contractId, lane),
         lane,

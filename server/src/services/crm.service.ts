@@ -631,6 +631,14 @@ export class CrmService {
     return result;
   }
 
+  async sendAccountingFeedback(lane: CrmLane, id: string, actor: PublicUser, message: string): Promise<void> {
+    const contract = await this.ready().findContractById(lane, id, "accounting");
+    if (!contract) throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
+    if (!contract.sentToAccountingAt) throw new AppError(409, "CONFLICT", "Vận hành chưa gửi hợp đồng sang kế toán");
+    if (!this.notifications) throw new AppError(503, "UNAVAILABLE", "Chưa thể gửi thông báo");
+    await this.notifications.notifyContractResent(actor, lane, "parties", contract.code, contract.id, message);
+  }
+
   async resendContract(
     lane: CrmLane,
     id: string,

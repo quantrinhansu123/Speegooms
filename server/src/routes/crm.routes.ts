@@ -55,6 +55,7 @@ export function crmRoutes(container: AppContainer) {
   router.post("/quotes/:id/contract", requirePermission("contract.create"), validate({ body: createContractSchema }), asyncHandler(crm.createContract));
   router.patch("/contracts/:id/ops", requirePermission("contract.ops"), validate({ body: opsContractSchema }), asyncHandler(crm.updateOpsContract));
   router.patch("/contracts/:id/accounting", requirePermission("contract.accounting"), validate({ body: accountingContractSchema }), asyncHandler(crm.updateAccountingContract));
+  router.post("/contracts/:id/accounting-feedback", requirePermission("contract.accounting"), validate({ body: z.object({ message: z.string().trim().min(1).max(1000) }) }), asyncHandler(crm.sendAccountingFeedback));
   router.patch("/contracts/:id/direct", requirePermission("contract.create"), validate({ body: createDirectContractSchema }), asyncHandler(crm.updateDirectContract));
   router.patch("/contracts/:id/commercial", requirePermission("contract.create"), validate({ body: saleContractPaymentSchema }), asyncHandler(crm.updateCommercialContract));
   router.get("/contracts/:id/documents", requirePermission("contract.read"), asyncHandler(crm.listContractDocuments));

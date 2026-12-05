@@ -298,6 +298,11 @@ export class CrmController {
     res.status(204).end();
   };
 
+  sendAccountingFeedback = async (req: Request, res: Response) => {
+    await this.crm.sendAccountingFeedback(laneOf(req), one(req.params.id), actorOf(req), req.body.message);
+    res.status(204).end();
+  };
+
   resendContract = async (req: Request, res: Response) => {
     res.status(200).json({ contract: await this.crm.resendContract(laneOf(req), one(req.params.id), resendTarget(req), req.user) });
   };
