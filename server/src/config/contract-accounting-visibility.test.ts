@@ -116,6 +116,36 @@ test("old contracts without an accounting snapshot retain customer, commercial, 
   }
 });
 
+test("outstanding filter uses the displayed balance before counting and paging", async () => {
+  const base = rawContract("global");
+  const foreignAmount = {
+    currency: "USD", shipping_currency: "USD", shipping_cost: 0,
+    amounts_body: { product: [{ currency: "USD", amount: 100 }], shipping: [], vndRates: { USD: 25000 } },
+  };
+  const candidates = [
+    { ...base, id: "partial" },
+    { ...base, id: "legacy", payments: [], paid_amount: 300 },
+    { ...base, id: "paid", payments: [{ amount: 1200, currency: "VND" }] },
+    { ...base, id: "overpaid", payments: [{ amount: 1300, currency: "VND" }] },
+    { ...base, ...foreignAmount, id: "foreign-paid", payments: [{ amount: 2400000, currency: "VND", exchangeRate: 24000 }] },
+    { ...base, ...foreignAmount, id: "foreign-partial", payments: [{ amount: 1200000, currency: "VND", exchangeRate: 24000 }] },
+    { ...base, ...foreignAmount, id: "no-rate", amounts_body: { ...foreignAmount.amounts_body, vndRates: {} }, paid_amount: 0, payments: [] },
+  ];
+  const repo = new PostgresCrmRepository({ query: async (sql: string, values: unknown[]) => {
+    if (sql.includes(") candidates where")) {
+      assert.deepEqual(values, ["global", false, "SOURCING"]);
+      return { rows: candidates };
+    }
+    assert.match(sql, /id = any\(\$4::text\[\]\)/);
+    assert.deepEqual(values, ["global", false, "SOURCING", ["partial", "legacy", "foreign-partial", "no-rate"], 2, 2, null]);
+    return { rows: [{ ...candidates[5], __present: true, __total: 4, __page: 2, __summary: {} }] };
+  } } as unknown as pg.Pool);
+  const result = await repo.pageContracts("global", false, "sale", { ...search, customerKind: "SOURCING", payment: "outstanding" }, { page: 2, pageSize: 2 });
+  assert.equal(result.pagination.total, 4);
+  assert.equal(result.pagination.page, 2);
+  assert.equal(result.rows[0]?.id, "foreign-partial");
+});
+
 test("sent contracts keep the commercial and shipping snapshot together with current payments and confirmations", async () => {
   for (const lane of ["vn", "global"] as const) {
     const snapshot = { customerName: "Tên trước khi sửa", saleName: "Sale đã gửi", shipTo: "UK", product: "Hàng đã gửi", quantity: 8,

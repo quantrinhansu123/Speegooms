@@ -133,10 +133,12 @@ export function readExpenseSearch(req: Request): ExpenseListSearch {
 }
 
 export function readContractSearch(req: Request): ContractListSearch {
+  const payment = oneOf(req, "payment", ["outstanding"]);
   return {
     ...readListSearch(req),
     opsStatus: oneOf(req, "opsStatus", opsStatusOptions),
     accountingStatus: oneOf(req, "accountingStatus", accountingStatuses),
     customerKind: oneOf(req, "customerKind", ["SOURCING", "LOGISTICS"]),
+    ...(payment ? { payment } : {}),
   };
 }

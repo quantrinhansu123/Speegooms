@@ -462,7 +462,7 @@ export function ContractsLiveView({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [focusLane, setFocusLane] = useState<CrmLane | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const filters = useAppliedSearch({ q: "", from: "", to: "", opsStatus: "", accountingStatus: "", customerKind: "" });
+  const filters = useAppliedSearch({ q: "", from: "", to: "", opsStatus: "", accountingStatus: "", customerKind: "", payment: "" });
   const paging = useServerPagination(lane + JSON.stringify(filters.applied) + mode, "contract");
   const { query: pageQuery, receive: receivePage } = paging;
   const shown = listLoading ? [] : rows;
@@ -520,6 +520,7 @@ export function ContractsLiveView({
         opsStatus: filters.applied.opsStatus,
         accountingStatus: filters.applied.accountingStatus,
         customerKind: filters.applied.customerKind,
+        payment: filters.applied.payment,
       });
       const listPath = `${path}${query}${pageQuery}`;
       // Keep the current records visible when refreshing the same list.
@@ -630,6 +631,7 @@ export function ContractsLiveView({
       >
         <FilterSelect id="contract-ops-status" label="Trạng thái vận hành" value={filters.draft.opsStatus} onChange={(value) => filters.set("opsStatus", value)} options={opsStatusFilterOptions} />
         <FilterSelect id="contract-accounting-status" label="Trạng thái kế toán" value={filters.draft.accountingStatus} onChange={(value) => filters.set("accountingStatus", value)} options={accountingStatusOptions} />
+        <FilterSelect id="contract-payment-filter" label="Thanh toán" value={filters.draft.payment} onChange={(value) => filters.set("payment", value)} options={[["outstanding", "Khách còn thiếu tiền"]]} />
       </ListSearchBar>
       <TableHScroll className="-mx-1 overscroll-x-contain" stickyIdentity>
         <table className="w-max min-w-full text-sm">

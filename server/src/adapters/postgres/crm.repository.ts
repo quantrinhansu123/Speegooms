@@ -1,10 +1,12 @@
 import {
+  contractVndSummary,
   isCombinedSourcing,
   quoteVndRates,
   fclQuoteSchema,
   quotePaymentSchema,
   paymentsInMain,
   productAmounts,
+  remainderAfterPayments,
   shippingAmount,
   shippingInCurrency,
   sumByCurrency,
@@ -947,7 +949,7 @@ const accountingSnapshotSql = `jsonb_build_object(
   'deliveryOn', ban_gui_ke_toan->>'deliveryOn'
 )`;
 
-function contractSelect(lane: CrmLane, includeContacts = false): string {
+function contractSelect(lane: CrmLane, includeContacts = false, includePaymentImages = true): string {
   const tables = quoteTables[lane];
   const contacts = includeContacts ? `jsonb_build_object(
     'sale', coalesce(sale.ho_ten, nullif(btrim(h.nhan_vien_ban), ''), nullif(btrim(msg.nhan_vien_ban), '')),
@@ -1009,8 +1011,7 @@ function contractSelect(lane: CrmLane, includeContacts = false): string {
       'currency', d.loai_tien,
       'exchangeRate', d.ty_gia,
       'paidOn', to_char(d.ngay_chuyen, 'YYYY-MM-DD'),
-      'note', coalesce(d.ghi_chu, ''),
-      'images', coalesce(d.anh_bill, '[]'::jsonb)
+      'note', coalesce(d.ghi_chu, '')${includePaymentImages ? ", 'images', coalesce(d.anh_bill, '[]'::jsonb)" : ""}
     ) order by d.thu_tu) as payments
     from crm.hop_dong_dong_thanh_toan d
     where d.ma_hop_dong = h.id
@@ -1115,11 +1116,7 @@ function toContract(row: ContractRow): ContractRecord {
     amounts: amountsFromRow(row),
     totalValue: moneyValue(row.total_value),
     paidAmount,
-    payments: payments.length > 0
-      ? payments
-      : paidAmount > 0
-        ? [{ amount: paidAmount, currency: asCurrency(row.currency), exchangeRate: null, paidOn: null, note: "", images: [] }]
-        : [],
+    payments: payments.length > 0 ? payments : legacyContractPayments(paidAmount, asCurrency(row.currency)),
     balance: moneyValue(row.balance),
     signedOn: dayText(row.signed_on),
     dataLakeDate: row.data_lake_date ?? null,
@@ -1154,6 +1151,10 @@ function toContract(row: ContractRow): ContractRecord {
     createdAt: stamp(row.created_at),
     updatedAt: stamp(row.updated_at),
   };
+}
+
+function legacyContractPayments(paidAmount: number, currency: string): ContractRecord["payments"] {
+  return paidAmount > 0 ? [{ amount: paidAmount, currency, exchangeRate: null, paidOn: null, note: "", images: [] }] : [];
 }
 
 function jsonObject(value: unknown): Record<string, unknown> | null {
@@ -1520,10 +1521,35 @@ export class PostgresCrmRepository implements CrmRepository {
     const values = [lane, sentOnly, ...compiled.values];
     const ownership = contractSaleScope(quoteTables[lane], values);
     values.push(search.customerKind ?? "");
-    const result = await queryPage<ContractRow>({ query: this.query.bind(this) },
-      `${contractSelect(lane, true)} where h.tuyen = $1 and ($2::boolean = false or h.gui_ke_toan_luc is not null) ${compiled.sql}${ownership}`,
-      values, page, { orderBy: "created_at desc, id desc", where: `($${values.length}::text = '' or upper(quote_desk) = $${values.length})` });
+    const sourceWhere = `where h.tuyen = $1 and ($2::boolean = false or h.gui_ke_toan_luc is not null) ${compiled.sql}${ownership}`;
+    let pageWhere = `($${values.length}::text = '' or upper(quote_desk) = $${values.length})`;
     const quotes = new Map<string, QuoteRecord | null>();
+    if (search.payment === "outstanding") {
+      const { rows } = await this.query<Pick<ContractRow, "id" | "quote_id" | "currency" | "shipping_currency" |
+        "amounts_body" | "product_value" | "shipping_cost" | "paid_amount" | "payments">>(
+        `select id, quote_id, currency, shipping_currency, amounts_body, product_value, shipping_cost, paid_amount, payments
+         from (${contractSelect(lane, false, false)} ${sourceWhere}) candidates where ${pageWhere}`,
+        values,
+      );
+      const outstandingIds: string[] = [];
+      for (const row of rows) {
+        const main = asCurrency(row.currency);
+        const amounts = await this.resolveContractAmounts(lane, main, amountsFromRow(row), row.quote_id, quotes);
+        const payments = paymentList(row.payments, main);
+        const paid = payments.length > 0 ? payments : legacyContractPayments(moneyValue(row.paid_amount), main);
+        // Match the exact VND figure or the currency breakdown rendered in Còn lại.
+        const { remaining } = contractVndSummary(amounts, paid, main);
+        const outstanding = remaining != null ? remaining > 0
+          : remainderAfterPayments(totalsInMain(amounts, main), paymentsInMain(paid, amounts, main)).some((line) => line.amount > 0);
+        if (outstanding) outstandingIds.push(row.id);
+      }
+      if (!outstandingIds.length) return emptyPage(page);
+      values.push(outstandingIds);
+      pageWhere += ` and id = any($${values.length}::text[])`;
+    }
+    const result = await queryPage<ContractRow>({ query: this.query.bind(this) },
+      `${contractSelect(lane, true)} ${sourceWhere}`,
+      values, page, { orderBy: "created_at desc, id desc", where: pageWhere });
     return { ...result, rows: await Promise.all(result.rows.map(row => {
       const contract = projectContract(row, view);
       return this.withMainTotal(lane, row.contacts ? { ...contract, contacts: row.contacts } : contract, quotes);
@@ -2844,29 +2870,32 @@ export class PostgresCrmRepository implements CrmRepository {
    */
   private async withMainTotal(lane: CrmLane, contract: ContractRecord, quotes = new Map<string, QuoteRecord | null>()): Promise<ContractRecord> {
     const main = contract.currency;
-    let shipping = contract.amounts.shipping;
+    const amounts = await this.resolveContractAmounts(lane, main, contract.amounts, contract.quoteId, quotes);
+    const totals = totalsInMain(amounts, main);
+    if (totals.length !== 1 || totals[0].currency !== main) return { ...contract, amounts };
+    const totalValue = totals[0].amount;
+    return { ...contract, amounts, totalValue, balance: Math.round((totalValue - contract.paidAmount) * 100) / 100 };
+  }
+
+  private async resolveContractAmounts(lane: CrmLane, main: string, amounts: ContractRecord["amounts"], quoteId: string | null, quotes: Map<string, QuoteRecord | null>): Promise<ContractRecord["amounts"]> {
+    let { shipping, vndRates } = amounts;
     // Hợp đồng cũ chưa lưu tỷ giá VND: lấy theo báo giá gốc để vẫn quy VND được (Sale sửa được ở tab Thanh toán).
-    const currencies = [...contract.amounts.product, ...shipping].map((line) => line.currency);
-    let vndRates = contract.amounts.vndRates;
-    if (contract.quoteId && currencies.some((code) => code !== "VND" && !vndRates?.[code])) {
-      if (!quotes.has(contract.quoteId)) quotes.set(contract.quoteId, await this.findQuote(lane, "sourcing", contract.quoteId) ?? await this.findQuote(lane, "logistics", contract.quoteId));
-      const source = quotes.get(contract.quoteId) ?? null;
+    const currencies = [...amounts.product, ...shipping].map((line) => line.currency);
+    if (quoteId && currencies.some((code) => code !== "VND" && !vndRates?.[code])) {
+      if (!quotes.has(quoteId)) quotes.set(quoteId, await this.findQuote(lane, "sourcing", quoteId) ?? await this.findQuote(lane, "logistics", quoteId));
+      const source = quotes.get(quoteId) ?? null;
       if (source) {
         const pureLogistics = source.customerKind === "LOGISTICS";
         const sheet = pureLogistics ? source : source.logisticsSheet && { ...source.logisticsSheet, shippingMode: source.shippingMode, logisticsClass: source.logisticsClass };
         vndRates = { ...quoteVndRates(pureLogistics ? null : source, sheet || null), ...(vndRates ?? {}) };
       }
     }
-    if (contract.quoteId && shipping.some((line) => line.currency !== main && line.converted == null)) {
-      if (!quotes.has(contract.quoteId)) quotes.set(contract.quoteId, await this.findQuote(lane, "sourcing", contract.quoteId));
-      const converted = convertedShipping(quotes.get(contract.quoteId) ?? null, main);
+    if (quoteId && shipping.some((line) => line.currency !== main && line.converted == null)) {
+      if (!quotes.has(quoteId)) quotes.set(quoteId, await this.findQuote(lane, "sourcing", quoteId));
+      const converted = convertedShipping(quotes.get(quoteId) ?? null, main);
       if (converted != null && shipping.length === 1) shipping = [{ ...shipping[0], converted }];
     }
-    const amounts = { ...contract.amounts, shipping, ...(vndRates && Object.keys(vndRates).length > 0 ? { vndRates } : {}) };
-    const totals = totalsInMain(amounts, main);
-    if (totals.length !== 1 || totals[0].currency !== main) return { ...contract, amounts };
-    const totalValue = totals[0].amount;
-    return { ...contract, amounts, totalValue, balance: Math.round((totalValue - contract.paidAmount) * 100) / 100 };
+    return { ...amounts, shipping, ...(vndRates && Object.keys(vndRates).length > 0 ? { vndRates } : {}) };
   }
 
   async findContractById(lane: CrmLane, id: string, view: ContractView): Promise<ContractRecord | null> {

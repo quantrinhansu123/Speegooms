@@ -49,6 +49,7 @@ export interface ContractListSearch extends ListSearch {
   opsStatus: string;
   accountingStatus: string;
   customerKind?: string;
+  payment?: string;
   /** Chỉ dùng nội bộ (trang theo dõi), không đọc từ query string. */
   quoteIds?: readonly string[];
 }
