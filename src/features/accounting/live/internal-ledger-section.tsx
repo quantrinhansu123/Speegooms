@@ -22,6 +22,11 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
   const accounts = useListData<string>("/api/ke-toan/receiving-accounts", "accounts", {}, "Không tải được tài khoản nhận", false, canWrite);
   const [editing, setEditing] = useState<LedgerEntry | "new" | null>(null);
   const [notice, setNotice] = useState(false);
+  const columns = [
+    "Ngày ghi sổ", "Loại", "Phòng ban", "Hạng mục", "Nội dung",
+    ...(bank ? ["Số tiền", "Đối tượng", "Tài khoản đi", "Tài khoản đến"] : ["Đối tượng", "Số tiền", "Tài khoản", "Đối soát"]),
+    ...(canWrite ? ["Thao tác"] : []),
+  ];
 
   return <>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -49,23 +54,26 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
     <TableHScroll>
       <table className="w-full min-w-[900px] text-left text-sm">
         <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
-          {["Ngày ghi sổ", "Loại", "Phòng ban", "Hạng mục", "Nội dung", "Đối tượng", "Số tiền", "Tài khoản", "Đối soát"].map((label) => <th key={label} scope="col" className="px-3 py-2">{label}</th>)}
-          {canWrite && <th scope="col" className="px-3 py-2">Thao tác</th>}
+          {columns.map((label) => <th key={label} scope="col" className="px-3 py-2">{label}</th>)}
         </tr></thead>
         <tbody>
-          {ledger.rows.length === 0 && <tr><td colSpan={canWrite ? 10 : 9} className="p-6 text-center text-muted-foreground">{ledger.loading ? "Đang tải…" : `Chưa có khoản ${label} phù hợp.`}</td></tr>}
-          {ledger.rows.map((row) => <tr key={row.id} className="border-b last:border-0">
-            <td className="whitespace-nowrap px-3 py-3">{formatDate(row.date)}</td>
-            <td className="px-3 py-3">{row.kind === "THU" ? "Thu" : "Chi"}</td>
-            <td className="px-3 py-3">{(departmentLabels as Record<string, string>)[row.department ?? ""] ?? row.department}</td>
-            <td className="px-3 py-3">{row.item}</td>
-            <td className="min-w-44 break-words px-3 py-3">{row.content}</td>
-            <td className="px-3 py-3">{row.counterparty}</td>
-            <td className="whitespace-nowrap px-3 py-3">{formatMoney(row.amount, row.currency)}</td>
-            <td className="px-3 py-3">{(bank ? row.bankAccount ?? row.receivingAccount : row.receivingAccount) ?? "—"}</td>
-            <td className="px-3 py-3">{row.reconciled ? "Đã đối soát" : "Chờ đối soát"}</td>
-            {canWrite && <td className="px-3 py-3">{!row.reconciled && <Button variant="ghost" size="sm" onClick={() => { setNotice(false); setEditing(row); }}>Sửa</Button>}</td>}
-          </tr>)}
+          {ledger.rows.length === 0 && <tr><td colSpan={columns.length} className="p-6 text-center text-muted-foreground">{ledger.loading ? "Đang tải…" : `Chưa có khoản ${label} phù hợp.`}</td></tr>}
+          {ledger.rows.map((row) => {
+            const amount = <td className="whitespace-nowrap px-3 py-3">{formatMoney(row.amount, row.currency)}</td>;
+            return <tr key={row.id} className="border-b last:border-0">
+              <td className="whitespace-nowrap px-3 py-3">{formatDate(row.date)}</td>
+              <td className="px-3 py-3">{row.kind === "THU" ? "Thu" : "Chi"}</td>
+              <td className="px-3 py-3">{(departmentLabels as Record<string, string>)[row.department ?? ""] ?? row.department}</td>
+              <td className="px-3 py-3">{row.item}</td>
+              <td className="min-w-44 break-words px-3 py-3">{row.content}</td>
+              {bank && amount}
+              <td className="px-3 py-3">{row.counterparty}</td>
+              {bank ? <td className="px-3 py-3">{row.bankAccount ?? "—"}</td> : amount}
+              <td className="px-3 py-3">{row.receivingAccount ?? "—"}</td>
+              {!bank && <td className="px-3 py-3">{row.reconciled ? "Đã đối soát" : "Chờ đối soát"}</td>}
+              {canWrite && <td className="px-3 py-3">{!row.reconciled && <Button variant="ghost" size="sm" onClick={() => { setNotice(false); setEditing(row); }}>Sửa</Button>}</td>}
+            </tr>;
+          })}
         </tbody>
       </table>
     </TableHScroll>

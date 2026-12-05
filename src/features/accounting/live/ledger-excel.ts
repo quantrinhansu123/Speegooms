@@ -17,12 +17,12 @@ const optionalColumns = [
   ["receivingAccount", "Tài khoản nhận", 45], ["transactionDate", "Ngày giao dịch", 18],
   ["department", "Phòng ban", 22], ["item", "Hạng mục nội bộ", 28], ["content", "Nội dung nội bộ", 40],
 ] as const;
-const bankAccountColumn = ["bankAccount", "Tài khoản ngân hàng", 38] as const;
+const bankAccountColumn = ["bankAccount", "Tài khoản đi", 38] as const;
 const bankColumns = [
   ["date", "Ngày ghi sổ", 15], columns[2], optionalColumns[2],
-  ["item", "Hạng mục", 28], ["content", "Nội dung", 40], columns[4], columns[6],
-  ["receivingAccount", "Tài khoản đến", 38], ["reconciled", "Đối soát", 22],
-  columns[0], optionalColumns[1], columns[7], columns[8], columns[9], ["amountVnd", "Thành tiền VND", 22], bankAccountColumn,
+  ["item", "Hạng mục", 28], ["content", "Nội dung", 40], columns[6], columns[4],
+  bankAccountColumn, ["receivingAccount", "Tài khoản đến", 38],
+  columns[0], optionalColumns[1], columns[7], columns[8], columns[9], ["amountVnd", "Thành tiền VND", 22], ["reconciled", "Đối soát", 22],
 ] as const;
 const bankRequired = ["date", "kind", "department", "item", "content", "counterparty", "amount"];
 
@@ -45,14 +45,17 @@ export async function buildLedgerWorkbook(entries: ExcelLedgerEntry[] = [], bank
   sheet.getColumn("amount").numFmt = "#,##0.00";
   sheet.getColumn("exchangeRate").numFmt = "#,##0.######";
   sheet.getColumn("amountVnd").numFmt = "#,##0.00";
-  if (bank) sheet.getColumn("bankAccount").numFmt = "@";
+  if (bank) {
+    sheet.getColumn("bankAccount").numFmt = "@";
+    sheet.getColumn("receivingAccount").numFmt = "@";
+  }
   const instructions = workbook.addWorksheet("Hướng dẫn");
   instructions.getColumn(1).width = 120;
   (bank ? [
     "Điền dữ liệu vào sheet Thu chi. Ngày ghi sổ: YYYY-MM-DD hoặc ô ngày Excel. Loại: Thu hoặc Chi.",
     "Điền Phòng ban, Hạng mục, Nội dung, Đối tượng và Số tiền. Tiền tệ để trống mặc định VND; ngoại tệ cần tỷ giá.",
-    "Tài khoản ngân hàng là tài khoản dùng để ghi sổ. Tài khoản đến được nhập riêng và tên mới sẽ được thêm vào danh sách tài khoản nhận.",
-    "File mẫu cũ dùng cột Tài khoản cho Tài khoản đến. Khi cập nhật, file thiếu cột Tài khoản ngân hàng sẽ giữ giá trị đã lưu.",
+    "Nhập riêng Tài khoản đi và Tài khoản đến. Tài khoản đến mới sẽ được thêm vào danh sách tài khoản nhận.",
+    "File mẫu cũ có thể dùng Tài khoản ngân hàng cho Tài khoản đi và Tài khoản cho Tài khoản đến. Khi cập nhật, file thiếu cột Tài khoản đi sẽ giữ giá trị đã lưu.",
     "Mã dòng trống để thêm mới. Dùng mã từ file xuất của sổ ngân hàng để cập nhật. Đối soát và Thành tiền VND chỉ để xem.",
     `Mỗi lần nhập tối đa ${ledgerExcelLimit} dòng và 10 MB. Kiểm tra bản xem trước trước khi lưu.`,
   ] : [
@@ -93,10 +96,11 @@ export async function readLedgerWorkbook(buffer: ArrayBuffer, bank = false) {
   const positionOf = (key: string, header: string, required: boolean) => {
     const bankHeader = bank ? bankColumns.find(([column]) => column === key)?.[1] : undefined;
     if (bank && !bankHeader) return undefined;
+    const legacyBankHeader = bank ? (key === "bankAccount" ? "Tài khoản ngân hàng" : key === "receivingAccount" ? "Tài khoản" : undefined) : undefined;
     const matches: number[] = [];
     sheet.getRow(1).eachCell((cell, col) => {
       const name = text(cell.value);
-      if (name === header || name === bankHeader || (bank && key === "receivingAccount" && name === "Tài khoản")) matches.push(col);
+      if (name === header || name === bankHeader || name === legacyBankHeader) matches.push(col);
     });
     if (required && matches.length !== 1) throw new Error(`Thiếu hoặc trùng cột ${bankHeader ?? header}. Hãy dùng file mẫu.`);
     if (matches.length > 1) throw new Error(`Trùng cột ${bankHeader ?? header}. Hãy dùng file mẫu.`);

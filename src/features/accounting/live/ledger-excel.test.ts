@@ -15,11 +15,16 @@ async function read(workbook: Awaited<ReturnType<typeof buildLedgerWorkbook>>, b
 test("bank sheet imports its own columns and ignores reconciliation text", async () => {
   const workbook = await buildLedgerWorkbook([], true);
   const sheet = workbook.getWorksheet("Thu chi")!;
-  sheet.addRow(["2026-11-12", "Chi", "ke-toan", "Phí ngân hàng", "Phí chuyển tiền", "Ngân hàng", 15000, "TK công ty", "Đã đối soát"]);
+  assert.deepEqual(sheet.columns.slice(5, 9).map((column) => column.header), ["Số tiền", "Đối tượng", "Tài khoản đi", "Tài khoản đến"]);
+  sheet.addRow({
+    date: "2026-11-12", kind: "Chi", department: "ke-toan", item: "Phí ngân hàng", content: "Phí chuyển tiền",
+    amount: 15000, counterparty: "Ngân hàng", bankAccount: "TK nguồn", receivingAccount: "TK công ty", reconciled: "Đã đối soát",
+  });
   const result = await read(workbook, true);
   assert.deepEqual(result.errors, []);
   assert.equal(result.rows[0].input.category, "CHI_NGAN_HANG");
   assert.equal(result.rows[0].input.content, "Phí chuyển tiền");
+  assert.equal(result.rows[0].input.bankAccount, "TK nguồn");
   assert.equal(result.rows[0].input.receivingAccount, "TK công ty");
   assert.equal(result.rows[0].input.currency, "VND");
   assert.equal("reconciled" in result.rows[0].input, false);
@@ -37,13 +42,16 @@ test("bank account roundtrips separately and legacy bank sheets retain the saved
   assert.ok(unchangedLedgerRow(result.rows[0].input, current));
 
   const sheet = workbook.getWorksheet("Thu chi")!;
-  sheet.getCell("P2").value = null;
+  sheet.getCell("H2").value = null;
   const cleared = (await read(workbook, true)).rows[0].input;
   assert.equal(cleared.bankAccount, null);
   assert.equal(unchangedLedgerRow(cleared, current), false);
 
-  sheet.getCell("H1").value = "Tài khoản";
-  sheet.spliceColumns(16, 1);
+  sheet.getCell("H1").value = "Tài khoản ngân hàng";
+  sheet.getCell("I1").value = "Tài khoản";
+  sheet.getCell("H2").value = current.bankAccount;
+  assert.ok(unchangedLedgerRow((await read(workbook, true)).rows[0].input, current));
+  sheet.spliceColumns(8, 1);
   const legacy = (await read(workbook, true)).rows[0].input;
   assert.equal(legacy.bankAccount, undefined);
   assert.equal(legacy.receivingAccount, current.receivingAccount);

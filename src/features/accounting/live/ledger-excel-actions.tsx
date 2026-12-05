@@ -5,13 +5,18 @@ import { Download, FileDown, FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InlineAlert } from "@/components/shared/form-fields";
+import { departmentLabels } from "@/config/departments";
 import { api, ApiError, fetchListPages } from "@/lib/api";
 import { downloadBlob } from "@/lib/download";
+import { formatMoney } from "@/lib/format";
 import { buildLedgerWorkbook, readLedgerWorkbook, unchangedLedgerRow, type ExcelLedgerEntry, type LedgerImportRow } from "./ledger-excel";
 
 export function LedgerExcelActions({ loadRows, total, canWrite, loading, onDone, bank = false }: {
   loadRows: () => Promise<ExcelLedgerEntry[]>; total: number; canWrite: boolean; loading: boolean; onDone: () => void; bank?: boolean;
 }) {
+  const columns = bank
+    ? ["Dòng", "Ngày ghi sổ", "Loại", "Phòng ban", "Hạng mục", "Nội dung", "Số tiền", "Đối tượng", "Tài khoản đi", "Tài khoản đến", "Thao tác"]
+    : ["Dòng", "Thao tác", "Ngày", "Ngày giao dịch", "Tài khoản nhận", "Loại", "Đối tượng", "Đơn hàng", "Số tiền", "Tiền tệ", "Tỷ giá"];
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<LedgerImportRow[] | null>(null);
@@ -99,16 +104,25 @@ export function LedgerExcelActions({ loadRows, total, canWrite, loading, onDone,
         <DialogHeader><DialogTitle>Import thu chi từ Excel</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">{pending?.length ?? 0} dòng hợp lệ đang chờ nhập. Mã dòng trống sẽ thêm mới; có mã sẽ cập nhật khoản cũ.
           Dòng đã đối soát chỉ được giữ nguyên. Thành tiền VND và trạng thái đối soát được hệ thống quản lý.</p>
-        <p className="text-sm text-muted-foreground">Ngày và Ngày giao dịch nhập riêng. Tài khoản nhận chưa có sẽ được thêm vào danh sách dùng chung khi nhập.</p>
+        <p className="text-sm text-muted-foreground">{bank ? "Ngày ghi sổ và Ngày giao dịch nhập riêng. Tài khoản đến mới sẽ được thêm vào danh sách dùng chung khi nhập." : "Ngày và Ngày giao dịch nhập riêng. Tài khoản nhận chưa có sẽ được thêm vào danh sách dùng chung khi nhập."}</p>
         {!!pending?.length && <div className="overflow-x-auto"><table className="w-full text-sm">
-          <thead><tr className="border-b text-left">{["Dòng", "Thao tác", "Ngày", "Ngày giao dịch", ...(bank ? ["Tài khoản ngân hàng", "Tài khoản đến"] : ["Tài khoản nhận"]), "Loại", "Đối tượng", "Đơn hàng", "Số tiền", "Tiền tệ", "Tỷ giá"].map((title) => <th key={title} className="p-2 whitespace-nowrap">{title}</th>)}</tr></thead>
-          <tbody>{pending.slice(0, 10).map((item) => <tr key={item.row} className="border-b">
-            <td className="p-2">{item.row}</td><td className="p-2">{item.id ? "Cập nhật" : "Thêm mới"}</td>
-            <td className="p-2 whitespace-nowrap">{item.input.date}</td><td className="p-2 whitespace-nowrap">{item.input.transactionDate ?? "—"}</td>
-            {bank && <td className="p-2">{item.input.bankAccount ?? "—"}</td>}
-            <td className="p-2">{item.input.receivingAccount ?? "—"}</td><td className="p-2">{item.input.kind === "THU" ? "Thu" : "Chi"}</td><td className="p-2">{item.input.counterparty}</td><td className="p-2">{item.input.orderCode || "—"}</td>
-            <td className="p-2">{item.input.amount.toLocaleString("vi-VN")}</td><td className="p-2">{item.input.currency}</td><td className="p-2">{(item.input.exchangeRate ?? 1).toLocaleString("vi-VN")}</td>
-          </tr>)}</tbody>
+          <thead><tr className="border-b text-left">{columns.map((title) => <th key={title} scope="col" className="p-2 whitespace-nowrap">{title}</th>)}</tr></thead>
+          <tbody>{pending.slice(0, 10).map(({ row, id, input }) => {
+            const kind = input.kind === "THU" ? "Thu" : "Chi";
+            const action = id ? "Cập nhật" : "Thêm mới";
+            const destination = input.receivingAccount ?? "—";
+            const rate = (input.exchangeRate ?? 1).toLocaleString("vi-VN");
+            const amount = <span className="whitespace-nowrap">{formatMoney(input.amount, input.currency)}
+              {input.currency !== "VND" && <span className="block text-xs text-muted-foreground">Tỷ giá {rate}</span>}
+            </span>;
+            const department = (departmentLabels as Record<string, string>)[input.department ?? ""] ?? input.department;
+            const values = bank
+              ? [row, input.date, kind, department, input.item, input.content, amount, input.counterparty, input.bankAccount ?? "—", destination, action]
+              : [row, action, input.date, input.transactionDate ?? "—", destination, kind, input.counterparty, input.orderCode || "—", input.amount.toLocaleString("vi-VN"), input.currency, rate];
+            return <tr key={row} className="border-b">
+              {columns.map((column, index) => <td key={column} className="p-2">{values[index]}</td>)}
+            </tr>;
+          })}</tbody>
         </table>{pending.length > 10 && <p className="mt-2 text-xs text-muted-foreground">Hiển thị 10/{pending.length} dòng.</p>}</div>}
         {!!errors.length && <InlineAlert tone="warning"><div className="max-h-40 overflow-y-auto">
           {errors.map((error, index) => <p key={index}>{error}</p>)}

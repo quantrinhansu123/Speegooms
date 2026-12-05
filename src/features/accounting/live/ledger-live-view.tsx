@@ -140,10 +140,10 @@ export function EntryDialog({
           </NativeSelect>
         </Field>}
         <Field label={isBank ? "Đối tượng" : "Tài khoản đi"} htmlFor="ledger-counterparty" required
-          hint={kind === "THU" ? "Tài khoản/người nộp tiền. Ví dụ: Nguyễn Phạm nộp tiền cọc, có thể khác khách hàng." : "Tài khoản chi tiền đi. Ví dụ: tài khoản công ty hoặc người chi."}>
+          hint={isBank ? "Người hoặc đơn vị liên quan đến giao dịch." : kind === "THU" ? "Tài khoản/người nộp tiền. Ví dụ: Nguyễn Phạm nộp tiền cọc, có thể khác khách hàng." : "Tài khoản chi tiền đi. Ví dụ: tài khoản công ty hoặc người chi."}>
           <Input id="ledger-counterparty" maxLength={200} value={counterparty} onChange={(event) => setCounterparty(event.target.value)} />
         </Field>
-        {isBank && <Field label="Tài khoản" htmlFor="ledger-bank-account" className="sm:col-span-2">
+        {isBank && <Field label="Tài khoản đi" htmlFor="ledger-bank-account" className="sm:col-span-2">
           <Input id="ledger-bank-account" maxLength={200} value={bankAccount} onChange={(event) => setBankAccount(event.target.value)} />
         </Field>}
         {isInternal ? <>
