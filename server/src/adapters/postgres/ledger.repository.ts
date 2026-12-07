@@ -2,7 +2,7 @@ import { isBankLedgerCategory, ledgerMatchesStatement } from "@speego/shared";
 import type pg from "pg";
 import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
-import { ledgerBankCondition, ledgerDateColumn, ledgerOffsetCondition, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
+import { ledgerDateColumn, ledgerOffsetCondition, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
 import type { CreateLedgerEntryInput, CreateStatementInput } from "@speego/shared";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import type { LedgerOrderOption, LedgerRecord, StatementRecord } from "../../repositories/ke-toan.repository";
@@ -180,14 +180,15 @@ export class PostgresLedgerRepository {
     } catch (cause) { databaseError(cause); }
   }
 
-  /** Dòng tiền thực tế từ sổ thu chi và thu chi nội bộ. */
+  /** Dòng tiền thực tế từ sổ thu chi, thu chi nội bộ và thu chi ngân hàng. */
   async cashflow(period: CashflowPeriod, from: string, to: string): Promise<CashflowRow[]> {
     const values: unknown[] = [from || null, to || null];
     try {
       const result = await this.pool.query(`
         with actual_by_account as (
           select date_trunc('${period}', coalesce(l.ngay_giao_dich, l.ngay))::date as p,
-            nullif(btrim(l.doi_tuong), '') as from_account, nullif(btrim(l.tai_khoan_nhan), '') as to_account,
+            coalesce(nullif(btrim(l.tai_khoan_ngan_hang), ''), nullif(btrim(l.doi_tuong), '')) as from_account,
+            nullif(btrim(l.tai_khoan_nhan), '') as to_account,
             ${accountAmounts},
             jsonb_agg(jsonb_build_object(
               'id', l.id, 'date', coalesce(l.ngay_giao_dich, l.ngay),
@@ -195,7 +196,7 @@ export class PostgresLedgerRepository {
               'originalAmount', l.so_tien, 'currency', l.tien_te
             ) order by coalesce(l.ngay_giao_dich, l.ngay), l.id) as entries
           from ke_toan.so_thu_chi l
-          where not (${ledgerOffsetCondition} or ${ledgerBankCondition})
+          where not (${ledgerOffsetCondition})
             and ($1::date is null or coalesce(l.ngay_giao_dich, l.ngay) >= $1::date) and ($2::date is null or coalesce(l.ngay_giao_dich, l.ngay) <= $2::date)
           group by 1, 2, 3
         )

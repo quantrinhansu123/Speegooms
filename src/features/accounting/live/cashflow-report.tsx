@@ -90,7 +90,7 @@ export function CashflowReport() {
   }
 
   return <>
-    <PageHeader title="Báo cáo dòng tiền" description="Tổng hợp thu, chi thực tế từ Thu chi & đối soát và Thu chi nội bộ trong Lương & chi phí nội bộ. Ngoại tệ gốc hiển thị dưới số tiền quy đổi VND." />
+    <PageHeader title="Báo cáo dòng tiền" description="Tổng hợp thu, chi thực tế từ Thu chi & đối soát, Thu chi nội bộ và Thu chi ngân hàng. Ngoại tệ gốc hiển thị dưới số tiền quy đổi VND." />
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="flex flex-wrap items-end gap-3 [&_label]:block">
         <Field label="Xem theo" htmlFor="cashflow-period">

@@ -124,6 +124,11 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     const bankEntry = await repository.createLedger({ ...bankInput, bankAccount: "Test Ledger Account 000123" });
     assert.equal(bankEntry.bankAccount, "Test Ledger Account 000123");
     assert.equal(bankEntry.receivingAccount, account);
+    const [bankCashflow] = await repository.cashflow("day", "2099-10-31", "2099-10-31");
+    const bankAccounts = bankCashflow.accounts.find((row) => row.fromAccount === bankEntry.bankAccount && row.toAccount === account);
+    assert.equal(bankCashflow.expense, 875);
+    assert.equal(bankAccounts?.expense, 150);
+    assert.equal(bankAccounts?.entries.find((row) => row.id === bankEntry.id)?.category, "CHI_NGAN_HANG");
     assert.equal((await repository.pageLedger({ ...search, bank: true, q: "Test Ledger Account 000123" }, page)).rows[0]?.bankAccount, bankEntry.bankAccount);
     assert.equal((await repository.updateLedger(bankEntry.id, bankInput)).bankAccount, bankEntry.bankAccount);
     assert.equal((await repository.updateLedger(bankEntry.id, { ...bankInput, bankAccount: null })).bankAccount, null);
@@ -131,7 +136,9 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     assert.ok(!(await repository.pageLedger({ ...search, internal: true }, page)).rows.some((row) => row.id === bankEntry.id));
     assert.ok(!(await repository.pageLedger(search, page)).rows.some((row) => row.id === bankEntry.id));
     await assert.rejects(repository.updateLedger(bankEntry.id, internalInput), /Không thể chuyển giao dịch/);
-    assert.equal((await repository.cashflow("month", "2099-10-31", "2099-10-31"))[0].expense, 725);
+    const [legacyBankCashflow] = await repository.cashflow("month", "2099-10-31", "2099-10-31");
+    assert.equal(legacyBankCashflow.expense, 875);
+    assert.equal(legacyBankCashflow.accounts.find((row) => row.fromAccount === base.counterparty && row.toAccount === account)?.expense, 800);
 
     const [contract] = await repository.listContractFinance(contractCode, "2001-01-01", "2001-01-31");
     assert.equal(contract.code, contractCode);
