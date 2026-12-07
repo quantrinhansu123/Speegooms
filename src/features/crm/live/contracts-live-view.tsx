@@ -966,6 +966,7 @@ function ContractDialog({
     return mainVndRate ? Math.round(mainVndRate / vnd * 1e6) / 1e6 : null;
   };
   const confirmedLines = confirmations.map((line) => ({ amount: numberValue(line.amount) ?? 0, currency: line.currency, exchangeRate: storedRate(line) }));
+  const needsAccountingContractRate = contract.totalValue > 0 || confirmedLines.some((line) => line.amount > 0);
   const confirmedValue = sumByCurrency([paymentsInMain(confirmedLines, amounts, contract.currency)])
     .find((line) => line.currency === contract.currency)?.amount ?? 0;
   // Âm = khách trả dư.
@@ -1093,8 +1094,8 @@ function ContractDialog({
   };
 
   const saveAccounting = async (resendAfter: boolean) => {
-    if (confirmations.length === 0 || confirmations.some((line) => !line.amount.trim() || (numberValue(line.amount) ?? 0) <= 0)) {
-      setError("Nhập số tiền xác nhận lớn hơn 0 cho từng lần thanh toán.");
+    if (confirmations.some((line) => numberValue(line.amount) == null)) {
+      setError("Nhập số tiền xác nhận cho từng lần thanh toán.");
       return;
     }
     const parsed = accountingContractSchema.safeParse({
@@ -1112,12 +1113,13 @@ function ContractDialog({
       setError(parsed.error.issues[0]?.message ?? "Thông tin kế toán chưa đúng");
       return;
     }
-    const missingRate = confirmations.find((line) => line.currency !== "VND" && (line.currency === contract.currency ? !mainVndRate : !rateValue(line.exchangeRate)));
+    const missingRate = confirmations.find((line, index) => parsed.data.confirmations[index].amount > 0
+      && line.currency !== "VND" && (line.currency === contract.currency ? !mainVndRate : !rateValue(line.exchangeRate)));
     if (missingRate) {
       setError(`Nhập tỷ giá (1 ${missingRate.currency} = ? VND) cho khoản xác nhận bằng ${missingRate.currency}`);
       return;
     }
-    if (contract.currency !== "VND" && !mainVndRate) {
+    if (needsAccountingContractRate && contract.currency !== "VND" && !mainVndRate) {
       setError(`Nhập tỷ giá quy đổi VND của hợp đồng (1 ${contract.currency} = ? VND)`);
       return;
     }
@@ -1226,7 +1228,7 @@ function ContractDialog({
                 <p className="text-xs text-muted-foreground">Dùng để quy tổng giá trị và số đã thu về VND. Lấy sẵn theo báo giá, sửa được nếu tỷ giá thực tế khác.</p>
                 <div className="grid gap-2 sm:grid-cols-3">
                   {contractCurrencies.map((code) => (
-                    <Field key={code} label={`1 ${code} = ? VND`} htmlFor={`contract-vnd-${code}`} required>
+                    <Field key={code} label={`1 ${code} = ? VND`} htmlFor={`contract-vnd-${code}`} required={canSale || needsAccountingContractRate}>
                       <Input id={`contract-vnd-${code}`} inputMode="decimal" value={vndRates[code] ?? ""}
                         onChange={(event) => setVndRates((current) => ({ ...current, [code]: formatMoneyInput(event.target.value, 4) }))} />
                     </Field>
@@ -1603,7 +1605,7 @@ function ContractDialog({
                           </NativeSelect>
                         </Field>
                         {line.currency !== "VND" ? (
-                          <Field label={`Tỷ giá: 1 ${line.currency} = ? VND`} htmlFor={`acc-rate-${index}`} required>
+                          <Field label={`Tỷ giá: 1 ${line.currency} = ? VND`} htmlFor={`acc-rate-${index}`} required={confirmedLines[index].amount > 0}>
                             <Input id={`acc-rate-${index}`} inputMode="decimal"
                               value={line.currency === contract.currency ? vndRates[line.currency] ?? "" : line.exchangeRate}
                               disabled={!canAccounting}

@@ -25,3 +25,24 @@ test("accounting saves the VND rate of a foreign-currency contract and keeps exi
 test("accounting payload without vndRates is still valid", () => {
   assert.equal(accountingContractSchema.safeParse({ accountingStatus: "DA_HOAN_THANH_COC", confirmations: [{ amount: 1, currency: "USD", note: "", images: [] }] }).success, true);
 });
+
+test("accounting accepts and stores an explicit zero confirmation", async () => {
+  const payload = { accountingStatus: "DA_HOAN_THANH_THANH_TOAN", confirmations: [{ amount: 0, currency: "VND", note: "", images: [] }] };
+  const input = accountingContractSchema.parse(payload);
+  for (const amount of [undefined, "", -1]) {
+    assert.equal(accountingContractSchema.safeParse({ ...payload, confirmations: [{ ...payload.confirmations[0], amount }] }).success, false);
+  }
+
+  const writes: { sql: string; values: unknown[] }[] = [];
+  const query = async (sql: string, values: unknown[] = []) => { writes.push({ sql, values }); return { rows: [], rowCount: 1 }; };
+  const repo = new PostgresCrmRepository({ query } as unknown as pg.Pool);
+  const current = {
+    currency: "USD", sentToAccountingAt: "2026-11-01", confirmations: [],
+    amounts: { product: [{ currency: "USD", amount: 0 }], shipping: [] },
+  };
+  (repo as unknown as { findContractById: () => Promise<unknown> }).findContractById = async () => current;
+  await repo.updateAccountingContract("global", "contract-id", input);
+  assert.equal(writes.find(({ sql }) => sql.includes("so_tien_xac_nhan ="))?.values[2], 0);
+  assert.deepEqual(writes.find(({ sql }) => sql.includes("insert into crm.hop_dong_dong_xac_nhan"))?.values,
+    ["contract-id", 0, null, 1, "[]", "VND", null]);
+});

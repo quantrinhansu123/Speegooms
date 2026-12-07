@@ -2719,9 +2719,7 @@ export class PostgresCrmRepository implements CrmRepository {
       (current.confirmations[index]?.amount !== line.amount || current.confirmations[index]?.currency !== line.currency))) {
       throw new AppError(400, "VALIDATION", "Nhập tỷ giá cho khoản xác nhận khác loại tiền hợp đồng");
     }
-    const confirmations = input.confirmations.filter(
-      (line) => line.amount > 0 || line.note || line.images.length > 0,
-    ).map((line) => ({ ...line, currency: line.currency ?? current.currency }));
+    const confirmations = input.confirmations.map((line) => ({ ...line, currency: line.currency ?? current.currency }));
     const confirmedAmount = sumByCurrency([paymentsInMain(confirmations, current.amounts, current.currency)])
       .find((line) => line.currency === current.currency)?.amount ?? 0;
     const vndRates = { ...(current.amounts.vndRates ?? {}), ...(input.vndRates ?? {}) };

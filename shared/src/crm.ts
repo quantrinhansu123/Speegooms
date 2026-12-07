@@ -722,7 +722,7 @@ export const saleContractPaymentSchema = z.object({
 
 /** Một lần kế toán xác nhận số tiền (kèm ảnh về TK của lần đó). */
 export const accountingConfirmationLineSchema = z.object({
-  amount: money.positive("Nhập số tiền xác nhận lớn hơn 0"),
+  amount: money,
   currency: quoteCurrencySchema.optional(),
   exchangeRate: z.number().finite().positive("Tỷ giá phải lớn hơn 0").max(1_000_000).nullable().default(null),
   note: text(300),
