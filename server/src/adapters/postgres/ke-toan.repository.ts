@@ -1,6 +1,6 @@
 import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import type pg from "pg";
-import type { CashflowPeriod, CreateUsTransferInput, ExpectedDatesInput, ListPage, PageRequest, UsTransferRecord } from "@speego/shared";
+import type { CashflowPeriod, ConfirmUsTransferInput, CreateUsTransferInput, ExpectedDatesInput, ListPage, PageRequest, UsTransferRecord } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import { PostgresLedgerRepository } from "./ledger.repository";
@@ -312,7 +312,8 @@ export class PostgresKeToanRepository implements KeToanRepository {
       `select id::text, ma_hien_thi as code, doi_tuong_nhan as kind, nguoi_nhan as name,
               so_tai_khoan as "accountNumber", ngan_hang as "bankName", so_tien::float8 as amount,
               tien_te as currency, noi_dung as content, phi_chuyen_tien::float8 as "transferFee",
-              nguoi_tao as "createdBy", tao_luc as "createdAt"
+              nguoi_tao as "createdBy", tao_luc as "createdAt", nguoi_xac_nhan as "confirmedBy",
+              xac_nhan_luc as "confirmedAt", anh_bill_xac_nhan as "confirmBillImages"
          from ke_toan.de_nghi_chuyen_tien_my`,
       [],
       page,
@@ -327,6 +328,16 @@ export class PostgresKeToanRepository implements KeToanRepository {
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [input.kind, input.name, input.accountNumber, input.bankName, input.amount, input.currency, input.content, input.transferFee, actor],
     );
+  }
+
+  async confirmUsTransfer(id: string, input: ConfirmUsTransferInput, actor: string): Promise<boolean> {
+    const updated = await this.query(
+      `update ke_toan.de_nghi_chuyen_tien_my
+          set xac_nhan_luc = now(), nguoi_xac_nhan = $2, anh_bill_xac_nhan = $3::jsonb
+        where id = $1::uuid and xac_nhan_luc is null`,
+      [id, actor, JSON.stringify(input.billImages)],
+    );
+    return updated.rowCount === 1;
   }
 
   async listReceipts(): Promise<ReceiptRequestRecord[]> {

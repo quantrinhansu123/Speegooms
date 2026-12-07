@@ -1,6 +1,6 @@
 import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import { AppError } from "../lib/errors";
-import type { CashflowPeriod, CreateUsTransferInput, ExpectedDatesInput, LedgerReportGroup, PageRequest } from "@speego/shared";
+import type { CashflowPeriod, ConfirmUsTransferInput, CreateUsTransferInput, ExpectedDatesInput, LedgerReportGroup, PageRequest } from "@speego/shared";
 import type {
   InternalExpenseRecord,
   LedgerRecord,
@@ -77,6 +77,7 @@ export class KeToanService {
   createUsRecipient(input: CreatePaymentRecipientInput) { return this.repository().createUsRecipient(input); }
   pageUsTransfers(page: PageRequest) { return this.repository().pageUsTransfers(page); }
   createUsTransfer(input: CreateUsTransferInput, actor: string) { return this.repository().createUsTransfer(input, actor); }
+  confirmUsTransfer(id: string, input: ConfirmUsTransferInput, actor: string) { return this.repository().confirmUsTransfer(id, input, actor); }
 
   createPaymentRecipient(input: CreatePaymentRecipientInput): Promise<PaymentRecipient> {
     return this.repository().createPaymentRecipient(input);

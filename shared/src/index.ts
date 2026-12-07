@@ -103,6 +103,8 @@ export {
   confirmReceiptSchema,
   createPaymentRecipientSchema,
   createUsTransferSchema,
+  confirmUsTransferSchema,
+  type ConfirmUsTransferInput,
   type CreateUsTransferInput,
   type UsTransferRecord,
   updatePayrollSchema,

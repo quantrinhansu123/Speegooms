@@ -16,54 +16,18 @@ import { useSession } from "@/features/auth/session-provider";
 import { TableHScroll } from "@/features/crm/live/table-h-scroll";
 import { ApiError, api } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
-import { uploadImageFiles } from "@/lib/upload-image";
+import { BillPicker, BillThumbnails, useBillImages } from "./bill-picker";
 import { useListData } from "./list-query";
 
-const imageOptions = { maxEdge: 900, quality: 0.8, maxChars: 400_000 } as const;
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("vi-VN") : "—");
-
-function BillPicker({ images, onChange, label, uploading, onUploadingChange }: {
-  images: string[];
-  onChange: (images: string[]) => void;
-  label: string;
-  uploading: boolean;
-  onUploadingChange: (value: boolean) => void;
-}) {
-  const [error, setError] = useState<string>();
-  const pick = async (files: FileList | null) => {
-    if (!files?.length || uploading) return;
-    setError(undefined);
-    onUploadingChange(true);
-    try { onChange([...images, ...await uploadImageFiles(Array.from(files).slice(0, 10 - images.length), imageOptions)]); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Không tải được ảnh"); }
-    finally { onUploadingChange(false); }
-  };
-  return (
-    <div className="space-y-2 sm:col-span-2">
-      <p className="text-sm font-medium">{label}</p>
-      <div className="flex flex-wrap gap-2">
-        {images.map((src, index) => (
-          <span key={src} className="relative">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt={`Bill ${index + 1}`} className="h-20 w-20 rounded border object-cover" />
-            <button type="button" disabled={uploading} aria-label={`Xóa ảnh ${index + 1}`} className="absolute -right-1 -top-1 rounded-full bg-background p-0.5 shadow" onClick={() => onChange(images.filter((item) => item !== src))}><X className="size-3" aria-hidden /></button>
-          </span>
-        ))}
-      </div>
-      <input type="file" accept="image/*" multiple disabled={uploading || images.length >= 10} aria-label={label} onChange={(event) => { void pick(event.target.files); event.target.value = ""; }} />
-      {uploading && <p role="status" className="text-sm text-muted-foreground">Đang tải ảnh…</p>}
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </div>
-  );
-}
 
 function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [customerName, setCustomerName] = useState("");
   const [product, setProduct] = useState("");
   const [amount, setAmount] = useState<number | null>(null);
   const [currency, setCurrency] = useState("USD");
-  const [billImages, setBillImages] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const bill = useBillImages();
+  const { images: billImages, uploading } = bill;
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const submit = async () => {
@@ -87,7 +51,7 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
           <Field label="Loại tiền" htmlFor="rc-currency">
             <NativeSelect id="rc-currency" value={currency} onChange={(event) => setCurrency(event.target.value)}>{quoteCurrencies.map((code) => <option key={code} value={code}>{code}</option>)}</NativeSelect>
           </Field>
-          <BillPicker label="Bill chuyển tiền của khách" images={billImages} onChange={setBillImages} uploading={uploading} onUploadingChange={setUploading} />
+          <BillPicker label="Bill chuyển tiền của khách" bill={bill} disabled={saving} />
         </div>
         {error && <InlineAlert>{error}</InlineAlert>}
         <DialogFooter>
@@ -100,8 +64,8 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
 }
 
 function ConfirmDialog({ row, onClose, onSaved }: { row: ReceiptRequestRecord; onClose: () => void; onSaved: () => void }) {
-  const [billImages, setBillImages] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const bill = useBillImages();
+  const { images: billImages, uploading } = bill;
   const [receivedAmount, setReceivedAmount] = useState<number | null>(row.amount);
   const [transferFee, setTransferFee] = useState<number | null>(0);
   const [feedback, setFeedback] = useState("");
@@ -116,13 +80,13 @@ function ConfirmDialog({ row, onClose, onSaved }: { row: ReceiptRequestRecord; o
   };
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && !uploading && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg" onPaste={saving ? undefined : bill.paste}>
         <DialogHeader>
           <DialogTitle>Xác nhận tiền về {row.code}</DialogTitle>
           <DialogDescription>{row.customerName} · {row.product} · khách báo {formatMoney(row.amount, row.currency)}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <BillPicker label="Chụp bill xác nhận" images={billImages} onChange={setBillImages} uploading={uploading} onUploadingChange={setUploading} />
+          <BillPicker label="Chụp bill xác nhận" bill={bill} pasteEnabled disabled={saving} />
           <Field label={`Số tiền thực nhận (${row.currency})`} htmlFor="rc-received" required><MoneyInput id="rc-received" value={receivedAmount} onValueChange={setReceivedAmount} fractionDigits={2} /></Field>
           <Field label={`Tiền phí chuyển tiền (${row.currency}, nếu có)`} htmlFor="rc-fee"><MoneyInput id="rc-fee" value={transferFee} onValueChange={setTransferFee} fractionDigits={2} /></Field>
           <Field label="Các phản hồi khác" htmlFor="rc-feedback" className="sm:col-span-2"><Textarea id="rc-feedback" rows={3} maxLength={1000} value={feedback} onChange={(event) => setFeedback(event.target.value)} /></Field>
@@ -136,10 +100,6 @@ function ConfirmDialog({ row, onClose, onSaved }: { row: ReceiptRequestRecord; o
     </Dialog>
   );
 }
-
-const Thumbs = ({ images }: { images: string[] }) => <div className="flex gap-1">{images.map((src, index) => (
-  // eslint-disable-next-line @next/next/no-img-element
-  <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`Bill ${index + 1}`} className="h-10 w-10 rounded border object-cover" /></a>))}</div>;
 
 /** Đề nghị xác nhận tiền về: Kế toán VN gửi, Kế toán US xác nhận. */
 export function ReceiptConfirmations() {
@@ -158,7 +118,7 @@ export function ReceiptConfirmations() {
       <TableHScroll>
         <table className="w-full min-w-[960px] text-left text-sm">
           <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
-            {["Mã", "Khách hàng", "Hàng hóa", "Số tiền", "Bill khách", "Trạng thái", "Xác nhận từ US", ""].map((label) => <th key={label} scope="col" className="px-3 py-2">{label}</th>)}
+            {["Mã", "Khách hàng", "Hàng hóa", "Số tiền", "Bill khách", "Trạng thái xác nhận", "Xác nhận từ US", "Thao tác"].map((label) => <th key={label} scope="col" className="px-3 py-2">{label}</th>)}
           </tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">{loading ? "Đang tải…" : "Chưa có đề nghị xác nhận tiền về."}</td></tr>}
@@ -167,13 +127,13 @@ export function ReceiptConfirmations() {
               <td className="px-3 py-3">{row.customerName}</td>
               <td className="px-3 py-3">{row.product}</td>
               <td className="whitespace-nowrap px-3 py-3">{formatMoney(row.amount, row.currency)}</td>
-              <td className="px-3 py-3"><Thumbs images={row.billImages} /></td>
+              <td className="px-3 py-3"><BillThumbnails images={row.billImages} /></td>
               <td className="px-3 py-3"><StatusBadge tone={row.status === "DA_XAC_NHAN" ? "success" : "warning"}>{row.status === "DA_XAC_NHAN" ? "Đã xác nhận" : "Chờ xác nhận"}</StatusBadge></td>
               <td className="px-3 py-3 text-xs">{row.status === "DA_XAC_NHAN" ? <>
                 Thực nhận: <strong>{formatMoney(row.receivedAmount ?? 0, row.currency)}</strong>
                 {row.transferFee > 0 && <><br />Phí: {formatMoney(row.transferFee, row.currency)}</>}
                 {row.feedback && <><br />{row.feedback}</>}
-                <Thumbs images={row.confirmBillImages} />
+                <BillThumbnails images={row.confirmBillImages} />
                 <span className="text-muted-foreground">{row.confirmedBy} · {day(row.confirmedAt)}</span>
               </> : "—"}</td>
               <td className="px-3 py-3">{canWrite && row.status === "CHO_XAC_NHAN" && <Button size="sm" variant="outline" onClick={() => setConfirming(row)}>Xác nhận</Button>}</td>

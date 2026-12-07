@@ -5,6 +5,7 @@ import {
   createPaymentRequestSchema,
   createPayrollSchema,
   createUsTransferSchema,
+  confirmUsTransferSchema,
   payrollNet,
 } from "@speego/shared";
 import { can } from "../config/permissions";
@@ -12,6 +13,14 @@ import { messageSearch } from "./crm-list-search";
 import { expenseSearch, ledgerSearch, paymentSearch, payrollSearch } from "./ke-toan-list-search";
 
 const emptyPayment = { q: "", from: "", to: "", status: "", payeeKind: "", purpose: "" };
+
+test("xác nhận chuyển tiền Mỹ hỗ trợ bill HTTPS hoặc xác nhận không có bill", () => {
+  assert.deepEqual(confirmUsTransferSchema.parse({}), { billImages: [] });
+  const url = "https://example.com/bill.jpg";
+  assert.deepEqual(confirmUsTransferSchema.parse({ billImages: [url] }), { billImages: [url] });
+  assert.equal(confirmUsTransferSchema.safeParse({ billImages: ["javascript:alert(1)"] }).success, false);
+  assert.equal(confirmUsTransferSchema.safeParse({ billImages: Array(11).fill(url) }).success, false);
+});
 
 test("đề nghị chuyển tiền Mỹ hỗ trợ cả đối tác và xưởng, giữ số tài khoản và kiểm tra số tiền", () => {
   const transfer = { name: " Người nhận ", accountNumber: "001234", bankName: "Ngân hàng", amount: 125.47, content: "Thanh toán" };

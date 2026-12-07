@@ -101,6 +101,7 @@ const files = [
   "089_thu_chi_ngan_hang.sql",
   "090_tai_khoan_so_ngan_hang.sql",
   "091_ke_toan_my.sql",
+  "092_xac_nhan_chuyen_tien_my.sql",
 ];
 
 await client.connect();

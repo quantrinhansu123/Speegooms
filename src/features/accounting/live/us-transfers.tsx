@@ -2,11 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { Plus, UserPlus } from "lucide-react";
-import { createPaymentRecipientSchema, createUsTransferSchema, quoteCurrencies, type PaymentRecipient, type UsTransferRecord } from "@speego/shared";
+import { confirmUsTransferSchema, createPaymentRecipientSchema, createUsTransferSchema, quoteCurrencies, type PaymentRecipient, type UsTransferRecord } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { MoneyInput } from "@/components/shared/money-input";
 import { SectionCard } from "@/components/shared/section-card";
 import { ServerPagination } from "@/components/shared/server-pagination";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ import { useSession } from "@/features/auth/session-provider";
 import { TableHScroll } from "@/features/crm/live/table-h-scroll";
 import { ApiError, api } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
+import { BillPicker, BillThumbnails, useBillImages } from "./bill-picker";
 import { useListData } from "./list-query";
 
 const endpoint = "/api/ke-toan/us";
@@ -144,10 +146,56 @@ function TransferDialog({
   );
 }
 
+function ConfirmTransferDialog({ row, onClose, onSaved }: { row: UsTransferRecord; onClose: () => void; onSaved: () => void }) {
+  const bill = useBillImages();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const busy = saving || bill.uploading;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const parsed = confirmUsTransferSchema.safeParse({ billImages: bill.images });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
+      return;
+    }
+    setSaving(true);
+    setError(undefined);
+    try {
+      await api(`${endpoint}/transfers/${row.id}/confirm`, { method: "POST", body: JSON.stringify(parsed.data) });
+      onSaved();
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Không xác nhận được chuyển tiền");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg" onPaste={saving ? undefined : bill.paste}>
+        <DialogHeader>
+          <DialogTitle>Xác nhận chuyển tiền</DialogTitle>
+          <DialogDescription>{row.code} · {row.name} · {transferMoney(row.amount, row.currency)}</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={submit}>
+          <BillPicker label="Bill chuyển tiền (nếu có)" bill={bill} pasteEnabled disabled={saving} />
+          {error && <InlineAlert>{error}</InlineAlert>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Hủy</Button>
+            <Button type="submit" disabled={busy}>{saving ? "Đang lưu…" : "Xác nhận đã chuyển"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function UsTransfers() {
   const { role } = useSession();
   const canWrite = canPerform(role, "pay.create");
   const [mode, setMode] = useState<"transfer" | "recipient" | null>(null);
+  const [confirming, setConfirming] = useState<UsTransferRecord | null>(null);
   const [notice, setNotice] = useState<string>();
   const { rows, error, loading, paging, reload } = useListData<UsTransferRecord>(`${endpoint}/transfers`, "transfers", {}, "Không tải được đề nghị chuyển tiền", true);
   const recipients = useListData<PaymentRecipient>(`${endpoint}/recipients`, "recipients", {}, "Không tải được danh bạ người nhận", false, mode === "transfer");
@@ -163,12 +211,12 @@ export function UsTransfers() {
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
       {error && <InlineAlert>{error}</InlineAlert>}
       <TableHScroll>
-        <table className="w-full min-w-[900px] text-left text-sm">
+        <table className="w-full min-w-[1100px] text-left text-sm">
           <thead className="border-b bg-muted/50 text-muted-foreground">
-            <tr>{["Đề nghị", "Đối tượng", "Người nhận", "Tài khoản ngân hàng", "Số tiền", "Phí chuyển tiền", "Nội dung"].map((label) => <th key={label} scope="col" className="px-3 py-2">{label}</th>)}</tr>
+            <tr>{["Đề nghị", "Đối tượng", "Người nhận", "Tài khoản ngân hàng", "Số tiền", "Phí chuyển tiền", "Nội dung", "Trạng thái xác nhận", "Thao tác"].map((label) => <th key={label} scope="col" className="px-3 py-2">{label}</th>)}</tr>
           </thead>
           <tbody>
-            {!rows.length && !error && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{loading ? "Đang tải…" : "Chưa có đề nghị chuyển tiền."}</td></tr>}
+            {!rows.length && !error && <tr><td colSpan={9} className="p-6 text-center text-muted-foreground">{loading ? "Đang tải…" : "Chưa có đề nghị chuyển tiền."}</td></tr>}
             {rows.map((row) => (
               <tr key={row.id} className="border-b align-top last:border-0">
                 <td className="px-3 py-3"><span className="whitespace-nowrap font-mono text-xs">{row.code}</span><div className="text-xs text-muted-foreground">{row.createdBy} · {new Date(row.createdAt).toLocaleDateString("vi-VN")}</div></td>
@@ -178,12 +226,29 @@ export function UsTransfers() {
                 <td className="whitespace-nowrap px-3 py-3 tabular-nums">{transferMoney(row.amount, row.currency)}</td>
                 <td className="whitespace-nowrap px-3 py-3 tabular-nums">{transferMoney(row.transferFee, row.currency)}</td>
                 <td className="max-w-56 whitespace-pre-wrap px-3 py-3 break-words">{row.content}</td>
+                <td className="space-y-1 px-3 py-3">
+                  <StatusBadge tone={row.confirmedAt ? "success" : "warning"}>{row.confirmedAt ? "Đã xác nhận" : "Chờ xác nhận"}</StatusBadge>
+                  {row.confirmedAt && (
+                    <>
+                      <div className="text-xs text-muted-foreground">{row.confirmedBy} · {new Date(row.confirmedAt).toLocaleDateString("vi-VN")}</div>
+                      <BillThumbnails images={row.confirmBillImages} />
+                    </>
+                  )}
+                </td>
+                <td className="px-3 py-3">
+                  {canWrite && !row.confirmedAt && <Button size="sm" variant="outline" onClick={() => { setNotice(undefined); setConfirming(row); }}>Xác nhận chuyển tiền</Button>}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </TableHScroll>
       <ServerPagination paging={paging} loading={loading} />
+      {confirming && <ConfirmTransferDialog row={confirming} onClose={() => setConfirming(null)} onSaved={() => {
+        setConfirming(null);
+        setNotice("Đã xác nhận chuyển tiền.");
+        reload();
+      }} />}
       {mode && (
         <TransferDialog mode={mode} recipients={recipients.rows} recipientsLoading={recipients.loading} recipientsError={recipients.error}
           onClose={() => setMode(null)} onSaved={() => {

@@ -124,6 +124,17 @@ export class KeToanController {
     res.status(204).end();
   };
 
+  confirmUsTransfer = async (req: Request, res: Response) => {
+    const id = String(req.params.id);
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+      throw new AppError(400, "VALIDATION_ERROR", "Mã đề nghị không hợp lệ");
+    }
+    if (!await this.keToan.confirmUsTransfer(id, req.body, actorName(req))) {
+      throw new AppError(409, "CONFLICT", "Đề nghị không tồn tại hoặc đã được xác nhận");
+    }
+    res.status(204).end();
+  };
+
   listReceipts = async (_req: Request, res: Response) => {
     res.status(200).json({ receipts: await this.keToan.listReceipts() });
   };
