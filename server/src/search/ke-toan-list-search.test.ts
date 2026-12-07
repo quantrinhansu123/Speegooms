@@ -4,6 +4,7 @@ import {
   createInternalExpenseSchema,
   createPaymentRequestSchema,
   createPayrollSchema,
+  createUsTransferSchema,
   payrollNet,
 } from "@speego/shared";
 import { can } from "../config/permissions";
@@ -11,6 +12,21 @@ import { messageSearch } from "./crm-list-search";
 import { expenseSearch, ledgerSearch, paymentSearch, payrollSearch } from "./ke-toan-list-search";
 
 const emptyPayment = { q: "", from: "", to: "", status: "", payeeKind: "", purpose: "" };
+
+test("đề nghị chuyển tiền Mỹ hỗ trợ cả đối tác và xưởng, giữ số tài khoản và kiểm tra số tiền", () => {
+  const transfer = { name: " Người nhận ", accountNumber: "001234", bankName: "Ngân hàng", amount: 125.47, content: "Thanh toán" };
+  for (const kind of ["DOI_TAC_VAN_CHUYEN", "NHA_CUNG_CAP"]) {
+    const parsed = createUsTransferSchema.parse({ ...transfer, kind });
+    assert.equal(parsed.name, "Người nhận");
+    assert.equal(parsed.accountNumber, "001234");
+    assert.equal(parsed.currency, "USD");
+    assert.equal(parsed.transferFee, 0);
+  }
+  const valid = { ...transfer, kind: "NHA_CUNG_CAP" };
+  for (const invalid of [{ amount: 0 }, { amount: 0.001 }, { transferFee: -1 }, { bankName: "" }, { accountNumber: "" }, { content: " " }, { kind: "NHAN_VIEN" }]) {
+    assert.equal(createUsTransferSchema.safeParse({ ...valid, ...invalid }).success, false);
+  }
+});
 
 test("tìm đề nghị thanh toán theo nội dung thanh toán và các trường liên quan", () => {
   const compiled = paymentSearch({ ...emptyPayment, q: "cọc" }).build();

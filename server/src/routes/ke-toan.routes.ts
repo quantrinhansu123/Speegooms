@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createUsTransferSchema } from "@speego/shared";
 import { createReceivingAccountSchema, createInternalExpenseSchema, createLedgerEntrySchema, createPaymentRequestSchema, createPayrollSchema, createReceiptRequestSchema, confirmReceiptSchema, createPaymentRecipientSchema, updatePayrollSchema, createStatementSchema, reconcileLedgerEntrySchema, expectedDatesSchema } from "@speego/shared";
 import { asyncHandler } from "../lib/async-handler";
 import { requirePermission } from "../middlewares/authorize";
@@ -30,6 +31,10 @@ export function keToanRoutes(container: AppContainer) {
   router.get("/receipts", requirePermission("payment.read"), asyncHandler(keToan.listReceipts));
   router.post("/receipts", requirePermission("payment.create"), validate({ body: createReceiptRequestSchema }), asyncHandler(keToan.createReceipt));
   router.post("/receipts/:id/confirm", requirePermission("payment.create"), validate({ body: confirmReceiptSchema }), asyncHandler(keToan.confirmReceipt));
+  router.get("/us/transfers", requirePermission("payment.read"), asyncHandler(keToan.listUsTransfers));
+  router.post("/us/transfers", requirePermission("payment.create"), validate({ body: createUsTransferSchema }), asyncHandler(keToan.createUsTransfer));
+  router.get("/us/recipients", requirePermission("payment.create"), asyncHandler(keToan.listUsRecipients));
+  router.post("/us/recipients", requirePermission("payment.create"), validate({ body: createPaymentRecipientSchema }), asyncHandler(keToan.createUsRecipient));
   router.get("/payment-recipients", requirePermission("payment.create"), asyncHandler(keToan.listPaymentRecipients));
   router.post("/payment-recipients", requirePermission("payment.create"), validate({ body: createPaymentRecipientSchema }), asyncHandler(keToan.createPaymentRecipient));
   router.get("/payment-employees", requirePermission("payment.create"), asyncHandler(keToan.listPaymentEmployees));

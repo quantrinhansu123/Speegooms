@@ -1,4 +1,5 @@
 import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
+import type { CreateUsTransferInput, UsTransferRecord } from "@speego/shared";
 import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch, LedgerListSearch } from "../search/ke-toan-list-search";
 import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 
@@ -137,6 +138,10 @@ export interface KeToanRepository {
   listPayroll(search: PayrollListSearch): Promise<PayrollRecord[]>;
   createPayroll(input: CreatePayrollInput): Promise<PayrollRecord>;
   listPaymentRecipients(kind?: string): Promise<PaymentRecipient[]>;
+  listUsRecipients(): Promise<PaymentRecipient[]>;
+  createUsRecipient(input: CreatePaymentRecipientInput): Promise<void>;
+  pageUsTransfers(page: PageRequest): Promise<ListPage<UsTransferRecord>>;
+  createUsTransfer(input: CreateUsTransferInput, actor: string): Promise<void>;
   createPaymentRecipient(input: CreatePaymentRecipientInput): Promise<PaymentRecipient>;
   listReceipts(): Promise<ReceiptRequestRecord[]>;
   createReceipt(input: CreateReceiptRequestInput, actor: string): Promise<ReceiptRequestRecord>;

@@ -9,6 +9,21 @@ import type { Role } from "@/types/role";
 import { getBreadcrumbs } from "@/config/navigation";
 import { isImplemented } from "@/config/modules";
 
+test("Kế toán Mỹ có hai tiểu mục riêng ngay sau Kế toán", () => {
+  const children = ["/ke-toan-my/xac-nhan-tien-ve", "/ke-toan-my/chuyen-tien"];
+  for (const role of Object.keys(roleConfig) as Role[]) {
+    const items = navigationForRole(role).flatMap((group) => group.items);
+    const allowed = ["admin", "ban-gd", "ke-toan", "van-hanh"].includes(role);
+    const index = items.findIndex((item) => item.href === "/ke-toan-my");
+    assert.equal(index >= 0, allowed, role);
+    for (const href of children) assert.equal(canAccess(role, href), allowed, role);
+    if (!allowed) continue;
+    assert.equal(items[index - 1]?.href, "/ke-toan");
+    assert.deepEqual(items[index].children?.map((item) => item.href), children);
+    assert.ok(children.every(isImplemented));
+  }
+});
+
 test("Customer data appears under each sales team's own menu and breadcrumb", () => {
   for (const [role, bases] of [
     ["sale-global", ["/sale-global"]],

@@ -105,6 +105,25 @@ export class KeToanController {
     res.status(201).json({ recipient: await this.keToan.createPaymentRecipient(req.body) });
   };
 
+  listUsRecipients = async (_req: Request, res: Response) => {
+    res.json({ recipients: await this.keToan.listUsRecipients() });
+  };
+
+  createUsRecipient = async (req: Request, res: Response) => {
+    await this.keToan.createUsRecipient(req.body);
+    res.status(204).end();
+  };
+
+  listUsTransfers = async (req: Request, res: Response) => {
+    const result = await this.keToan.pageUsTransfers(readPagination(req));
+    res.json({ transfers: result.rows, pagination: result.pagination });
+  };
+
+  createUsTransfer = async (req: Request, res: Response) => {
+    await this.keToan.createUsTransfer(req.body, actorName(req));
+    res.status(204).end();
+  };
+
   listReceipts = async (_req: Request, res: Response) => {
     res.status(200).json({ receipts: await this.keToan.listReceipts() });
   };

@@ -22,13 +22,21 @@ import { useListData } from "./list-query";
 const imageOptions = { maxEdge: 900, quality: 0.8, maxChars: 400_000 } as const;
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("vi-VN") : "—");
 
-function BillPicker({ images, onChange, label }: { images: string[]; onChange: (images: string[]) => void; label: string }) {
+function BillPicker({ images, onChange, label, uploading, onUploadingChange }: {
+  images: string[];
+  onChange: (images: string[]) => void;
+  label: string;
+  uploading: boolean;
+  onUploadingChange: (value: boolean) => void;
+}) {
   const [error, setError] = useState<string>();
   const pick = async (files: FileList | null) => {
-    if (!files?.length) return;
+    if (!files?.length || uploading) return;
     setError(undefined);
+    onUploadingChange(true);
     try { onChange([...images, ...await uploadImageFiles(Array.from(files).slice(0, 10 - images.length), imageOptions)]); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Không tải được ảnh"); }
+    finally { onUploadingChange(false); }
   };
   return (
     <div className="space-y-2 sm:col-span-2">
@@ -38,12 +46,13 @@ function BillPicker({ images, onChange, label }: { images: string[]; onChange: (
           <span key={src} className="relative">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={src} alt={`Bill ${index + 1}`} className="h-20 w-20 rounded border object-cover" />
-            <button type="button" aria-label={`Xóa ảnh ${index + 1}`} className="absolute -right-1 -top-1 rounded-full bg-background p-0.5 shadow" onClick={() => onChange(images.filter((item) => item !== src))}><X className="size-3" aria-hidden /></button>
+            <button type="button" disabled={uploading} aria-label={`Xóa ảnh ${index + 1}`} className="absolute -right-1 -top-1 rounded-full bg-background p-0.5 shadow" onClick={() => onChange(images.filter((item) => item !== src))}><X className="size-3" aria-hidden /></button>
           </span>
         ))}
       </div>
-      <input type="file" accept="image/*" multiple aria-label={label} onChange={(event) => { void pick(event.target.files); event.target.value = ""; }} />
-      {error && <p className="text-sm text-danger">{error}</p>}
+      <input type="file" accept="image/*" multiple disabled={uploading || images.length >= 10} aria-label={label} onChange={(event) => { void pick(event.target.files); event.target.value = ""; }} />
+      {uploading && <p role="status" className="text-sm text-muted-foreground">Đang tải ảnh…</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
   );
 }
@@ -54,6 +63,7 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
   const [amount, setAmount] = useState<number | null>(null);
   const [currency, setCurrency] = useState("USD");
   const [billImages, setBillImages] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const submit = async () => {
@@ -64,7 +74,7 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
     catch (cause) { setError(cause instanceof ApiError ? cause.message : "Không gửi được đề nghị"); setSaving(false); }
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !saving && !uploading && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Đề nghị xác nhận tiền về</DialogTitle>
@@ -77,12 +87,12 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
           <Field label="Loại tiền" htmlFor="rc-currency">
             <NativeSelect id="rc-currency" value={currency} onChange={(event) => setCurrency(event.target.value)}>{quoteCurrencies.map((code) => <option key={code} value={code}>{code}</option>)}</NativeSelect>
           </Field>
-          <BillPicker label="Bill chuyển tiền của khách" images={billImages} onChange={setBillImages} />
+          <BillPicker label="Bill chuyển tiền của khách" images={billImages} onChange={setBillImages} uploading={uploading} onUploadingChange={setUploading} />
         </div>
         {error && <InlineAlert>{error}</InlineAlert>}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}><X /> Hủy</Button>
-          <Button onClick={submit} disabled={saving}><Save aria-hidden /> {saving ? "Đang gửi…" : "Gửi đề nghị"}</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving || uploading}><X /> Hủy</Button>
+          <Button onClick={submit} disabled={saving || uploading}><Save aria-hidden /> {saving ? "Đang gửi…" : "Gửi đề nghị"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -91,6 +101,7 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
 
 function ConfirmDialog({ row, onClose, onSaved }: { row: ReceiptRequestRecord; onClose: () => void; onSaved: () => void }) {
   const [billImages, setBillImages] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [receivedAmount, setReceivedAmount] = useState<number | null>(row.amount);
   const [transferFee, setTransferFee] = useState<number | null>(0);
   const [feedback, setFeedback] = useState("");
@@ -104,22 +115,22 @@ function ConfirmDialog({ row, onClose, onSaved }: { row: ReceiptRequestRecord; o
     catch (cause) { setError(cause instanceof ApiError ? cause.message : "Không xác nhận được"); setSaving(false); }
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !saving && !uploading && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Xác nhận tiền về {row.code}</DialogTitle>
           <DialogDescription>{row.customerName} · {row.product} · khách báo {formatMoney(row.amount, row.currency)}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <BillPicker label="Chụp bill xác nhận" images={billImages} onChange={setBillImages} />
+          <BillPicker label="Chụp bill xác nhận" images={billImages} onChange={setBillImages} uploading={uploading} onUploadingChange={setUploading} />
           <Field label={`Số tiền thực nhận (${row.currency})`} htmlFor="rc-received" required><MoneyInput id="rc-received" value={receivedAmount} onValueChange={setReceivedAmount} fractionDigits={2} /></Field>
           <Field label={`Tiền phí chuyển tiền (${row.currency}, nếu có)`} htmlFor="rc-fee"><MoneyInput id="rc-fee" value={transferFee} onValueChange={setTransferFee} fractionDigits={2} /></Field>
           <Field label="Các phản hồi khác" htmlFor="rc-feedback" className="sm:col-span-2"><Textarea id="rc-feedback" rows={3} maxLength={1000} value={feedback} onChange={(event) => setFeedback(event.target.value)} /></Field>
         </div>
         {error && <InlineAlert>{error}</InlineAlert>}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}><X /> Hủy</Button>
-          <Button onClick={submit} disabled={saving}><Save aria-hidden /> {saving ? "Đang lưu…" : "Xác nhận đã nhận"}</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving || uploading}><X /> Hủy</Button>
+          <Button onClick={submit} disabled={saving || uploading}><Save aria-hidden /> {saving ? "Đang lưu…" : "Xác nhận đã nhận"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

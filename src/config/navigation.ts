@@ -146,6 +146,15 @@ export const navigation: NavGroup[] = [
         ],
       },
       {
+        title: "Kế toán Mỹ",
+        href: "/ke-toan-my",
+        icon: Wallet,
+        children: [
+          { title: "Đề nghị xác nhận tiền về", href: "/ke-toan-my/xac-nhan-tien-ve" },
+          { title: "Đề nghị chuyển tiền", href: "/ke-toan-my/chuyen-tien" },
+        ],
+      },
+      {
         title: "Khiếu nại",
         href: "/khieu-nai",
         icon: FileCheck2,

@@ -1,6 +1,6 @@
 import type { CreateInternalExpenseInput, CreateLedgerEntryInput, CreatePaymentRequestInput, CreatePayrollInput, CreateReceiptRequestInput, ConfirmReceiptInput, ReceiptRequestRecord, CreatePaymentRecipientInput, PaymentRecipient, CreateStatementInput, UpdatePayrollInput } from "@speego/shared";
 import type pg from "pg";
-import type { CashflowPeriod, ExpectedDatesInput, ListPage, PageRequest } from "@speego/shared";
+import type { CashflowPeriod, CreateUsTransferInput, ExpectedDatesInput, ListPage, PageRequest, UsTransferRecord } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import { PostgresLedgerRepository } from "./ledger.repository";
@@ -288,6 +288,45 @@ export class PostgresKeToanRepository implements KeToanRepository {
       [input.kind, input.name, input.accountNumber, input.bankName],
     );
     return result.rows[0]!;
+  }
+
+  async listUsRecipients(): Promise<PaymentRecipient[]> {
+    const result = await this.query<PaymentRecipient>(
+      `select ma as code, doi_tuong_nhan as kind, ten as name, so_tai_khoan as "accountNumber", ngan_hang as "bankName"
+         from ke_toan.danh_ba_nguoi_nhan_my order by ten, ngan_hang, ma`,
+    );
+    return result.rows;
+  }
+
+  async createUsRecipient(input: CreatePaymentRecipientInput): Promise<void> {
+    await this.query(
+      `insert into ke_toan.danh_ba_nguoi_nhan_my (doi_tuong_nhan, ten, so_tai_khoan, ngan_hang)
+       values ($1, $2, $3, $4) on conflict (doi_tuong_nhan, ten, so_tai_khoan, ngan_hang) do nothing`,
+      [input.kind, input.name, input.accountNumber, input.bankName],
+    );
+  }
+
+  async pageUsTransfers(page: PageRequest): Promise<ListPage<UsTransferRecord>> {
+    return queryPage<UsTransferRecord>(
+      { query: this.query.bind(this) },
+      `select id::text, ma_hien_thi as code, doi_tuong_nhan as kind, nguoi_nhan as name,
+              so_tai_khoan as "accountNumber", ngan_hang as "bankName", so_tien::float8 as amount,
+              tien_te as currency, noi_dung as content, phi_chuyen_tien::float8 as "transferFee",
+              nguoi_tao as "createdBy", tao_luc as "createdAt"
+         from ke_toan.de_nghi_chuyen_tien_my`,
+      [],
+      page,
+      { orderBy: '"createdAt" desc, id desc' },
+    );
+  }
+
+  async createUsTransfer(input: CreateUsTransferInput, actor: string): Promise<void> {
+    await this.query(
+      `insert into ke_toan.de_nghi_chuyen_tien_my
+         (doi_tuong_nhan, nguoi_nhan, so_tai_khoan, ngan_hang, so_tien, tien_te, noi_dung, phi_chuyen_tien, nguoi_tao)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [input.kind, input.name, input.accountNumber, input.bankName, input.amount, input.currency, input.content, input.transferFee, actor],
+    );
   }
 
   async listReceipts(): Promise<ReceiptRequestRecord[]> {

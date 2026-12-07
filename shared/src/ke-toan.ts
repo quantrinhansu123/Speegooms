@@ -249,6 +249,15 @@ export const createPaymentRecipientSchema = z.object({
 export type CreatePaymentRecipientInput = z.infer<typeof createPaymentRecipientSchema>;
 export type PaymentRecipient = CreatePaymentRecipientInput & { code: string };
 
+export const createUsTransferSchema = createPaymentRecipientSchema.extend({
+  amount: money.positive("Số tiền phải lớn hơn 0").multipleOf(0.01, "Số tiền có tối đa 2 chữ số thập phân"),
+  currency: quoteCurrencySchema.default("USD"),
+  content: z.string().trim().min(1, "Nhập nội dung chuyển tiền").max(500),
+  transferFee: money.min(0, "Phí chuyển tiền không được âm").multipleOf(0.01, "Phí có tối đa 2 chữ số thập phân").default(0),
+});
+export type CreateUsTransferInput = z.infer<typeof createUsTransferSchema>;
+export type UsTransferRecord = CreateUsTransferInput & { id: string; code: string; createdAt: string; createdBy: string };
+
 const billImages = z.array(z.string().trim().url().max(2000)).min(1, "Đính kèm ít nhất một ảnh bill").max(10, "Tối đa 10 ảnh");
 
 /** VN gửi đề nghị xác nhận tiền về. */
