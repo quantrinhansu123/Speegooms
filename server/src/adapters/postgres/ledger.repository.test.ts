@@ -49,6 +49,9 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     const removable = await repository.createLedger(input);
     await repository.deleteLedger(removable.id);
     assert.equal((await repository.listLedger()).some(row => row.id === removable.id), false);
+    const cashflowEntry = (await repository.cashflow("day", input.date, input.date))
+      .flatMap(row => row.accounts.flatMap(account => account.entries)).find(row => row.id === entry.id);
+    assert.deepEqual([cashflowEntry?.currency, cashflowEntry?.originalAmount, cashflowEntry?.amount], ["USD", 100, 2600000]);
 
     await client.query(`insert into crm.hop_dong (ma_hien_thi, ten_khach_hang, tao_luc)
       select 'HD-ACC-FIXTURE-' || n, case when n <= 2 then 'Đặng Minh Test' else 'Other customer' end,
@@ -115,7 +118,7 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     assert.equal(nextDayCashflow.income, 200);
     assert.equal(nextDayCashflow.expense, 0);
     assert.deepEqual(nextDayCashflow.accounts[0].entries, [
-      { id: internalIncome.id, date: "2099-11-01", kind: "THU", category: "THU_NOI_BO", content: "Tiền thừa", amount: 200 },
+      { id: internalIncome.id, date: "2099-11-01", kind: "THU", category: "THU_NOI_BO", content: "Tiền thừa", amount: 200, originalAmount: 200, currency: "VND" },
     ]);
     const bankInput = createLedgerEntrySchema.parse({ ...internalInput, category: "CHI_NGAN_HANG" });
     const bankEntry = await repository.createLedger({ ...bankInput, bankAccount: "Test Ledger Account 000123" });

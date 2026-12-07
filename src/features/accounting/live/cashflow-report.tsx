@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TableHScroll } from "@/features/crm/live/table-h-scroll";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, formatMoneyGrouped } from "@/lib/format";
 import { FinanceSummary } from "./finance-summary";
 import { accountPairKey } from "./ledger-account-details";
 import { useListData } from "./list-query";
@@ -41,6 +41,21 @@ const money = (value: number) => formatMoney(value, "VND");
 const right = "whitespace-nowrap px-2.5 py-2 text-right tabular-nums";
 const accountName = (account: string | null) => account ?? "Chưa ghi nhận";
 type LedgerKind = typeof ledgerKinds[number];
+type Entry = CashflowRow["accounts"][number]["entries"][number];
+
+function foreignTotals(entries: readonly Entry[] = []) {
+  const totals = { THU: new Map<string, number>(), CHI: new Map<string, number>() };
+  for (const { currency, originalAmount, kind } of entries) {
+    if (!currency || currency === "VND" || originalAmount == null) continue;
+    const cents = totals[kind];
+    cents.set(currency, (cents.get(currency) ?? 0) + Math.round(originalAmount * 100));
+  }
+  return totals;
+}
+
+function ForeignAmount({ cents, currency }: { cents: number; currency: string }) {
+  return <div className="text-xs text-muted-foreground">{formatMoneyGrouped(cents / 100)} {currency}</div>;
+}
 
 export function CashflowReport() {
   const [period, setPeriod] = useState<CashflowPeriod>("month");
@@ -75,7 +90,7 @@ export function CashflowReport() {
   }
 
   return <>
-    <PageHeader title="Báo cáo dòng tiền" description="Tổng hợp thu, chi thực tế từ Thu chi & đối soát và Thu chi nội bộ trong Lương & chi phí nội bộ. Số tiền quy đổi sang VND." />
+    <PageHeader title="Báo cáo dòng tiền" description="Tổng hợp thu, chi thực tế từ Thu chi & đối soát và Thu chi nội bộ trong Lương & chi phí nội bộ. Ngoại tệ gốc hiển thị dưới số tiền quy đổi VND." />
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="flex flex-wrap items-end gap-3 [&_label]:block">
         <Field label="Xem theo" htmlFor="cashflow-period">
@@ -133,6 +148,7 @@ export function CashflowReport() {
           const fromName = accountName(account.fromAccount);
           const toName = accountName(account.toAccount);
           const contents = [...new Set(account.entries?.map((entry) => entry.content?.trim()).filter(Boolean))];
+          const foreign = foreignTotals(account.entries);
           return <Fragment key={key}>
             <tr className="border-b">
               <td className="px-2.5 py-2 wrap-anywhere">{fromName}</td>
@@ -140,8 +156,12 @@ export function CashflowReport() {
               <td className="px-2.5 py-2 wrap-anywhere">
                 {contents.length > 0 ? contents.map((content) => <div key={content}>{content}</div>) : "—"}
               </td>
-              <td className={right}>{money(account.income)}</td>
-              <td className={right}>{money(account.expense)}</td>
+              <td className={right}>{money(account.income)}
+                {[...foreign.THU].map(([currency, cents]) => <ForeignAmount key={currency} cents={cents} currency={currency} />)}
+              </td>
+              <td className={right}>{money(account.expense)}
+                {[...foreign.CHI].map(([currency, cents]) => <ForeignAmount key={currency} cents={cents} currency={currency} />)}
+              </td>
               <td className={`${right} font-medium`}>{money(account.income - account.expense)}</td>
               <td className="px-2.5 py-2">
                 <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}>
@@ -161,14 +181,19 @@ export function CashflowReport() {
                     </tr></thead>
                     <tbody className="divide-y">
                       {!account.entries?.length && <tr><td colSpan={6} className="px-3 py-2 text-muted-foreground">Chưa có chi tiết giao dịch.</td></tr>}
-                      {account.entries?.map((entry) => <tr key={entry.id}>
-                        <td className="whitespace-nowrap px-2.5 py-2">{dmy(entry.date)}</td>
-                        <td className="px-2.5 py-2">{ledgerCategoryLabels[entry.category]}</td>
-                        <td className="max-w-48 px-2.5 py-2 wrap-anywhere">{fromName}</td>
-                        <td className="max-w-48 px-2.5 py-2 wrap-anywhere">{toName}</td>
-                        <td className={right}>{entry.kind === "THU" ? money(entry.amount) : "—"}</td>
-                        <td className="whitespace-nowrap px-2.5 py-2 text-left tabular-nums">{entry.kind === "CHI" ? money(entry.amount) : "—"}</td>
-                      </tr>)}
+                      {account.entries?.map((entry) => {
+                        const foreign = entry.currency && entry.currency !== "VND" && entry.originalAmount != null
+                          ? <ForeignAmount cents={Math.round(entry.originalAmount * 100)} currency={entry.currency} />
+                          : null;
+                        return <tr key={entry.id}>
+                          <td className="whitespace-nowrap px-2.5 py-2">{dmy(entry.date)}</td>
+                          <td className="px-2.5 py-2">{ledgerCategoryLabels[entry.category]}</td>
+                          <td className="max-w-48 px-2.5 py-2 wrap-anywhere">{fromName}</td>
+                          <td className="max-w-48 px-2.5 py-2 wrap-anywhere">{toName}</td>
+                          <td className={right}>{entry.kind === "THU" ? <>{money(entry.amount)}{foreign}</> : "—"}</td>
+                          <td className="whitespace-nowrap px-2.5 py-2 text-left tabular-nums">{entry.kind === "CHI" ? <>{money(entry.amount)}{foreign}</> : "—"}</td>
+                        </tr>;
+                      })}
                     </tbody>
                   </table>
                 </div>
