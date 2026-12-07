@@ -24,13 +24,32 @@ test("Kế toán Mỹ có hai tiểu mục riêng ngay sau Kế toán", () => {
   }
 });
 
+test("Sale Mỹ appears immediately below Sale Global with the same workflow links and permissions", () => {
+  for (const role of Object.keys(roleConfig) as Role[]) {
+    const items = navigationForRole(role).flatMap((group) => group.items);
+    const globalIndex = items.findIndex((item) => item.href === "/sale-global");
+    const usIndex = items.findIndex((item) => item.href === "/sale-my");
+    assert.equal(usIndex >= 0, globalIndex >= 0, role);
+    if (usIndex < 0) continue;
+    assert.equal(usIndex, globalIndex + 1, role);
+    const globalSections = items[globalIndex].children ?? [];
+    const usSections = items[usIndex].children?.filter((section) => section.href !== "/sale-my") ?? [];
+    assert.deepEqual(usSections, globalSections.map((section) => ({ ...section, href: section.href.replace("/sale-global", "/sale-my") })));
+    for (const section of usSections) {
+      assert.ok(isImplemented(section.href));
+      assert.deepEqual(getBreadcrumbs(section.href).slice(1).map((crumb) => crumb.href), ["/sale-my", section.href]);
+    }
+  }
+  assert.equal(canAccess("sale-vn", "/sale-my/mess"), false);
+});
+
 test("Customer data appears under each sales team's own menu and breadcrumb", () => {
   for (const [role, bases] of [
-    ["sale-global", ["/sale-global"]],
+    ["sale-global", ["/sale-global", "/sale-my"]],
     ["sale-vn", ["/sale-viet-nam"]],
     ["sale-intern", ["/sale-viet-nam"]],
-    ["admin", ["/sale-viet-nam", "/sale-global"]],
-    ["ban-gd", ["/sale-viet-nam", "/sale-global"]],
+    ["admin", ["/sale-viet-nam", "/sale-global", "/sale-my"]],
+    ["ban-gd", ["/sale-viet-nam", "/sale-global", "/sale-my"]],
   ] as const) {
     const items = navigationForRole(role).flatMap((group) => group.items);
     const links = items.flatMap((item) => item.children ?? []).filter((item) => item.title === "Data khách hàng");

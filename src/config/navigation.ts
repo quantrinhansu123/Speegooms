@@ -19,6 +19,14 @@ import {
 } from "lucide-react";
 import type { NavGroup } from "@/types/navigation";
 
+const globalSalesSections = [
+  { title: "Mess", path: "mess" },
+  { title: "Khách tiềm năng", path: "tiem-nang" },
+  { title: "Báo giá (RFQ)", path: "rfq" },
+  { title: "Hợp đồng", path: "hop-dong" },
+  { title: "Data khách hàng", path: "data-lanh" },
+];
+
 /**
  * Cấu trúc module theo sơ đồ tổ chức SpeeGo (cơ cấu Ban GĐ 27/10/2026).
  * Thêm phòng/nhóm mới tại đây; Sidebar và Breadcrumb tự cập nhật.
@@ -80,13 +88,15 @@ export const navigation: NavGroup[] = [
         title: "Sale Global",
         href: "/sale-global",
         icon: Globe2,
+        children: globalSalesSections.map(({ title, path }) => ({ title, href: `/sale-global/${path}` })),
+      },
+      {
+        title: "Sale Mỹ",
+        href: "/sale-my",
+        icon: Globe2,
         children: [
-          { title: "Mess", href: "/sale-global/mess" },
-          { title: "Khách tiềm năng", href: "/sale-global/tiem-nang" },
-          { title: "Báo giá (RFQ)", href: "/sale-global/rfq" },
-          { title: "Hợp đồng", href: "/sale-global/hop-dong" },
-          { title: "Sale Mỹ", href: "/sale-global/sale-my" },
-          { title: "Data khách hàng", href: "/sale-global/data-lanh" },
+          { title: "Tổng quan Sale Mỹ", href: "/sale-my" },
+          ...globalSalesSections.map(({ title, path }) => ({ title, href: `/sale-my/${path}` })),
         ],
       },
       { title: "Báo cáo Sale", href: "/bao-cao-sale", icon: ChartNoAxesCombined },

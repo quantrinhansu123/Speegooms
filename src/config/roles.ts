@@ -120,6 +120,9 @@ export const roleConfig: Record<Role, RoleConfig> = {
 const TRACKING_HREF = /^\/theo-doi-bao-gia\/(vn|global)(\/|$)/;
 
 export function canAccess(role: Role, href: string): boolean {
+  if (href === "/sale-my" || href.startsWith("/sale-my/")) {
+    return canAccess(role, `/sale-global${href.slice("/sale-my".length)}`);
+  }
   if (href === "/tai-khoan") return true;
   if (href === "/bao-cao-sale") return canViewSalesReport(role) || role === "ke-toan";
   if (href === "/giao-muc-tieu") return manageableTargetDepartments(role).length > 0;
