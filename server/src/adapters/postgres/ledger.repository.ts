@@ -2,7 +2,7 @@ import { isBankLedgerCategory, ledgerMatchesStatement } from "@speego/shared";
 import type pg from "pg";
 import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
-import { ledgerDateColumn, ledgerOffsetCondition, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
+import { ledgerDateColumn, ledgerOffsetCondition, ledgerScopeCondition, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
 import type { CreateLedgerEntryInput, CreateStatementInput } from "@speego/shared";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import type { LedgerOrderOption, LedgerRecord, StatementRecord } from "../../repositories/ke-toan.repository";
@@ -229,9 +229,10 @@ export class PostgresLedgerRepository {
     } catch (cause) { databaseError(cause); }
   }
 
-  async listLedgerCounterparties(): Promise<string[]> {
+  /** Đối tượng của đúng loại sổ đang xem (ngân hàng, đối trừ, nội bộ hoặc sổ chính). */
+  async listLedgerCounterparties(scope: { bank?: boolean; offset?: boolean; internal?: boolean } = {}): Promise<string[]> {
     try {
-      const result = await this.pool.query<{ name: string }>(`select distinct doi_tuong as name from ke_toan.so_thu_chi where doi_tuong <> '' order by 1`);
+      const result = await this.pool.query<{ name: string }>(`select distinct l.doi_tuong as name from ke_toan.so_thu_chi l where l.doi_tuong <> '' and ${ledgerScopeCondition(scope)} order by 1`);
       return result.rows.map(row => row.name);
     } catch (cause) { databaseError(cause); }
   }

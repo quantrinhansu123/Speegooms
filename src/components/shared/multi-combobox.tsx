@@ -17,8 +17,7 @@ export function MultiCombobox({ id, options, value, onChange, placeholder = "Ch�
   const summary = value.length === 0 ? placeholder : value.length === 1 ? value[0] : `Đã chọn ${value.length} · ${value[0]}…`;
   return (
     <Combobox.Root multiple items={options} value={value} onValueChange={(next) => onChange(next as string[])}>
-      <Combobox.Trigger id={id} className={cn("flex h-9 w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 text-left text-sm",
-        value.length === 0 && "text-muted-foreground")}>
+      <Combobox.Trigger id={id} className={cn("flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input bg-surface px-3 text-left text-sm")}>
         <span className="truncate">{summary}</span>
         <ChevronDown className="size-4 shrink-0" aria-hidden />
       </Combobox.Trigger>

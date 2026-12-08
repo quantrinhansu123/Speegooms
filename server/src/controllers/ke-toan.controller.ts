@@ -14,8 +14,9 @@ function actorName(req: Request): string {
 export class KeToanController {
   constructor(private readonly keToan: KeToanService) {}
 
-  listLedgerCounterparties = async (_req: Request, res: Response) => {
-    res.status(200).json({ counterparties: await this.keToan.listLedgerCounterparties() });
+  listLedgerCounterparties = async (req: Request, res: Response) => {
+    const scope = String(req.query.scope ?? "");
+    res.status(200).json({ counterparties: await this.keToan.listLedgerCounterparties({ bank: scope === "bank", offset: scope === "offset", internal: scope === "internal" }) });
   };
 
   listReceivingAccounts = async (_req: Request, res: Response) => {

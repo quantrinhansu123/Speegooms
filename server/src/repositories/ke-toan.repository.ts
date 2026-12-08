@@ -121,7 +121,7 @@ export interface KeToanRepository {
   pagePayroll(search: PayrollListSearch, page: PageRequest): Promise<ListPage<PayrollRecord>>;
   pageExpenses(search: ExpenseListSearch, page: PageRequest): Promise<ListPage<InternalExpenseRecord>>;
   listReceivingAccounts(): Promise<string[]>;
-  listLedgerCounterparties(): Promise<string[]>;
+  listLedgerCounterparties(scope?: { bank?: boolean; offset?: boolean; internal?: boolean }): Promise<string[]>;
   createReceivingAccount(name: string): Promise<string>;
   listLedger(): Promise<LedgerRecord[]>;
   listStatements(): Promise<StatementRecord[]>;

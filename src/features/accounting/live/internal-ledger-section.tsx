@@ -21,7 +21,7 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
   const query = { ...filters.applied, scope: bank ? "bank" : offset ? "offset" : "internal" };
   const ledger = useListData<LedgerEntry>("/api/ke-toan/ledger", "entries", query, `Không tải được ${label}`, true);
   const accounts = useListData<string>("/api/ke-toan/receiving-accounts", "accounts", {}, "Không tải được tài khoản nhận", false, canWrite);
-  const counterparties = useListData<string>("/api/ke-toan/ledger-counterparties", "counterparties", {}, "Không tải được danh sách đối tượng");
+  const counterparties = useListData<string>("/api/ke-toan/ledger-counterparties", "counterparties", { scope: query.scope }, "Không tải được danh sách đối tượng");
   const [editing, setEditing] = useState<LedgerEntry | "new" | null>(null);
   const [notice, setNotice] = useState(false);
   const columns = [
