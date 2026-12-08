@@ -15,7 +15,9 @@ export function MultiCombobox({ id, options, value, onChange, placeholder = "Ch�
   emptyText?: string;
 }) {
   const summary = value.length === 0 ? placeholder : value.length === 1 ? value[0] : `Đã chọn ${value.length} · ${value[0]}…`;
+  // Một thẻ bọc duy nhất: Field dùng space-y nên các thẻ phụ của Combobox (ô ẩn) sẽ làm ô cao hơn các ô khác cùng hàng.
   return (
+    <div>
     <Combobox.Root multiple items={options} value={value} onValueChange={(next) => onChange(next as string[])}>
       <Combobox.Trigger id={id} className={cn("flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input bg-surface px-3 text-left text-sm")}>
         <span className="truncate">{summary}</span>
@@ -41,5 +43,6 @@ export function MultiCombobox({ id, options, value, onChange, placeholder = "Ch�
         </Combobox.Positioner>
       </Combobox.Portal>
     </Combobox.Root>
+    </div>
   );
 }
