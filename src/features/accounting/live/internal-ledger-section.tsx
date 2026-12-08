@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { InlineAlert } from "@/components/shared/form-fields";
+import { Field, InlineAlert } from "@/components/shared/form-fields";
+import { MultiCombobox } from "@/components/shared/multi-combobox";
 import { ServerPagination } from "@/components/shared/server-pagination";
 import { Button } from "@/components/ui/button";
 import { departmentLabels } from "@/config/departments";
@@ -16,10 +17,11 @@ import { listQuery, useListData } from "./list-query";
 
 export function InternalLedgerSection({ canWrite, offset = false, bank = false }: { canWrite: boolean; offset?: boolean; bank?: boolean }) {
   const label = bank ? "thu chi ngân hàng" : offset ? "đối trừ nội bộ" : "thu chi nội bộ";
-  const filters = useAppliedSearch({ q: "", from: "", to: "", kind: "" });
+  const filters = useAppliedSearch({ q: "", from: "", to: "", kind: "", counterparty: "" });
   const query = { ...filters.applied, scope: bank ? "bank" : offset ? "offset" : "internal" };
   const ledger = useListData<LedgerEntry>("/api/ke-toan/ledger", "entries", query, `Không tải được ${label}`, true);
   const accounts = useListData<string>("/api/ke-toan/receiving-accounts", "accounts", {}, "Không tải được tài khoản nhận", false, canWrite);
+  const counterparties = useListData<string>("/api/ke-toan/ledger-counterparties", "counterparties", {}, "Không tải được danh sách đối tượng");
   const [editing, setEditing] = useState<LedgerEntry | "new" | null>(null);
   const [notice, setNotice] = useState(false);
   const columns = [
@@ -49,6 +51,10 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
       onQ={(value) => filters.set("q", value)} onFrom={(value) => filters.set("from", value)} onTo={(value) => filters.set("to", value)}
       onSearch={filters.search} onReset={filters.reset} activeCount={filters.activeCount} dateLabel="Ngày ghi sổ"
       searchPlaceholder={bank ? "Tìm hạng mục, nội dung, đối tượng hoặc tài khoản…" : "Tìm hạng mục, nội dung hoặc đối tượng…"}>
+      <Field label="Đối tượng" htmlFor="internal-counterparty-filter">
+        <MultiCombobox id="internal-counterparty-filter" options={counterparties.rows} placeholder="Tất cả đối tượng" searchPlaceholder="Tìm đối tượng…"
+          value={filters.draft.counterparty ? filters.draft.counterparty.split("|") : []} onChange={(names) => filters.set("counterparty", names.join("|"))} />
+      </Field>
       <FilterSelect id="internal-kind-filter" label="Loại" value={filters.draft.kind} onChange={(value) => filters.set("kind", value)} options={[["THU", "Thu"], ["CHI", "Chi"]]} />
     </ListSearchBar>
     <TableHScroll>
