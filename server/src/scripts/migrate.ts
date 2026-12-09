@@ -96,12 +96,19 @@ const files = [
   "080_muc_tieu_ma_chi_tieu.sql",
   "081_mess_dia_chi.sql",
   "082_freight_rate_settings.sql",
+  "082_muc_tieu_loai_tu_tao.sql",
+  "083_de_nghi_thanh_toan_ngan_hang.sql",
   "084_xac_nhan_tien_ve.sql",
+  "085_hop_dong_ho_so.sql",
+  "086_thu_chi_noi_dung.sql",
+  "087_doi_tru_noi_bo.sql",
   "087_hop_dong_tai_lieu_ke_toan.sql",
+  "088_ngay_du_thu_chi.sql",
   "089_thu_chi_ngan_hang.sql",
   "090_tai_khoan_so_ngan_hang.sql",
   "091_ke_toan_my.sql",
   "092_xac_nhan_chuyen_tien_my.sql",
+  "093_thu_chi_anh_bill.sql",
 ];
 
 await client.connect();
