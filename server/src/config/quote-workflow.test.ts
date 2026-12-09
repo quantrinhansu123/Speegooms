@@ -865,12 +865,13 @@ test("contract amounts keep only the entered currency, not rate-converted column
   ]);
 });
 
-test("accounting must enter a positive amount for every confirmation", () => {
-  for (const amount of [undefined, null, 0, -1, Number.NaN]) {
+test("accounting must enter a non-negative amount for every confirmation (zero is allowed)", () => {
+  for (const amount of [undefined, null, -1, Number.NaN]) {
     assert.equal(accountingContractSchema.safeParse({ accountingStatus: "DA_HOAN_THANH_COC", confirmations: [{ amount, note: "", images: [] }] }).success, false);
   }
   assert.equal(accountingContractSchema.safeParse({ accountingStatus: "DA_HOAN_THANH_COC", confirmations: [] }).success, false);
   assert.equal(accountingContractSchema.safeParse({ accountingStatus: "DA_HOAN_THANH_COC", confirmations: [{ amount: 500, note: "", images: [] }] }).success, true);
+  assert.equal(accountingContractSchema.safeParse({ accountingStatus: "DA_HOAN_THANH_COC", confirmations: [{ amount: 0, note: "", images: [] }] }).success, true);
 });
 
 test("contract source desk survives every contract view on both lanes, including missing sources", async () => {

@@ -9,6 +9,7 @@ test("potential list includes the latest quote status from each desk", async () 
   const pool = {
     query: async (sql: string) => {
       queries.push(sql);
+      if (sql.includes("trang_thai_hop_dong = 'DA_TAO'")) return { rows: [] };
       if (sql.includes("select distinct on (potential_id, desk)")) return { rows: [
         { potential_id: "lead-1", desk: "sourcing", status: "DA_CO_BAO_GIA" },
         { potential_id: "lead-1", desk: "logistics", status: "CHUA_CO_BAO_GIA_LAI" },
@@ -18,7 +19,7 @@ test("potential list includes the latest quote status from each desk", async () 
   } as unknown as pg.Pool;
   const repository = new PostgresCrmRepository(pool);
   const rows = await repository.listPotentials("vn", { q: "", from: "", to: "", source: "", potential: "", customerKind: "", customerType: "" });
-  assert.equal(queries.length, 2);
+  assert.equal(queries.length, 3); // danh sách, trạng thái báo giá, hợp đồng đã tạo
   assert.equal(rows[0]?.sourcingQuoteStatus, "DA_CO_BAO_GIA");
   assert.equal(rows[0]?.logisticsQuoteStatus, "CHUA_CO_BAO_GIA_LAI");
 });
@@ -32,6 +33,7 @@ const order = quoteOrderSchema.parse({
 async function potentialWith(patch: Record<string, unknown>, lane: CrmLane = "vn") {
   const pool = {
     query: async (sql: string) => {
+      if (sql.includes("trang_thai_hop_dong = 'DA_TAO'")) return { rows: [] };
       if (sql.includes("select distinct on (potential_id, desk)")) return { rows: [] };
       const suffix = lane === "vn" ? "viet_nam" : "global";
       assert.ok(sql.includes(`left join crm.bao_gia_logistics_${suffix}`));
