@@ -90,6 +90,8 @@ export const createLedgerEntrySchema = z.object({
   reference: z.string().trim().max(120).optional(),
   receivingAccount: receivingAccountNameSchema.nullable().optional(),
   bankAccount: z.string().trim().min(1).max(200).nullable().optional(),
+  /** Ảnh bill chi/thu tiền (đường dẫn HTTPS từ bước tải ảnh). */
+  billImages: z.array(z.string().trim().url().max(2000).startsWith("https://", "Ảnh bill phải dùng HTTPS")).max(10, "Tối đa 10 ảnh bill").optional(),
   transactionDate: ledgerDay.nullable().optional(),
   department: z.string().trim().min(1).max(120).nullable().optional(),
   item: z.string().trim().min(1).max(120).nullable().optional(),

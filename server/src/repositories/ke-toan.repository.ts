@@ -81,6 +81,7 @@ export interface LedgerRecord {
   reference: string | null;
   receivingAccount: string | null;
   bankAccount: string | null;
+  billImages: string[];
   transactionDate: string | null;
   department: string | null;
   item: string | null;

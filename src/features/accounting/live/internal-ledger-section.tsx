@@ -11,6 +11,7 @@ import { FilterSelect, ListSearchBar, useAppliedSearch } from "@/features/crm/li
 import { TableHScroll } from "@/features/crm/live/table-h-scroll";
 import { fetchListPages } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
+import { BillThumbnails } from "./bill-picker";
 import { LedgerExcelActions } from "./ledger-excel-actions";
 import { EntryDialog, type LedgerEntry } from "./ledger-live-view";
 import { listQuery, useListData } from "./list-query";
@@ -27,6 +28,7 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
   const columns = [
     "Ngày ghi sổ", "Loại", "Phòng ban", "Hạng mục", "Nội dung",
     ...(bank ? ["Số tiền", "Đối tượng", "Tài khoản đi", "Tài khoản đến"] : ["Đối tượng", "Số tiền", "Tài khoản", "Đối soát"]),
+    "Bill",
     ...(canWrite ? ["Thao tác"] : []),
   ];
 
@@ -77,6 +79,7 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
               {bank ? <td className="px-3 py-3">{row.bankAccount ?? "—"}</td> : amount}
               <td className="px-3 py-3">{row.receivingAccount ?? "—"}</td>
               {!bank && <td className="px-3 py-3">{row.reconciled ? "Đã đối soát" : "Chờ đối soát"}</td>}
+              <td className="px-3 py-3">{row.billImages?.length ? <BillThumbnails images={row.billImages} /> : "—"}</td>
               {canWrite && <td className="px-3 py-3">{!row.reconciled && <Button variant="ghost" size="sm" onClick={() => { setNotice(false); setEditing(row); }}>Sửa</Button>}</td>}
             </tr>;
           })}

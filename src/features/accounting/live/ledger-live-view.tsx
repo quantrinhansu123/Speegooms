@@ -26,6 +26,7 @@ import { canPerform } from "@/config/permissions";
 import { departmentLabels, departmentOptions } from "@/config/departments";
 import { ApiError, api, fetchListPages } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
+import { BillPicker, useBillImages } from "./bill-picker";
 import { listQuery, useListData } from "./list-query";
 import { LedgerExcelActions } from "./ledger-excel-actions";
 import { LedgerOrderSelect, type LedgerOrder } from "./ledger-order-select";
@@ -37,6 +38,7 @@ export type LedgerEntry = {
   reconciled: boolean; statementId: string | null;
   receivingAccount: string | null; transactionDate: string | null;
   bankAccount: string | null;
+  billImages?: string[];
   department: string | null; item: string | null; content: string | null;
 };
 type Statement = {
@@ -76,6 +78,7 @@ export function EntryDialog({
   const [transactionDate, setTransactionDate] = useState(entry ? entry.transactionDate ?? "" : isInternal ? today() : "");
   const [receivingAccount, setReceivingAccount] = useState(entry?.receivingAccount ?? "");
   const [bankAccount, setBankAccount] = useState(entry?.bankAccount ?? "");
+  const bill = useBillImages(entry?.billImages ?? []);
   const [addingAccount, setAddingAccount] = useState(false);
   const [accountName, setAccountName] = useState("");
   const [savingAccount, setSavingAccount] = useState(false);
@@ -97,6 +100,7 @@ export function EntryDialog({
       currency, exchangeRate: currency === "VND" ? 1 : exchangeRate, reference, description,
       ...(isInternal ? { department, item, content } : mode === "ledger" ? { content: content.trim() || null } : {}),
       ...(isBank ? { bankAccount: bankAccount.trim() || null } : {}),
+      ...(isInternal ? { billImages: bill.images } : {}),
       transactionDate: transactionDate || null, receivingAccount: receivingAccount || null };
     const parsed = mode === "ledger"
       ? createLedgerEntrySchema.safeParse(raw)
@@ -115,7 +119,7 @@ export function EntryDialog({
   };
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving && !savingAccount) onClose(); }}>
-    <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+    <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl" onPaste={isInternal && mode === "ledger" && !saving ? bill.paste : undefined}>
       <DialogHeader><DialogTitle>{isInternal
         ? `${entry ? "Sửa" : "Nhập"} ${isBank ? "thu chi ngân hàng" : isOffset ? "đối trừ nội bộ" : "thu chi nội bộ"}`
         : entry ? "Sửa thu chi" : mode === "ledger" ? "Nhập mới thu chi" : "Nhập dòng sao kê"}</DialogTitle></DialogHeader>
@@ -186,6 +190,7 @@ export function EntryDialog({
           <p className="text-sm text-muted-foreground">Thành tiền VND</p>
           <p className="font-semibold">{amount != null && (currency === "VND" || (exchangeRate != null && exchangeRate > 0)) ? formatMoney(ledgerAmountVnd({ amount, currency, exchangeRate }), "VND") : "Nhập số tiền và tỷ giá"}</p>
         </div>
+        {isInternal && mode === "ledger" && <BillPicker bill={bill} label={kind === "CHI" ? "Ảnh bill chi tiền" : "Ảnh bill thu tiền"} pasteEnabled disabled={saving} />}
         {mode === "ledger" ? <>
           <Field label="Tài khoản đến" htmlFor="ledger-account" className="sm:col-span-2">
             <NativeSelect id="ledger-account" value={receivingAccount} onChange={event => setReceivingAccount(event.target.value)}>
@@ -209,7 +214,7 @@ export function EntryDialog({
       {error && <InlineAlert>{error}</InlineAlert>}
       <DialogFooter>
         <Button type="button" variant="outline" disabled={saving || savingAccount} onClick={onClose}>Hủy</Button>
-        <Button type="button" disabled={saving || savingAccount || addingAccount} onClick={() => void submit()}>{saving ? "Đang lưu…" : "Lưu"}</Button>
+        <Button type="button" disabled={saving || savingAccount || addingAccount || bill.uploading} onClick={() => void submit()}>{saving ? "Đang lưu…" : "Lưu"}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

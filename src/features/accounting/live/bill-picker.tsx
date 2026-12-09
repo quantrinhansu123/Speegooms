@@ -8,8 +8,8 @@ import { uploadImageFiles } from "@/lib/upload-image";
 const maxFiles = 10;
 const imageOptions = { maxEdge: 900, quality: 0.8, maxChars: 400_000 };
 
-export function useBillImages() {
-  const [images, setImages] = useState<string[]>([]);
+export function useBillImages(initial: string[] = []) {
+  const [images, setImages] = useState<string[]>(initial);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string>();
   const inFlight = useRef(false);
