@@ -1,0 +1,17 @@
+# VPS:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Không mở cổng ra ngoài; Caddy dùng chung của VPS (mạng speego_edge) proxy vào web:3000.
+# Tạo mạng 1 lần:  docker network create speego_edge
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+  web:
+    ports: !reset []
+    restart: unless-stopped
+    networks: [default, edge]
+  api:
+    restart: unless-stopped
+networks:
+  edge:
+    name: speego_edge
+    external: true

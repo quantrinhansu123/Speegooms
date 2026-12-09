@@ -5,15 +5,6 @@ let singleton: { url: string; pool: pg.Pool } | null = null;
 
 export function postgresSsl(env: Env): pg.ConnectionConfig["ssl"] {
   if (!env.DATABASE_SSL) return undefined;
-  let host = "";
-  try {
-    host = new URL(env.DATABASE_URL ?? "").hostname;
-  } catch {
-    host = "";
-  }
-  if (host.endsWith(".supabase.co") || host.endsWith(".pooler.supabase.com")) {
-    return { rejectUnauthorized: false };
-  }
   return { rejectUnauthorized: true };
 }
 

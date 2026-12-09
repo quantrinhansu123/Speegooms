@@ -1,7 +1,7 @@
 import type { Role, UpdateUserInput } from "@speego/shared";
 import type { UserRecord } from "../models/user.model";
 
-/** Cổng đọc user. Auth phụ thuộc interface này, không phụ thuộc Postgres hay Supabase. */
+/** Cổng đọc user. Auth phụ thuộc interface này, không phụ thuộc Postgres .*/
 export interface UserRepository {
   findByEmail(email: string): Promise<UserRecord | null>;
   findById(id: string): Promise<UserRecord | null>;

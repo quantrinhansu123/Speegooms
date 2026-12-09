@@ -1,5 +1,5 @@
--- Schema dùng chung cho PostgreSQL và Supabase.
--- Chạy một lần trên database trước khi DB_PROVIDER=postgres hoặc supabase.
+-- Schema dùng chung cho PostgreSQL.
+-- Chạy một lần trên database trước khi DB_PROVIDER=postgres.
 
 CREATE TABLE IF NOT EXISTS users (
   id text PRIMARY KEY,

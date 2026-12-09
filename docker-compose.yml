@@ -1,0 +1,61 @@
+# Local:  docker compose up --build
+# Seed user demo (1 lần):  docker compose run --rm api pnpm seed
+name: speego
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: speego
+      POSTGRES_PASSWORD: ${DB_PASS:-speego}
+      POSTGRES_DB: speego
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:${DB_PORT:-15432}:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U speego"]
+      interval: 3s
+      retries: 20
+
+  # Role speego là superuser của container nên đã bypass RLS (migration bật FORCE RLS không policy).
+  api: &api
+    build: { context: ., target: api }
+    environment: &apienv
+      NODE_ENV: ${APP_ENV:-development}   # production cần HTTPS vì cookie __Host-/secure
+      HOST: 0.0.0.0
+      DB_PROVIDER: postgres
+      DATABASE_URL: postgresql://speego:${DB_PASS:-speego}@db:5432/speego
+      DATABASE_SSL: "false"
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      CSRF_SECRET: ${CSRF_SECRET:-}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_UPLOAD_FOLDER: ${CLOUDINARY_UPLOAD_FOLDER:-}
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    build: { context: ., target: api }
+    environment: *apienv
+    command: ["pnpm", "migrate"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      target: web
+      args: { API_URL: "http://api:4000" }
+    ports: ["3000:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:

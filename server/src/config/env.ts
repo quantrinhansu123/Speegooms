@@ -9,11 +9,9 @@ const rawSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   HOST: z.string().min(1).default("127.0.0.1"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  DB_PROVIDER: z.enum(["memory", "postgres", "supabase"]).default("memory"),
+  DB_PROVIDER: z.enum(["memory", "postgres"]).default("memory"),
   DATABASE_URL: z.string().optional(),
   DATABASE_SSL: z.enum(["true", "false"]).default("false"),
-  SUPABASE_URL: z.string().optional(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
@@ -32,11 +30,9 @@ export interface Env {
   NODE_ENV: "development" | "test" | "production";
   HOST: string;
   PORT: number;
-  DB_PROVIDER: "memory" | "postgres" | "supabase";
+  DB_PROVIDER: "memory" | "postgres";
   DATABASE_URL?: string;
   DATABASE_SSL: boolean;
-  SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
   CLOUDINARY_CLOUD_NAME?: string;
   CLOUDINARY_API_KEY?: string;
   CLOUDINARY_API_SECRET?: string;
@@ -63,8 +59,6 @@ function filled(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
     DB_PROVIDER: source.DB_PROVIDER || undefined,
     DATABASE_URL: source.DATABASE_URL || undefined,
     DATABASE_SSL: source.DATABASE_SSL || undefined,
-    SUPABASE_URL: source.SUPABASE_URL || undefined,
-    SUPABASE_SERVICE_ROLE_KEY: source.SUPABASE_SERVICE_ROLE_KEY || undefined,
     CLOUDINARY_CLOUD_NAME: source.CLOUDINARY_CLOUD_NAME || undefined,
     CLOUDINARY_API_KEY: source.CLOUDINARY_API_KEY || undefined,
     CLOUDINARY_API_SECRET: source.CLOUDINARY_API_SECRET || undefined,
@@ -115,20 +109,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       throw new Error("Cấu hình môi trường không hợp lệ: DATABASE_URL phải là postgresql://");
     }
   }
-  if (raw.DB_PROVIDER === "supabase") {
-    if (!raw.SUPABASE_URL || !raw.SUPABASE_SERVICE_ROLE_KEY || raw.SUPABASE_SERVICE_ROLE_KEY.length < 20) {
-      throw new Error("Cấu hình môi trường không hợp lệ: thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY");
-    }
-    let supabase: URL;
-    try {
-      supabase = new URL(raw.SUPABASE_URL);
-    } catch {
-      throw new Error("Cấu hình môi trường không hợp lệ: SUPABASE_URL không hợp lệ");
-    }
-    if (supabase.protocol !== "https:" && raw.NODE_ENV === "production") {
-      throw new Error("Cấu hình môi trường không hợp lệ: SUPABASE_URL production phải là https");
-    }
-  }
   const cloudName = raw.CLOUDINARY_CLOUD_NAME?.trim() || undefined;
   const apiKey = raw.CLOUDINARY_API_KEY?.trim() || undefined;
   const apiSecret = raw.CLOUDINARY_API_SECRET?.trim() || undefined;
@@ -160,8 +140,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     DB_PROVIDER: raw.DB_PROVIDER,
     DATABASE_URL: raw.DATABASE_URL,
     DATABASE_SSL: raw.DATABASE_SSL === "true",
-    SUPABASE_URL: raw.SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY: raw.SUPABASE_SERVICE_ROLE_KEY,
     CLOUDINARY_CLOUD_NAME: cloudName,
     CLOUDINARY_API_KEY: apiKey,
     CLOUDINARY_API_SECRET: apiSecret,

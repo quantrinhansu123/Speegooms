@@ -1,0 +1,9 @@
+**/node_modules
+.next
+.git
+.local
+screenshots
+docs
+server/dist
+**/.env*
+!**/.env.example
