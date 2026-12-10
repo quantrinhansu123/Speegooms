@@ -11,7 +11,7 @@ export function FulfillmentShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const { error, ready, user } = useFulfillment();
 
-  if (!canAccess(user.role, pathname)) return <Forbidden />;
+  if (!canAccess(user, pathname)) return <Forbidden />;
   if (error) return <ErrorState message={error} />;
 
   return ready ? children : <TableSkeleton rows={8} columns={5} />;

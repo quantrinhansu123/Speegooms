@@ -22,7 +22,7 @@ export function ReportsView() {
   const [requested, setRequested] = useState<ReportKey>(available[0] ?? "conversion");
   const [from, setFrom] = useState("2026-07-01");
   const [to, setTo] = useState(CRM_TODAY);
-  if (!canAccess(platform.user.role, "/reports") || !available.length) return <Forbidden />;
+  if (!canAccess(platform.user, "/reports") || !available.length) return <Forbidden />;
   const key = available.includes(requested) ? requested : available[0];
   const valid = date.safeParse(from).success && date.safeParse(to).success && from <= to;
   const report = buildReport(platform, key, platform.user.role, from, to);

@@ -1,4 +1,5 @@
 import type { Role } from "@speego/shared";
+import { requestRoles } from "../lib/request-roles";
 
 export const permissions = {
   "user.role.assign": ["admin"],
@@ -50,5 +51,8 @@ export const permissions = {
 export type Permission = keyof typeof permissions;
 
 export function can(role: Role, action: Permission): boolean {
-  return (permissions[action] as readonly Role[]).includes(role === "marketing-lead" ? "marketing" : role);
+  const allowed = permissions[action] as readonly Role[];
+  const ctx = requestRoles.getStore();
+  const roles = ctx?.role === role ? [role, ...ctx.extraRoles] : [role];
+  return roles.some((item) => allowed.includes(item === "marketing-lead" ? "marketing" : item));
 }

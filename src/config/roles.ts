@@ -119,9 +119,17 @@ export const roleConfig: Record<Role, RoleConfig> = {
 /** Theo dõi báo giá theo tuyến: /theo-doi-bao-gia/vn|global/:potentialId */
 const TRACKING_HREF = /^\/theo-doi-bao-gia\/(vn|global)(\/|$)/;
 
-export function canAccess(role: Role, href: string): boolean {
+/** Vai trò chính hoặc người dùng có thêm vai trò kiêm nhiệm: được truy cập nếu bất kỳ vai trò nào được phép. */
+export type RoleSubject = Role | { role: Role; extraRoles?: readonly Role[] };
+const rolesOf = (subject: RoleSubject): Role[] => typeof subject === "string" ? [subject] : [subject.role, ...(subject.extraRoles ?? [])];
+
+export function canAccess(subject: RoleSubject, href: string): boolean {
+  return rolesOf(subject).some((role) => canAccessRole(role, href));
+}
+
+function canAccessRole(role: Role, href: string): boolean {
   if (href === "/sale-my" || href.startsWith("/sale-my/")) {
-    return canAccess(role, `/sale-global${href.slice("/sale-my".length)}`);
+    return canAccessRole(role, `/sale-global${href.slice("/sale-my".length)}`);
   }
   if (href === "/tai-khoan") return true;
   if (href === "/bao-cao-sale") return canViewSalesReport(role) || role === "ke-toan";
@@ -137,9 +145,9 @@ export function canAccess(role: Role, href: string): boolean {
 }
 
 /** Menu sidebar đã lọc theo vai trò (cả mục con); bỏ mục/nhóm rỗng. */
-export function navigationForRole(role: Role): NavGroup[] {
+export function navigationForRole(role: RoleSubject): NavGroup[] {
   return navigation
-    .filter((g) => role === "admin" || !g.items.some((item) => item.href === "/reports"))
+    .filter((g) => rolesOf(role).includes("admin") || !g.items.some((item) => item.href === "/reports"))
     .map((g) => ({
       ...g,
       items: g.items

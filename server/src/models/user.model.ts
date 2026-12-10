@@ -16,6 +16,7 @@ export function toPublicUser(user: UserRecord): PublicUser {
     role: user.role,
     department: user.department,
     title: user.title,
+    extraRoles: user.extraRoles ?? [],
   });
 }
 
@@ -26,6 +27,7 @@ export function toUserRecord(row: {
   role: string;
   department: string;
   title: string;
+  extra_roles?: string[] | null;
   password_hash: string;
 }): UserRecord {
   const parsed = userRecordSchema.safeParse({
@@ -35,6 +37,7 @@ export function toUserRecord(row: {
     role: row.role,
     department: row.department,
     title: row.title,
+    extraRoles: row.extra_roles ?? [],
     passwordHash: row.password_hash,
   });
   if (!parsed.success) {

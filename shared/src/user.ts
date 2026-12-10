@@ -26,6 +26,8 @@ export const publicUserSchema = z.object({
   role: roleSchema,
   department: z.string().min(1).max(120),
   title: z.string().min(1).max(120),
+  /** Nhóm quyền kiêm nhiệm: quyền = hợp quyền vai trò chính và các vai trò này. */
+  extraRoles: z.array(roleSchema).max(roleSchema.options.length).optional(),
 });
 
 export type Role = z.infer<typeof roleSchema>;

@@ -60,8 +60,8 @@ export function RoleDashboard() {
   const hr = p.backoffice;
   const cards: StatCardProps[] = [];
   const work: WorkItem[] = [];
-  const card = (label: string, value: string | number, href: string, caption: string) => cards.push({ label, value: String(value), href: canAccess(role, href) ? href : undefined, caption, icon: cardIcon(label) });
-  const task = (id: string, title: string, due: string, status: string, href: string) => { if (canAccess(role, href)) work.push({ id, title, due, status, href }); };
+  const card = (label: string, value: string | number, href: string, caption: string) => cards.push({ label, value: String(value), href: canAccess(p.user, href) ? href : undefined, caption, icon: cardIcon(label) });
+  const task = (id: string, title: string, due: string, status: string, href: string) => { if (canAccess(p.user, href)) work.push({ id, title, due, status, href }); };
   const executive = role === "admin" || role === "ban-gd";
   const sales = role === "sale-vn" || role === "sale-global" || role === "sale-global-lead";
 

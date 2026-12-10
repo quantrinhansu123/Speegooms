@@ -8,4 +8,5 @@ export interface CurrentUser {
   /** Tên phòng hiển thị */
   department: string;
   title: string;
+  extraRoles?: Role[];
 }

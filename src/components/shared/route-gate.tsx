@@ -9,5 +9,5 @@ import { Forbidden } from "./forbidden";
 export function RouteGate({ children }: { children: React.ReactNode }) {
   const user = useSession();
   const pathname = usePathname() ?? "";
-  return canAccess(user.role, pathname) ? children : <Forbidden />;
+  return canAccess(user, pathname) ? children : <Forbidden />;
 }

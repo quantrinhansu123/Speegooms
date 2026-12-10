@@ -107,7 +107,7 @@ export function FeedbackView() {
   const leads = crm.data.leads;
   const leadMap = new Map(leads.map((l) => [l.messId, l]));
   const columns: Column<LeadFeedback>[] = [
-    { key: "lead", header: "Lead", cell: (f) => <div>{canAccess(user.role, "/crm/leads") ? <Link className="font-medium text-primary hover:underline" href={`/crm/leads/${f.messId}`}>{leadMap.get(f.messId)?.contactName ?? f.messId}</Link> : <p className="font-medium">{leadMap.get(f.messId)?.contactName ?? f.messId}</p>}<p className="text-xs text-muted-foreground">{f.messId}</p></div> },
+    { key: "lead", header: "Lead", cell: (f) => <div>{canAccess(user, "/crm/leads") ? <Link className="font-medium text-primary hover:underline" href={`/crm/leads/${f.messId}`}>{leadMap.get(f.messId)?.contactName ?? f.messId}</Link> : <p className="font-medium">{leadMap.get(f.messId)?.contactName ?? f.messId}</p>}<p className="text-xs text-muted-foreground">{f.messId}</p></div> },
     { key: "source", header: "Nguồn", cell: (f) => sourceLabels[leadMap.get(f.messId)?.source ?? "organic"] },
     { key: "quality", header: "Chất lượng", cell: (f) => <StatusBadge tone={f.quality === "Tốt" ? "success" : "warning"}>{f.quality}</StatusBadge> },
     { key: "note", header: "Phản hồi từ Sales", cell: (f) => <p className="max-w-80 whitespace-pre-wrap">{f.note}</p> },

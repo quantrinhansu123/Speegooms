@@ -37,7 +37,7 @@ export function SettingsView() {
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string }>();
   const [pending, startTransition] = useTransition();
-  const groups = navigationForRole(user.role);
+  const groups = navigationForRole(user);
 
   const resetAll = () => startTransition(async () => {
     try {

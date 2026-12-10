@@ -124,10 +124,10 @@ function NavEntry({ item, onNavigate, horizontal = false, compact = false }: { i
 }
 
 export function SidebarNav({ onNavigate, horizontal = false, compact = false }: { onNavigate?: () => void; horizontal?: boolean; compact?: boolean }) {
-  const { role } = useSession();
+  const user = useSession();
   return (
     <nav aria-label="Điều hướng chính" className={horizontal ? "flex max-h-[30dvh] flex-wrap gap-x-4 gap-y-2 overflow-y-auto px-4 py-2" : "sidebar-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4"}>
-      {navigationForRole(role).map((group) => (
+      {navigationForRole(user).map((group) => (
         <div key={group.label} className={horizontal ? "flex flex-wrap items-center gap-1" : undefined}>
           <p className={compact ? "sr-only" : horizontal ? "px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" : "px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"}>
             {group.label}

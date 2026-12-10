@@ -14,6 +14,7 @@ type UserRow = {
   role: string;
   department: string;
   title: string;
+  extra_roles: string[] | null;
   password_hash: string;
 };
 
@@ -22,7 +23,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
 
   async findByEmail(email: string): Promise<UserRecord | null> {
     const result = await this.query<UserRow>(
-      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role,
+      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
               phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash
        from nguoi_dung
        where thu_dien_tu = $1`,
@@ -34,7 +35,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
 
   async findById(id: string): Promise<UserRecord | null> {
     const result = await this.query<UserRow>(
-      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role,
+      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
               phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash
        from nguoi_dung
        where ma_nguoi_dung = $1`,
@@ -46,19 +47,19 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
 
   async create(user: UserRecord): Promise<void> {
     await this.query(
-      `insert into nguoi_dung (ma_nguoi_dung, thu_dien_tu, ho_ten, vai_tro, phong_ban, chuc_danh, mat_khau_bam)
-       values ($1, $2, $3, $4, $5, $6, $7)`,
-      [user.id, user.email, user.name, user.role, user.department, user.title, user.passwordHash],
+      `insert into nguoi_dung (ma_nguoi_dung, thu_dien_tu, ho_ten, vai_tro, phong_ban, chuc_danh, mat_khau_bam, vai_tro_phu)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [user.id, user.email, user.name, user.role, user.department, user.title, user.passwordHash, user.extraRoles ?? []],
     );
   }
 
   async update(id: string, input: UpdateUserInput): Promise<UserRecord | null> {
     const result = await this.query<UserRow>(
-      `update nguoi_dung set thu_dien_tu=$2, ho_ten=$3, vai_tro=$4, phong_ban=$5, chuc_danh=$6
+      `update nguoi_dung set thu_dien_tu=$2, ho_ten=$3, vai_tro=$4, phong_ban=$5, chuc_danh=$6, vai_tro_phu=$7
        where ma_nguoi_dung=$1
-       returning ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role,
+       returning ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
                  phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash`,
-      [id, input.email, input.name, input.role, input.department, input.title],
+      [id, input.email, input.name, input.role, input.department, input.title, (input.extraRoles ?? []).filter((role) => role !== input.role)],
     );
     return result.rows[0] ? toUserRecord(result.rows[0]) : null;
   }
@@ -97,7 +98,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
 
   async list(): Promise<UserRecord[]> {
     const result = await this.query<UserRow>(
-      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role,
+      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
               phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash
        from nguoi_dung
        order by ho_ten`,
@@ -110,7 +111,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
     const result = await this.query<UserRow>(
       `update nguoi_dung set vai_tro = $2
        where ma_nguoi_dung = $1
-       returning ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role,
+       returning ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
                  phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash`,
       [id, role],
     );

@@ -57,7 +57,7 @@ export function UserMenu({ user }: { user: CurrentUser }) {
         <DropdownMenuItem onClick={() => router.push("/tai-khoan")}>
           <KeyRound /> Đổi mật khẩu
         </DropdownMenuItem>
-        {canAccess(user.role, "/cai-dat") && <DropdownMenuItem onClick={() => router.push("/cai-dat")}>
+        {canAccess(user, "/cai-dat") && <DropdownMenuItem onClick={() => router.push("/cai-dat")}>
           <Settings /> Cài đặt
         </DropdownMenuItem>}
         <DropdownMenuSeparator />

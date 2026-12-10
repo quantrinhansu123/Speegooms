@@ -4,5 +4,5 @@ import { getSession } from "@/lib/session";
 
 export default async function UsAccountingLayout({ children }: { children: React.ReactNode }) {
   const user = await getSession();
-  return user && canAccess(user.role, "/ke-toan-my") ? children : <Forbidden />;
+  return user && canAccess(user, "/ke-toan-my") ? children : <Forbidden />;
 }

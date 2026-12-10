@@ -17,7 +17,7 @@ async function ModuleContent({ params }: { params: Promise<{ slug: string[] }> }
   if (!title) notFound();
 
   const user = await getSession();
-  if (!user || !canAccess(user.role, href)) return <Forbidden />;
+  if (!user || !canAccess(user, href)) return <Forbidden />;
 
   return (
     <>

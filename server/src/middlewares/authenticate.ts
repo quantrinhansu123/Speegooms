@@ -1,3 +1,4 @@
+import { requestRoles } from "../lib/request-roles";
 import { AppError } from "../lib/errors";
 import { asyncHandler } from "../lib/async-handler";
 import { isSessionId } from "../lib/session-id";
@@ -23,6 +24,6 @@ export function createAuthenticate(env: Env, users: UserRepository, sessions: Se
     }
     req.user = toPublicUser(user);
     req.sessionId = raw;
-    next();
+    requestRoles.run({ role: req.user.role, extraRoles: req.user.extraRoles ?? [] }, next);
   });
 }

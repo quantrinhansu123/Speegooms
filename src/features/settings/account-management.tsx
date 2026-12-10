@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { createUserSchema, updateUserSchema, type PublicUser } from "@speego/shared";
+import { createUserSchema, updateUserSchema, type PublicUser, type Role } from "@speego/shared";
 import { useSession } from "@/features/auth/session-provider";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
@@ -63,7 +63,7 @@ export function AccountManagement() {
         </tr></thead>
         <tbody>{users.map((account) => <tr key={account.id} className="border-b last:border-0">
           <td className="py-3 pr-3"><p className="font-medium">{account.name}</p><p className="text-xs text-muted-foreground">{account.email}</p></td>
-          <td className="py-3 pr-3">{roleConfig[account.role].label}</td>
+          <td className="py-3 pr-3"><p>{roleConfig[account.role].label}</p>{!!account.extraRoles?.length && <p className="text-xs text-muted-foreground">Kiêm: {account.extraRoles.map((role) => roleConfig[role].label).join(", ")}</p>}</td>
           <td className="py-3 pr-3"><p>{account.department}</p><p className="text-xs text-muted-foreground">{account.title}</p></td>
           <td className="py-3"><div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={pending} aria-label={`Sửa tài khoản ${account.name}`} onClick={() => setEditing(account)}>Sửa</Button>
@@ -110,8 +110,10 @@ function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
     event.preventDefault();
     if (pending) return;
     setError(undefined);
-    const values = Object.fromEntries(new FormData(event.currentTarget));
-    if (account?.id === me.id) values.role = account.role;
+    const form = new FormData(event.currentTarget);
+    const values: Record<string, unknown> = Object.fromEntries(form);
+    values.extraRoles = form.getAll("extraRoles");
+    if (account?.id === me.id) { values.role = account.role; values.extraRoles = account.extraRoles ?? []; }
     const [role, region] = String(values.role).split(":");
     values.role = role;
     if (region && !String(values.department).includes("Mỹ")) values.department = region;
@@ -139,6 +141,16 @@ function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
         <option value="sale-global:Sale Mỹ">Sale Mỹ</option>
         <option value="ke-toan:Kế toán Mỹ">Kế toán Mỹ</option>
       </NativeSelect></Field>
+      <Field label="Nhóm quyền kiêm nhiệm" htmlFor="account-extra-roles" hint="Chọn thêm các nhóm quyền ngoài vai trò chính khi nhân sự kiêm nhiệm hoặc điều chuyển. Quyền là tổng của các nhóm đã chọn.">
+        <details id="account-extra-roles" className="rounded-md border bg-background">
+          <summary className="cursor-pointer px-3 py-2 text-sm">Chọn nhóm quyền (nhiều lựa chọn)</summary>
+          <div className="grid max-h-48 gap-1 overflow-y-auto border-t p-2">
+            {Object.entries(roleConfig).map(([role, config]) => <label key={role} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="extraRoles" value={role} defaultChecked={account?.extraRoles?.includes(role as Role)} disabled={account?.id === me.id} />{config.label}
+            </label>)}
+          </div>
+        </details>
+      </Field>
       <Field label="Phòng ban" htmlFor="account-department" required><Input id="account-department" name="department" defaultValue={account?.department} required maxLength={120} /></Field>
       <Field label="Chức danh" htmlFor="account-title" required><Input id="account-title" name="title" defaultValue={account?.title} required maxLength={120} /></Field>
       {!account && <Field label="Mật khẩu ban đầu" htmlFor="account-password" hint="8–128 ký tự. Người dùng có thể tự đổi sau khi đăng nhập." required><Input id="account-password" name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} /></Field>}
