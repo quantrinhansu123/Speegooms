@@ -66,6 +66,16 @@ function emptyLine(stt: string): QuoteLine {
   return { stt, productName: "", image: "", images: [], quantity: null, pricePerSet: null, lineTotal: null, lineTotalManual: false, weightKg: null, spec: "", note: "", specEn: "", noteEn: "", unit: "cái", basis: "unit", cbm: null, areaM2: null, packages: [], attrs: [], prices: [] };
 }
 
+/** Điền sẵn kiện hàng/trọng lượng từ khách tiềm năng ("20*20*20", "26 kg") khi Sale tạo thông tin đơn hàng. */
+function lineFromLead(lead: { goods?: string | null; packageDimensions?: string | null; weightKg?: string | null }, stt: string): QuoteLine {
+  const line = emptyLine(stt);
+  const dims = (lead.packageDimensions ?? "").replace(/,/g, ".").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  const kg = Number((lead.weightKg ?? "").replace(/,/g, ".").match(/\d+(?:\.\d+)?/)?.[0] ?? 0);
+  if (kg > 0) line.weightKg = kg;
+  if (dims.length === 3) line.packages = [{ count: 1, lengthCm: dims[0]!, widthCm: dims[1]!, heightCm: dims[2]!, actualKg: kg }];
+  return line;
+}
+
 const PRINT_LANG_KEY = "speego_quote_print_lang";
 const ISSUED_DATE_FORMAT = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" });
 
@@ -2413,7 +2423,7 @@ export function QuoteEditor({
         currency: notes.payment?.quoteCurrency ?? (isFcl ? "USD" : "VND"),
         rate: null,
         priceColumns: [],
-        lines: [emptyLine("1")],
+        lines: [lineFromLead(lead, "1")],
       },
     });
   };
