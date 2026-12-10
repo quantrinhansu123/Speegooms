@@ -94,6 +94,12 @@ export function AccountManagement() {
   </SectionCard>;
 }
 
+/** Sale Mỹ / Kế toán Mỹ dùng vai trò sale-global / ke-toan, phân biệt bằng phòng ban chứa "Mỹ". */
+function myRoleValue(account: PublicUser) {
+  if (!account.department.includes("Mỹ")) return account.role;
+  return account.role === "sale-global" ? "sale-global:Sale Mỹ" : account.role === "ke-toan" ? "ke-toan:Kế toán Mỹ" : account.role;
+}
+
 function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
   account?: PublicUser; pending: boolean; setPending: (value: boolean) => void;
   onSaved: (user: PublicUser) => void; onCancel: () => void;
@@ -106,6 +112,9 @@ function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
     setError(undefined);
     const values = Object.fromEntries(new FormData(event.currentTarget));
     if (account?.id === me.id) values.role = account.role;
+    const [role, region] = String(values.role).split(":");
+    values.role = role;
+    if (region && !String(values.department).includes("Mỹ")) values.department = region;
     const parsed = (account ? updateUserSchema : createUserSchema).safeParse(values);
     if (!parsed.success) return setError(parsed.error.issues[0].message);
     setPending(true);
@@ -125,8 +134,10 @@ function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
     <fieldset disabled={pending} className="space-y-4">
       <Field label="Họ tên" htmlFor="account-name" required><Input id="account-name" name="name" defaultValue={account?.name} required maxLength={120} /></Field>
       <Field label="Email" htmlFor="account-email" required><Input id="account-email" name="email" type="email" autoComplete="off" defaultValue={account?.email} required maxLength={254} /></Field>
-      <Field label="Vai trò" htmlFor="account-role" required><NativeSelect id="account-role" name="role" defaultValue={account?.role ?? "sale-vn"} disabled={account?.id === me.id}>
+      <Field label="Vai trò" htmlFor="account-role" required><NativeSelect id="account-role" name="role" defaultValue={account ? myRoleValue(account) : "sale-vn"} disabled={account?.id === me.id}>
         {Object.entries(roleConfig).map(([role, config]) => <option key={role} value={role}>{config.label}</option>)}
+        <option value="sale-global:Sale Mỹ">Sale Mỹ</option>
+        <option value="ke-toan:Kế toán Mỹ">Kế toán Mỹ</option>
       </NativeSelect></Field>
       <Field label="Phòng ban" htmlFor="account-department" required><Input id="account-department" name="department" defaultValue={account?.department} required maxLength={120} /></Field>
       <Field label="Chức danh" htmlFor="account-title" required><Input id="account-title" name="title" defaultValue={account?.title} required maxLength={120} /></Field>

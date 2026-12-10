@@ -1,12 +1,12 @@
 import { z } from "zod";
 import type { Role } from "./user";
 
-export const kpiDepartments = ["marketing", "sale-vn", "sale-global", "van-hanh", "ke-toan", "hcns", "phap-che"] as const;
+export const kpiDepartments = ["marketing", "sale-vn", "sale-global", "sale-my", "van-hanh", "ke-toan", "ke-toan-my", "hcns", "phap-che"] as const;
 export const kpiDepartmentSchema = z.enum(kpiDepartments);
 export type KpiDepartment = z.infer<typeof kpiDepartmentSchema>;
 export const kpiDepartmentLabels: Record<KpiDepartment, string> = {
-  marketing: "P.MKT", "sale-vn": "Sale Việt Nam", "sale-global": "Sale Global",
-  "van-hanh": "Vận hành", "ke-toan": "Kế toán", hcns: "HCNS", "phap-che": "Pháp chế",
+  marketing: "P.MKT", "sale-vn": "Sale Việt Nam", "sale-global": "Sale Global", "sale-my": "Sale Mỹ",
+  "van-hanh": "Vận hành", "ke-toan": "Kế toán", "ke-toan-my": "Kế toán Mỹ", hcns: "HCNS", "phap-che": "Pháp chế",
 };
 export const kpiPeriodLabels = { month: "Tháng", quarter: "Quý", year: "Năm" } as const;
 
