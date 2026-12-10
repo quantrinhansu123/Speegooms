@@ -100,6 +100,9 @@ function myRoleValue(account: PublicUser) {
   return account.role === "sale-global" ? "sale-global:Sale Mỹ" : account.role === "ke-toan" ? "ke-toan:Kế toán Mỹ" : account.role;
 }
 
+/** Sale Mỹ / Kế toán Mỹ dùng chung quyền với Sale Global / Kế toán nên gộp một ô. */
+const extraRoleLabels: Record<string, string> = { "sale-global": "Sale Global / Sale Mỹ", "ke-toan": "Kế toán / Kế toán Mỹ" };
+
 function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
   account?: PublicUser; pending: boolean; setPending: (value: boolean) => void;
   onSaved: (user: PublicUser) => void; onCancel: () => void;
@@ -146,7 +149,7 @@ function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
           <summary className="cursor-pointer px-3 py-2 text-sm">Chọn nhóm quyền (nhiều lựa chọn)</summary>
           <div className="grid max-h-48 gap-1 overflow-y-auto border-t p-2">
             {Object.entries(roleConfig).map(([role, config]) => <label key={role} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="extraRoles" value={role} defaultChecked={account?.extraRoles?.includes(role as Role)} disabled={account?.id === me.id} />{config.label}
+              <input type="checkbox" name="extraRoles" value={role} defaultChecked={account?.extraRoles?.includes(role as Role)} disabled={account?.id === me.id} />{extraRoleLabels[role] ?? config.label}
             </label>)}
           </div>
         </details>
