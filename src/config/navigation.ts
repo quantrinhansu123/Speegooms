@@ -4,6 +4,8 @@ import {
   FileCheck2,
   Handshake,
   Globe2,
+  Flag,
+  CircleDollarSign,
   LayoutDashboard,
   Megaphone,
   Settings2,
@@ -93,7 +95,7 @@ export const navigation: NavGroup[] = [
       {
         title: "Sale Mỹ",
         href: "/sale-my",
-        icon: Globe2,
+        icon: Flag,
         children: [
           { title: "Tổng quan Sale Mỹ", href: "/sale-my" },
           ...globalSalesSections.map(({ title, path }) => ({ title, href: `/sale-my/${path}` })),
@@ -158,7 +160,7 @@ export const navigation: NavGroup[] = [
       {
         title: "Kế toán Mỹ",
         href: "/ke-toan-my",
-        icon: Wallet,
+        icon: CircleDollarSign,
         children: [
           { title: "Đề nghị xác nhận tiền về", href: "/ke-toan-my/xac-nhan-tien-ve" },
           { title: "Đề nghị chuyển tiền", href: "/ke-toan-my/chuyen-tien" },
