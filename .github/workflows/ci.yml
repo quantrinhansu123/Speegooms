@@ -36,7 +36,8 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
           # ponytail: ssh-keyscan là TOFU; ghim host key vào secret nếu cần chặt hơn
-          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          # thử lại vì đường mạng từ GitHub tới VPS thỉnh thoảng rớt
+          for i in 1 2 3 4 5; do ssh-keyscan -T 10 -H "$HOST" >> ~/.ssh/known_hosts && [ -s ~/.ssh/known_hosts ] && break; sleep 10; done
           SSH="ssh -i ~/.ssh/id $USER_@$HOST"
           git archive HEAD | $SSH 'cd /opt/speego && tar x --warning=no-timestamp'
           $SSH 'cd /opt/speego && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build && docker image prune -f'
