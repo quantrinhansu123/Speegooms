@@ -3,10 +3,10 @@ import { salesReportMetricCodes, salesReportPeriods } from "./sales-report";
 import type { Role } from "./user";
 
 /** Mục tiêu giao theo từng người, theo tháng hoặc tuần. Dùng chung cho Sale và Marketing. */
-export const targetDepartments = ["sale-vn", "sale-global", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"] as const;
+export const targetDepartments = ["sale-vn", "sale-global", "sale-my", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"] as const;
 export type TargetDepartment = typeof targetDepartments[number];
 export const targetDepartmentLabels: Record<TargetDepartment, string> = {
-  "sale-vn": "Sale Việt Nam", "sale-global": "Sale Global", marketing: "Marketing",
+  "sale-vn": "Sale Việt Nam", "sale-global": "Sale Global", "sale-my": "Sale Mỹ", marketing: "Marketing",
   "van-hanh": "Vận hành", sourcing: "Sourcing", kho: "Kho", "ke-toan": "Kế toán", "nhan-su": "Nhân sự",
 };
 export const targetPeriods = ["month", "week"] as const;
@@ -34,6 +34,7 @@ export const saleTargetMetrics: readonly TargetMetric[] = [
 export const targetRoles: Record<TargetDepartment, readonly Role[]> = {
   "sale-vn": ["sale-vn"],
   "sale-global": ["sale-global", "sale-global-lead"],
+  "sale-my": ["sale-global", "sale-global-lead"],
   marketing: ["marketing", "marketing-lead", "marketing-content"],
   "van-hanh": ["van-hanh"],
   sourcing: ["sourcing"],
@@ -44,7 +45,7 @@ export const targetRoles: Record<TargetDepartment, readonly Role[]> = {
 
 export function manageableTargetDepartments(role: Role): readonly TargetDepartment[] {
   if (role === "admin" || role === "ban-gd") return targetDepartments;
-  if (role === "sale-global-lead") return ["sale-global"];
+  if (role === "sale-global-lead") return ["sale-global", "sale-my"];
   if (role === "marketing-lead") return ["marketing"];
   return [];
 }

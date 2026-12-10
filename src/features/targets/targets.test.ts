@@ -33,9 +33,9 @@ test("saving rejects negative values and unknown fields; null clears a cell", ()
 
 test("who may assign targets to which team", () => {
   const allowed = Object.fromEntries(roleSchema.options.map((role) => [role, manageableTargetDepartments(role)]));
-  assert.deepEqual(allowed.admin, ["sale-vn", "sale-global", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"]);
-  assert.deepEqual(allowed["ban-gd"], ["sale-vn", "sale-global", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"]);
-  assert.deepEqual(allowed["sale-global-lead"], ["sale-global"]);
+  assert.deepEqual(allowed.admin, ["sale-vn", "sale-global", "sale-my", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"]);
+  assert.deepEqual(allowed["ban-gd"], ["sale-vn", "sale-global", "sale-my", "marketing", "van-hanh", "sourcing", "kho", "ke-toan", "nhan-su"]);
+  assert.deepEqual(allowed["sale-global-lead"], ["sale-global", "sale-my"]);
   assert.deepEqual(allowed["marketing-lead"], ["marketing"]);
   for (const role of ["sale-vn", "sale-global", "marketing", "marketing-content", "ke-toan", "hcns", "sale-intern"]) assert.deepEqual(allowed[role], [], role);
 });

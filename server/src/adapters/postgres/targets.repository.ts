@@ -10,7 +10,7 @@ export class PostgresTargetsRepository {
     const custom = await this.pool.query<{ code: string; name: string; unit: string; kind: TargetMetric["kind"] }>(
       `select code, name, unit, kind from app.target_metrics where department = $1 order by created_at, code`, [department]);
     const extra: TargetMetric[] = custom.rows.map((row) => ({ ...row, custom: true }));
-    if (department === "sale-vn" || department === "sale-global") return [...saleTargetMetrics, ...extra];
+    if (department === "sale-vn" || department === "sale-global" || department === "sale-my") return [...saleTargetMetrics, ...extra];
     if (department !== "marketing") return extra;
     const result = await this.pool.query<{ types: { id: string; name: string; unit: string; direction?: "at-least" | "at-most"; active?: boolean }[] }>(
       `select types from app.marketing_kpi_settings where id = true`,
@@ -39,8 +39,8 @@ export class PostgresTargetsRepository {
 
   async members(department: TargetDepartment): Promise<TargetMember[]> {
     const result = await this.pool.query<TargetMember>(
-      `select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where vai_tro = any($1::text[]) order by ho_ten, ma_nguoi_dung`,
-      [targetRoles[department]],
+      `select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where vai_tro = any($1::text[]) and ($2::text is null or (phong_ban ilike '%Mỹ%') = ($2 = 'sale-my')) order by ho_ten, ma_nguoi_dung`,
+      [targetRoles[department], department === "sale-global" || department === "sale-my" ? department : null],
     );
     return result.rows;
   }
