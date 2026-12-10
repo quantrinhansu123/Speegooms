@@ -191,7 +191,7 @@ export {
 export { QUOTE_VALIDITY_WARN_DAYS, formatQuoteDay, quoteValidity, type QuoteValidity } from "./quote-validity";
 export { listSearchSchema, paginationSchema, type ListSearch, type PageRequest, type PageInfo, type ListPage } from "./search";
 export { proposalListSchema, type ProposalListSearch, type ProposalStatsRow } from "./de-xuat";
-export { publicUserSchema, roleSchema, type PublicUser, type Role } from "./user";
+export { publicUserSchema, roleSchema, extraRoleSchema, extraRoleLabels, expandExtraRole, type PublicUser, type Role, type ExtraRole } from "./user";
 
 export { isCombinedSourcing, quoteAccessKind, type QuoteWorkflow } from "./quote-workflow";
 export { logisticsOrderFromSourcing, orderHasContent, sourcingHandoffOrder, withInsuranceCurrency } from "./quote-handoff";

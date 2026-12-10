@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { createUserSchema, updateUserSchema, type PublicUser, type Role } from "@speego/shared";
+import { createUserSchema, updateUserSchema, type PublicUser, type ExtraRole, extraRoleLabels } from "@speego/shared";
 import { useSession } from "@/features/auth/session-provider";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
@@ -63,7 +63,7 @@ export function AccountManagement() {
         </tr></thead>
         <tbody>{users.map((account) => <tr key={account.id} className="border-b last:border-0">
           <td className="py-3 pr-3"><p className="font-medium">{account.name}</p><p className="text-xs text-muted-foreground">{account.email}</p></td>
-          <td className="py-3 pr-3"><p>{roleConfig[account.role].label}</p>{!!account.extraRoles?.length && <p className="text-xs text-muted-foreground">Kiêm: {account.extraRoles.map((role) => roleConfig[role].label).join(", ")}</p>}</td>
+          <td className="py-3 pr-3"><p>{roleConfig[account.role].label}</p>{!!account.extraRoles?.length && <p className="text-xs text-muted-foreground">Kiêm: {account.extraRoles.map(extraRoleLabel).join(", ")}</p>}</td>
           <td className="py-3 pr-3"><p>{account.department}</p><p className="text-xs text-muted-foreground">{account.title}</p></td>
           <td className="py-3"><div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={pending} aria-label={`Sửa tài khoản ${account.name}`} onClick={() => setEditing(account)}>Sửa</Button>
@@ -100,8 +100,11 @@ function myRoleValue(account: PublicUser) {
   return account.role === "sale-global" ? "sale-global:Sale Mỹ" : account.role === "ke-toan" ? "ke-toan:Kế toán Mỹ" : account.role;
 }
 
-/** Sale Mỹ / Kế toán Mỹ dùng chung quyền với Sale Global / Kế toán nên gộp một ô. */
-const extraRoleLabels: Record<string, string> = { "sale-global": "Sale Global / Sale Mỹ", "ke-toan": "Kế toán / Kế toán Mỹ" };
+const extraRoleOptions: [ExtraRole, string][] = [
+  ...Object.entries(roleConfig).map(([role, config]) => [role as ExtraRole, config.label] as [ExtraRole, string]),
+  ["sale-my", extraRoleLabels["sale-my"]], ["ke-toan-my", extraRoleLabels["ke-toan-my"]],
+];
+const extraRoleLabel = (role: ExtraRole) => extraRoleOptions.find(([value]) => value === role)?.[1] ?? role;
 
 function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
   account?: PublicUser; pending: boolean; setPending: (value: boolean) => void;
@@ -148,8 +151,8 @@ function AccountForm({ account, pending, setPending, onSaved, onCancel }: {
         <details id="account-extra-roles" className="rounded-md border bg-background">
           <summary className="cursor-pointer px-3 py-2 text-sm">Chọn nhóm quyền (nhiều lựa chọn)</summary>
           <div className="grid max-h-48 gap-1 overflow-y-auto border-t p-2">
-            {Object.entries(roleConfig).map(([role, config]) => <label key={role} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="extraRoles" value={role} defaultChecked={account?.extraRoles?.includes(role as Role)} disabled={account?.id === me.id} />{extraRoleLabels[role] ?? config.label}
+            {extraRoleOptions.map(([role, label]) => <label key={role} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="extraRoles" value={role} defaultChecked={account?.extraRoles?.includes(role as ExtraRole)} disabled={account?.id === me.id} />{label}
             </label>)}
           </div>
         </details>

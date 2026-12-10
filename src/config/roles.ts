@@ -1,5 +1,5 @@
 import { navigation } from "@/config/navigation";
-import { canManageFreightRates, canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
+import { expandExtraRole, type ExtraRole, canManageFreightRates, canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
 import type { NavGroup } from "@/types/navigation";
 import type { Department, Role } from "@/types/role";
 
@@ -120,8 +120,8 @@ export const roleConfig: Record<Role, RoleConfig> = {
 const TRACKING_HREF = /^\/theo-doi-bao-gia\/(vn|global)(\/|$)/;
 
 /** Vai trò chính hoặc người dùng có thêm vai trò kiêm nhiệm: được truy cập nếu bất kỳ vai trò nào được phép. */
-export type RoleSubject = Role | { role: Role; extraRoles?: readonly Role[] };
-const rolesOf = (subject: RoleSubject): Role[] => typeof subject === "string" ? [subject] : [subject.role, ...(subject.extraRoles ?? [])];
+export type RoleSubject = Role | { role: Role; extraRoles?: readonly ExtraRole[] };
+const rolesOf = (subject: RoleSubject): Role[] => typeof subject === "string" ? [subject] : [subject.role, ...(subject.extraRoles ?? []).map(expandExtraRole)];
 
 export function canAccess(subject: RoleSubject, href: string): boolean {
   return rolesOf(subject).some((role) => canAccessRole(role, href));

@@ -19,6 +19,14 @@ export const roleSchema = z.enum([
   "phap-che",
 ]);
 
+/** Nhóm quyền kiêm nhiệm tách riêng cho Mỹ; hiện cấp cùng quyền với Sale Global / Kế toán. */
+export const extraRoleSchema = z.enum([...roleSchema.options, "sale-my", "ke-toan-my"]);
+export type ExtraRole = z.infer<typeof extraRoleSchema>;
+export const extraRoleLabels = { "sale-my": "Sale Mỹ", "ke-toan-my": "Kế toán Mỹ" } as const;
+export function expandExtraRole(role: ExtraRole): Role {
+  return role === "sale-my" ? "sale-global" : role === "ke-toan-my" ? "ke-toan" : role;
+}
+
 export const publicUserSchema = z.object({
   id: z.string().min(1).max(64),
   name: z.string().min(1).max(120),
@@ -27,7 +35,7 @@ export const publicUserSchema = z.object({
   department: z.string().min(1).max(120),
   title: z.string().min(1).max(120),
   /** Nhóm quyền kiêm nhiệm: quyền = hợp quyền vai trò chính và các vai trò này. */
-  extraRoles: z.array(roleSchema).max(roleSchema.options.length).optional(),
+  extraRoles: z.array(extraRoleSchema).max(extraRoleSchema.options.length).optional(),
 });
 
 export type Role = z.infer<typeof roleSchema>;

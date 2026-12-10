@@ -1,3 +1,4 @@
+import { expandExtraRole } from "@speego/shared";
 import { requestRoles } from "../lib/request-roles";
 import { AppError } from "../lib/errors";
 import { asyncHandler } from "../lib/async-handler";
@@ -24,6 +25,6 @@ export function createAuthenticate(env: Env, users: UserRepository, sessions: Se
     }
     req.user = toPublicUser(user);
     req.sessionId = raw;
-    requestRoles.run({ role: req.user.role, extraRoles: req.user.extraRoles ?? [] }, next);
+    requestRoles.run({ role: req.user.role, extraRoles: (req.user.extraRoles ?? []).map(expandExtraRole) }, next);
   });
 }
