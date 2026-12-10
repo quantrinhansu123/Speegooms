@@ -2305,9 +2305,13 @@ export function QuoteEditor({
     return parsed.data;
   };
 
+  /** Thông tin khách Sale đang sửa dở phải lưu cùng lúc với Lưu/Gửi/Chuyển, nếu không Logistics không nhận được. */
+  const flushSaleEdit = async () => quoteStep || !editingSale || !saleDraft || await saveSaleEdit();
+
   const persist = async (nextOrders: QuoteOrder[], close: boolean) => {
     const data = payloadFor(nextOrders);
     if (!data) return false;
+    if (!(await flushSaleEdit())) return false;
     const ok = await onSave(data, { close });
     if (ok) setOrders(nextOrders);
     return ok;
@@ -2455,7 +2459,7 @@ export function QuoteEditor({
   const defaultTab = pureLogistics ? (canPriceAsLogistics ? "logistics" : "sale") : saleFill ? "sale" : desk === "sourcing" ? "sourcing" : desk === "logistics" ? "logistics" : "sale";
   const [tab, setTab] = useState(defaultTab);
 
-  const requestSend = () => {
+  const requestSend = async () => {
     setSendNotice(undefined);
     const days = notesRef.current.validityDays;
     if (!days || days < 1 || days > 365 || !Number.isInteger(days)) {
@@ -2470,7 +2474,7 @@ export function QuoteEditor({
     const issue = packageIssue ? quotePackageIssue(packageIssue, quote.customerKind) : null;
     if (issue) { setFormError(issue); return; }
     const data = payloadFor(ready);
-    if (data) setSendInput(data);
+    if (data && await flushSaleEdit()) setSendInput(data);
   };
 
   const actions = (
@@ -2489,7 +2493,7 @@ export function QuoteEditor({
       {!quoteStep && <Button type="button" variant="outline" disabled={pdfPending} onClick={() => askOutput("excel")}>
         <Download />Tải Excel
       </Button>}
-      {canSendQuote && onSend && <Button type="button" disabled={pending} onClick={requestSend}><Send />Gửi báo giá</Button>}
+      {canSendQuote && onSend && <Button type="button" disabled={pending} onClick={() => void requestSend()}><Send />Gửi báo giá</Button>}
       {canSendQuote && sent && desk === "sourcing" && isCombinedSourcing(quote) && onContinueLogistics && <Button type="button" disabled={pending} onClick={() => setLogisticsHandoff(true)}>Gửi qua Logistics</Button>}
       {/* Đã tạo hợp đồng thì không gửi lại báo giá được nữa. */}
       {canProcess && !canSendQuote && onReturn && sent && contractStatus !== "DA_TAO" && <Button type="button" disabled={pending} onClick={() => setConfirmReturn(true)}><RotateCcw />Gửi lại báo giá</Button>}
