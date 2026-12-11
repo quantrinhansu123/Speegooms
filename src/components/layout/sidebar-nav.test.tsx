@@ -136,7 +136,7 @@ test("Horizontal navigation keeps the same role-filtered entries and marks activ
       assert.ok(content.includes(item.title.replaceAll("&", "&amp;")), `${role}: ${item.title}`);
       assert.equal(element, item.children ? "button" : "a");
       if (item.children) assert.ok(attributes.includes('aria-haspopup="menu"'));
-      else assert.ok(attributes.includes(`href="${item.href}"`));
+      else assert.ok(attributes.includes(`href="${item.externalHref ?? item.href}"`));
       if (item.title === "Sourcing" && item.children?.some((child) => child.href === "/van-hanh/po")) {
         assert.ok(attributes.includes("bg-sidebar-accent"), role);
       }

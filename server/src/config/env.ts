@@ -19,6 +19,8 @@ const rawSchema = z.object({
   CUSTOMER_ORDERS_API_SECRET: z.string().min(32).optional(),
   WP_ACCOUNT_PROVISION_URL: z.string().url().optional(),
   WP_ACCOUNT_PROVISION_SECRET: z.string().min(32).optional(),
+  HRM_SSO_PRIVATE_KEY: z.string().min(100).optional(),
+  HRM_URL: z.string().url().default("https://hrmspeego.vercel.app"),
   SESSION_SECRET: z.string().min(32),
   CSRF_SECRET: z.string().min(32),
   CORS_ORIGINS: z.string().min(1).default("http://localhost:3000,http://127.0.0.1:3000"),
@@ -40,6 +42,9 @@ export interface Env {
   CUSTOMER_ORDERS_API_SECRET?: string;
   WP_ACCOUNT_PROVISION_URL?: string;
   WP_ACCOUNT_PROVISION_SECRET?: string;
+  /** Khóa riêng ES256 (PKCS8 DER base64) để ký vé đăng nhập một lần sang HRM; không đặt thì menu HRM chỉ mở trang đăng nhập HRM. */
+  HRM_SSO_PRIVATE_KEY?: string;
+  HRM_URL: string;
   SESSION_SECRET: string;
   CSRF_SECRET: string;
   CORS_ORIGINS: string[];
@@ -66,6 +71,8 @@ function filled(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
     CUSTOMER_ORDERS_API_SECRET: source.CUSTOMER_ORDERS_API_SECRET || undefined,
     WP_ACCOUNT_PROVISION_URL: source.WP_ACCOUNT_PROVISION_URL || undefined,
     WP_ACCOUNT_PROVISION_SECRET: source.WP_ACCOUNT_PROVISION_SECRET || undefined,
+    HRM_SSO_PRIVATE_KEY: source.HRM_SSO_PRIVATE_KEY || undefined,
+    HRM_URL: source.HRM_URL || undefined,
     SESSION_SECRET: source.SESSION_SECRET || (devLike ? DEV_SESSION_SECRET : undefined),
     CSRF_SECRET: source.CSRF_SECRET || (devLike ? DEV_CSRF_SECRET : undefined),
     CORS_ORIGINS: source.CORS_ORIGINS || undefined,
@@ -147,6 +154,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     CUSTOMER_ORDERS_API_SECRET: raw.CUSTOMER_ORDERS_API_SECRET,
     WP_ACCOUNT_PROVISION_URL: raw.WP_ACCOUNT_PROVISION_URL,
     WP_ACCOUNT_PROVISION_SECRET: raw.WP_ACCOUNT_PROVISION_SECRET,
+    HRM_SSO_PRIVATE_KEY: raw.HRM_SSO_PRIVATE_KEY,
+    HRM_URL: raw.HRM_URL.replace(/\/+$/, ""),
     SESSION_SECRET: raw.SESSION_SECRET,
     CSRF_SECRET: raw.CSRF_SECRET,
     CORS_ORIGINS: corsOrigins,

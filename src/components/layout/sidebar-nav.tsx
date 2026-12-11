@@ -1,5 +1,6 @@
 "use client";
 
+import { openHrm } from "@/lib/open-hrm";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useState } from "react";
@@ -56,11 +57,17 @@ function NavEntry({ item, onNavigate, horizontal = false, compact = false }: { i
   }
 
   if (!item.children) {
+    const Anchor = item.externalHref ? "a" : Link;
     return (
-      <Link
-        href={item.href}
+      <Anchor
+        {...(item.externalHref ? { href: item.externalHref, target: "_blank", rel: "noopener noreferrer" } : { href: item.href })}
         title={compact ? item.title : undefined}
-        onClick={onNavigate}
+        onClick={(event) => {
+          onNavigate?.();
+          if (!item.externalHref) return;
+          event.preventDefault();
+          void openHrm(item.externalHref);
+        }}
         aria-current={pathname === item.href ? "page" : undefined}
         className={cn(base, tone, compact && "justify-center px-2 py-3")}
       >
@@ -74,7 +81,7 @@ function NavEntry({ item, onNavigate, horizontal = false, compact = false }: { i
             </span>
           )}
         </span>
-      </Link>
+      </Anchor>
     );
   }
 

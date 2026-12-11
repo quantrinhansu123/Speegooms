@@ -179,6 +179,7 @@ export const navigation: NavGroup[] = [
       {
         title: "Hành chính nhân sự",
         href: "/hcns",
+        externalHref: "https://hrmspeego.vercel.app/",
         icon: UserCog,
       },
       { title: "Pháp chế", href: "/phap-che", icon: FileCheck2, children: [
