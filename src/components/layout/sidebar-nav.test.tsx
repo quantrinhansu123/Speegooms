@@ -65,14 +65,19 @@ test("Customer data appears under each sales team's own menu and breadcrumb", ()
   assert.equal(canAccess("sale-vn", "/sale-global/data-lanh"), false);
 });
 
-test("HRM opens directly from one menu entry and preserves the HCNS role boundary", () => {
+test("HRM pages are sub-menus of one HCNS entry and preserve the HCNS role boundary", () => {
   for (const role of Object.keys(roleConfig) as Role[]) {
     const hrm = navigationForRole(role).flatMap((group) => group.items).filter((item) => item.href === "/hcns");
     const allowed = ["admin", "ban-gd", "hcns"].includes(role);
     assert.equal(hrm.length, allowed ? 1 : 0, role);
     assert.equal(canAccess(role, "/hcns"), allowed, role);
     if (allowed) {
-      assert.equal(hrm[0].children, undefined, role);
+      assert.ok(hrm[0].children?.length, role);
+      for (const child of hrm[0].children ?? []) {
+        assert.ok(child.href.startsWith("/hcns/"), role);
+        assert.equal(isImplemented(child.href), true, child.href);
+        assert.equal(canAccess(role, child.href), true, child.href);
+      }
       assert.equal(isImplemented(hrm[0].href), true, role);
     }
   }
@@ -136,7 +141,7 @@ test("Horizontal navigation keeps the same role-filtered entries and marks activ
       assert.ok(content.includes(item.title.replaceAll("&", "&amp;")), `${role}: ${item.title}`);
       assert.equal(element, item.children ? "button" : "a");
       if (item.children) assert.ok(attributes.includes('aria-haspopup="menu"'));
-      else assert.ok(attributes.includes(`href="${item.externalHref ?? item.href}"`));
+      else assert.ok(attributes.includes(`href="${item.href}"`));
       if (item.title === "Sourcing" && item.children?.some((child) => child.href === "/van-hanh/po")) {
         assert.ok(attributes.includes("bg-sidebar-accent"), role);
       }

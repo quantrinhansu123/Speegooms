@@ -19,6 +19,7 @@ import {
   Stamp,
   Target,
 } from "lucide-react";
+import { hrmPages } from "@/config/hrm-pages";
 import type { NavGroup } from "@/types/navigation";
 
 const globalSalesSections = [
@@ -179,8 +180,8 @@ export const navigation: NavGroup[] = [
       {
         title: "Hành chính nhân sự",
         href: "/hcns",
-        externalHref: "https://hrmspeego.vercel.app/",
         icon: UserCog,
+        children: hrmPages.map(({ title, slug }) => ({ title, href: `/hcns/${slug}` })),
       },
       { title: "Pháp chế", href: "/phap-che", icon: FileCheck2, children: [
         { title: "Hồ sơ cần rà soát", href: "/phap-che" },
