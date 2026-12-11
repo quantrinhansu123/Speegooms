@@ -38,10 +38,13 @@ export class KeToanController {
   listContractFinance = async (req: Request, res: Response) => {
     const text = (key: string) => (typeof req.query[key] === "string" ? String(req.query[key]).trim().slice(0, 200) : "");
     const rows = await this.keToan.listContractFinance(text("q"), text("from"), text("to"));
-    const contracts = await Promise.all(rows.map(async ({ costSource, ...row }) => ({
-      ...row,
-      costOfGoods: costSource && this.quoteOf ? contractCostVnd(contractAgentCost(await this.quoteOf(costSource.lane, costSource.quoteId)), costSource.vndRates) : null,
-    })));
+    // Tổng chi = chi phí giá vốn (giá gốc hàng + vận chuyển) của hợp đồng; chưa có giá gốc thì giữ số theo đề nghị thanh toán.
+    const contracts = await Promise.all(rows.map(async ({ costSource, ...row }) => {
+      const cost = costSource && this.quoteOf ? contractCostVnd(contractAgentCost(await this.quoteOf(costSource.lane, costSource.quoteId)), costSource.vndRates) : null;
+      if (cost == null) return row;
+      const totalExpense = Math.max(cost, row.paidExpense);
+      return { ...row, totalExpense, dueExpense: totalExpense - row.paidExpense };
+    }));
     res.status(200).json({ contracts });
   };
   setExpectedDates = async (req: Request, res: Response) => {

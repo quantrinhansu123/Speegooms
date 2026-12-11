@@ -145,8 +145,6 @@ export type ContractFinanceRow = {
   totalIncome: number; paidIncome: number; dueIncome: number; expectedIncomeDate: string | null;
   totalExpense: number; paidExpense: number; dueExpense: number; expectedExpenseDate: string | null;
   accounts: LedgerAccountBreakdown[];
-  /** Chi phí giá vốn (VND) = giá gốc hàng + giá gốc vận chuyển từ báo giá của hợp đồng; null khi chưa có giá gốc hoặc thiếu tỷ giá. */
-  costOfGoods?: number | null;
   /** Chỉ dùng phía server để tra báo giá; bị bỏ trước khi trả về giao diện. */
   costSource?: { lane: "vn" | "global"; quoteId: string; vndRates: Record<string, number> } | null;
 };
