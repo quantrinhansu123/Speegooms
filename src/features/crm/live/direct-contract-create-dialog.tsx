@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { contractShipToOptions, createDirectContractSchema, industryCategoryOptions, quoteCurrencies, type CrmLane, type IndustryCategory, type QuoteCurrency } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
+import { MoneyInput } from "@/components/shared/money-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,10 @@ export function DirectContractCreateDialog({ lane, contract, onClose, onCreated 
   const [currency, setCurrency] = useState<QuoteCurrency>(contract?.currency ?? "VND");
   const [productValue, setProductValue] = useState(contract ? formatMoneyInput(String(contract.productValue).replace(".", ",")) : "");
   const [shippingCost, setShippingCost] = useState(contract ? formatMoneyInput(String(contract.shippingCost).replace(".", ",")) : "");
+  const editDirectCosts = Boolean(contract && !contract.quoteId);
+  const costCurrency = contract?.directCosts?.currency ?? contract?.currency ?? currency;
+  const [goodsCost, setGoodsCost] = useState<number | null>(contract?.directCosts?.goods ?? null);
+  const [freightCost, setFreightCost] = useState<number | null>(contract?.directCosts?.shipping ?? null);
   const [paidAmount, setPaidAmount] = useState("");
   const [signedOn, setSignedOn] = useState(contract?.signedOn?.slice(0, 10) ?? "");
   const [vndRate, setVndRate] = useState(contract?.amounts.vndRates?.[contract.currency] != null ? String(contract.amounts.vndRates[contract.currency]).replace(".", ",") : "");
@@ -45,6 +50,7 @@ export function DirectContractCreateDialog({ lane, contract, onClose, onCreated 
       currency,
       productValue: productValue.trim() ? parseMoneyInput(productValue) : 0,
       shippingCost: shippingCost.trim() ? parseMoneyInput(shippingCost) : 0,
+      ...(editDirectCosts ? { directCosts: { currency: costCurrency, goods: goodsCost, shipping: freightCost } } : {}),
       paidAmount: contract ? contract.paidAmount : paidAmount.trim() ? parseMoneyInput(paidAmount) : 0,
       signedOn,
       vndRates: currency !== "VND" && vndRate.trim() ? { [currency]: parseMoneyInput(vndRate) } : {},
@@ -110,6 +116,14 @@ export function DirectContractCreateDialog({ lane, contract, onClose, onCreated 
               <Field label={`Chi phí vận chuyển (${currency})`} htmlFor="direct-contract-shipping-cost">
                 <Input id="direct-contract-shipping-cost" inputMode="decimal" placeholder="0" value={shippingCost} onChange={(event) => setShippingCost(formatMoneyInput(event.target.value))} />
               </Field>
+              {editDirectCosts && <>
+                <Field label={`Giá gốc hàng hóa (${costCurrency})`} htmlFor="direct-contract-goods-cost">
+                  <MoneyInput id="direct-contract-goods-cost" value={goodsCost} onValueChange={setGoodsCost} />
+                </Field>
+                <Field label={`Giá gốc vận chuyển (${costCurrency})`} htmlFor="direct-contract-freight-cost">
+                  <MoneyInput id="direct-contract-freight-cost" value={freightCost} onValueChange={setFreightCost} />
+                </Field>
+              </>}
               {!contract && <Field label={`Đã thanh toán (${currency})`} htmlFor="direct-contract-paid">
                 <Input id="direct-contract-paid" inputMode="decimal" placeholder="0" value={paidAmount} onChange={(event) => setPaidAmount(formatMoneyInput(event.target.value))} />
               </Field>}

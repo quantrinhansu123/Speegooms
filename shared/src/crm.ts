@@ -698,12 +698,20 @@ export const contractVndRatesSchema = z.record(z.string().regex(/^[A-Z]{3}$/), z
 
 /** Hợp đồng trực tiếp: tổng do hệ thống tính, không phụ thuộc báo giá. */
 const directContractMoney = money.multipleOf(0.01, "Số tiền chỉ có tối đa 2 chữ số thập phân");
+export const directContractCostsSchema = z.object({
+  currency: quoteCurrencySchema,
+  goods: directContractMoney.nullable(),
+  shipping: directContractMoney.nullable(),
+});
+export type DirectContractCosts = z.infer<typeof directContractCostsSchema>;
+
 export const createDirectContractSchema = createContractFieldsSchema.omit({ totalValue: true }).extend({
   productValue: directContractMoney,
   shippingCost: directContractMoney,
   paidAmount: directContractMoney,
   industry: industryCategorySchema.nullable().default(null),
   vndRates: contractVndRatesSchema.default({}),
+  directCosts: directContractCostsSchema.optional(),
 }).transform((value) => ({
   ...value,
   totalValue: Math.round((value.productValue + value.shippingCost) * 100) / 100,

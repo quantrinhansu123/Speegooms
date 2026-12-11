@@ -1,5 +1,6 @@
 import {
   contractVndSummary,
+  directContractCostsSchema,
   isCombinedSourcing,
   quoteVndRates,
   fclQuoteSchema,
@@ -1264,6 +1265,10 @@ function applyAccounting(base: ContractRecord, source: Record<string, unknown> |
 
 function projectContract(row: ContractRow, view: ContractView): ContractRecord {
   const live = toContract(row);
+  if (!row.quote_id && view !== "ops") {
+    const costs = directContractCostsSchema.safeParse(jsonObject(row.amounts_body)?.directCosts);
+    if (costs.success) live.directCosts = costs.data;
+  }
   const sentToOps = jsonObject(row.sent_ops_body);
   const sentToAccounting = jsonObject(row.sent_accounting_body);
   // Trạng thái/số tiền/ảnh kế toán luôn lấy bản live để Sale/VH thấy đủ điều kiện đi hàng, giục TT...
@@ -2527,6 +2532,7 @@ export class PostgresCrmRepository implements CrmRepository {
         product: [{ currency: input.currency, amount: input.productValue }],
         shipping: [{ currency: input.currency, amount: input.shippingCost }],
         vndRates: input.vndRates,
+        directCosts: input.directCosts,
       };
       const inserted = await this.query<{ id: string }>(
         `insert into crm.hop_dong (
@@ -2810,12 +2816,16 @@ export class PostgresCrmRepository implements CrmRepository {
     // Sale sửa được mọi hợp đồng; quá ngày xuất container thì khóa.
     const locked = await this.query(`select 1 from crm.hop_dong where id = $1::uuid and ngay_xuat_container < current_date`, [id]);
     if (locked.rowCount) return "invalid" as const;
+    if (input.directCosts && current.quoteId) {
+      throw new AppError(400, "VALIDATION", "Giá gốc của hợp đồng từ báo giá được lấy theo báo giá");
+    }
     const vndRates = { ...(current.amounts.vndRates ?? {}), ...input.vndRates };
     delete vndRates.VND;
     const amounts = {
       product: [{ currency: input.currency, amount: input.productValue }],
       shipping: [{ currency: input.currency, amount: input.shippingCost }],
       vndRates,
+      directCosts: input.directCosts,
     };
     const values = [id, lane, input.customerName.trim(), blank(input.shipTo), blank(input.product), input.quantity,
       input.productValue, input.shippingCost, input.totalValue, input.signedOn || null, input.currency, input.industry, JSON.stringify(amounts)];
@@ -2823,7 +2833,8 @@ export class PostgresCrmRepository implements CrmRepository {
     const updated = await this.query(
       `update crm.hop_dong h set ten_khach_hang = $3, van_chuyen_den = $4, san_pham = $5, so_luong = $6,
          gia_tri_san_pham = $7, chi_phi_van_chuyen = $8, tong_gia_tri = $9, ngay_ky = $10::date,
-         loai_tien = $11, loai_tien_van_chuyen = $11, nganh_hang = $12, khoan_tien = $13::jsonb
+         loai_tien = $11, loai_tien_van_chuyen = $11, nganh_hang = $12,
+         khoan_tien = coalesce(h.khoan_tien, '{}'::jsonb) || $13::jsonb
        where id = $1::uuid and tuyen = $2${ownership}`,
       values,
     );

@@ -4,7 +4,7 @@ import { readPagination } from "../lib/pagination";
 import { can, type Permission } from "../config/permissions";
 import { isImportKind } from "../services/crm-import-sheets";
 import { AppError } from "../lib/errors";
-import { contractAgentCost } from "../services/contract-cost";
+import { contractAgentCost, directContractAgentCost } from "../services/contract-cost";
 import type { ContractDocumentGroup, ContractView } from "../repositories/crm.repository";
 import { readContractSearch, readMessageSearch, readPotentialSearch, readQuoteDeskFilter, readQuoteSearch } from "../search/parse-list-search";
 import type { CrmService } from "../services/crm.service";
@@ -245,7 +245,7 @@ export class CrmController {
     const result = await this.crm.pageContracts(laneOf(req), sentOnly, view, readContractSearch(req), readPagination(req));
     const lane = laneOf(req);
     const rows = view === "accounting" ? await Promise.all(result.rows.map(async row => {
-      if (!row.quoteId) return row;
+      if (!row.quoteId) return row.directCosts ? { ...row, agentCost: directContractAgentCost(row.directCosts) } : row;
       return { ...row, agentCost: contractAgentCost(await this.crm.findQuoteAnyDesk(lane, row.quoteId)) };
     })) : result.rows;
     res.status(200).json({ contracts: rows, pagination: result.pagination });

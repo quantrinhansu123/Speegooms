@@ -9,6 +9,7 @@ import type {
   AccountingContractInput,
   CreateContractInput,
   CreateDirectContractInput,
+  DirectContractCosts,
   ConvertMessageInput,
   CreateMessageInput,
   CrmLane,
@@ -250,6 +251,7 @@ export interface ContractRecord {
   accountingStatus: string | null;
   /** Giá gốc trả agent, chỉ gắn khi Kế toán xem; không in. */
   agentCost?: { label: string; currency: string; amount: number }[];
+  directCosts?: DirectContractCosts;
   /** Các lần kế toán xác nhận (số tiền + ảnh về TK). */
   confirmations: ContractConfirmationLine[];
   images: string[];

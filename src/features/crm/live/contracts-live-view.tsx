@@ -5,7 +5,7 @@ import { WpAccountPanel } from "./wp-account-panel";
 import { CustomerFeedbackTab } from "./customer-feedback-tab";
 import { ContractDocumentsPanel } from "./contract-documents-panel";
 import { Eye, FileText, Pencil, Plus, Send, Trash2 } from "lucide-react";
-import type { CrmContacts, PageInfo } from "@speego/shared";
+import type { CrmContacts, DirectContractCosts, PageInfo } from "@speego/shared";
 import { CrmContactCells, CrmContactHeaders, crmContactColumns } from "../components/crm-contact-columns";
 import { ServerPagination, useServerPagination } from "@/components/shared/server-pagination";
 
@@ -104,6 +104,7 @@ export type ContractRecord = {
   accountingStatus: string | null;
   /** Giá gốc trả agent (chỉ Kế toán nhận từ server, không in). */
   agentCost?: { label: string; currency: string; amount: number }[];
+  directCosts?: DirectContractCosts;
   confirmations: ContractConfirmationLine[];
   images: string[];
   createdAt: string;
@@ -435,6 +436,7 @@ export function ContractsLiveView({
   const canAccounting = accountingRoles.includes(user.role) && (mode === "accounting" || isAdmin);
   const canSale = mode === "sale" && saleRoles.includes(user.role);
   const canResend = canSale || canOps || canAccounting;
+  const canEditContract = (row: ContractRecord) => canSale && (!row.containerOn || row.containerOn >= new Date().toISOString().slice(0, 10));
   const loadVersion = useRef(0);
   const loadedListPath = useRef<string | null>(null);
   const [rows, setRows] = useState<ContractRecord[]>([]);
@@ -776,7 +778,7 @@ export function ContractsLiveView({
                           setSelected(row);
                         },
                       },
-                ...(canSale && !(row.containerOn && row.containerOn < new Date().toISOString().slice(0, 10)) ? [{
+                      ...(canEditContract(row) ? [{
                         key: "edit-direct",
                         label: "Sửa thông tin hợp đồng",
                         icon: <Pencil />,
@@ -871,6 +873,10 @@ export function ContractsLiveView({
           canResend={canResend}
           onClose={() => setSelected(null)}
           onResend={(contract) => resend(contract)}
+          onEditDirect={!selected.quoteId && canEditContract(selected) ? () => {
+            setSelected(null);
+            setEditing(selected);
+          } : undefined}
           onSaved={(contract, message) => {
             markSeen(contract);
             setSelected((current) => current?.id === contract.id
@@ -905,6 +911,7 @@ function ContractDialog({
   onClose,
   onSaved,
   onResend,
+  onEditDirect,
 }: {
   contract: ContractRecord;
   aggregatePayments: boolean;
@@ -915,6 +922,7 @@ function ContractDialog({
   onClose: () => void;
   onSaved: (contract: ContractRecord, message: string) => void;
   onResend: (contract: ContractRecord) => Promise<void>;
+  onEditDirect?: () => void;
 }) {
   const [payments, setPayments] = useState<PaymentDraft[]>(() => paymentDraftsFrom(contract));
   const [opsStatus, setOpsStatus] = useState(contract.opsStatus);
@@ -1738,6 +1746,7 @@ function ContractDialog({
           </TabsContent>
         </Tabs>
         <DialogFooter className="shrink-0">
+          {onEditDirect && <Button type="button" variant="outline" disabled={pending} onClick={onEditDirect}>Sửa thông tin và giá gốc</Button>}
           {canAccounting && !contract.sentToAccountingAt && (
             <Button type="button" disabled={pending || opsReviewSent} onClick={() => { void requestOpsReview(); }}>
               <Send /> Gửi lại cho Vận hành

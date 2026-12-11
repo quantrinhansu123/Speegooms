@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { quoteCurrencySchema } from "./crm";
+import { quoteCurrencySchema, type DirectContractCosts } from "./crm";
 
 export const ledgerKinds = ["THU", "CHI"] as const;
 export const offsetLedgerCategories = ["THU_DOI_TRU", "CHI_DOI_TRU"] as const;
@@ -146,7 +146,7 @@ export type ContractFinanceRow = {
   totalExpense: number; paidExpense: number; dueExpense: number; expectedExpenseDate: string | null;
   accounts: LedgerAccountBreakdown[];
   /** Chỉ dùng phía server để tra báo giá; bị bỏ trước khi trả về giao diện. */
-  costSource?: { lane: "vn" | "global"; quoteId: string; vndRates: Record<string, number> } | null;
+  costSource?: { lane: "vn" | "global"; quoteId: string | null; vndRates: Record<string, number>; directCosts?: DirectContractCosts } | null;
 };
 
 export const expectedDatesSchema = z.object({

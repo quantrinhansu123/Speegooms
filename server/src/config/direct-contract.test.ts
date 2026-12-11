@@ -96,7 +96,7 @@ test("POST /contracts creates without a quote, enforces permissions and the Sale
   }
 });
 
-function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, failSnapshot = false) {
+function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, failSnapshot = false, quoteId: string | null = null) {
   const calls: { sql: string; values: unknown[] }[] = [];
   const client = {
     query: async (sql: string, values: unknown[] = []) => {
@@ -104,13 +104,14 @@ function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, fail
       if (sql.includes("insert into crm.hop_dong (")) return { rows: [{ id: "direct-id" }] };
       if (failSnapshot && sql.includes("update crm.hop_dong set ban_gui_van_hanh")) throw new Error("snapshot failed");
       if (sql.includes("select h.id")) return { rows: [{
-        id: "direct-id", code: "HD-DIRECT", lane, quote_id: null, quote_code: null, quote_desk: null,
+        id: "direct-id", code: "HD-DIRECT", lane, quote_id: quoteId, quote_code: null, quote_desk: null,
         customer_name: input.customerName, currency: input.currency, product_value: input.productValue,
         shipping_cost: input.shippingCost, total_value: input.totalValue, paid_amount: input.paidAmount,
         balance: input.totalValue - input.paidAmount, created_at: new Date(), updated_at: new Date(),
-        amounts_body: { product: [{ currency: input.currency, amount: input.productValue }], shipping: [{ currency: input.currency, amount: input.shippingCost }], vndRates: input.vndRates },
+        amounts_body: { product: [{ currency: input.currency, amount: input.productValue }], shipping: [{ currency: input.currency, amount: input.shippingCost }], vndRates: input.vndRates, directCosts: input.directCosts },
       }] };
       if (sql.includes("ngay_xuat_container < current_date")) return { rows: [], rowCount: 0 };
+      if (sql.includes("update crm.hop_dong h set ten_khach_hang")) return { rows: [], rowCount: 1 };
       if (sql.includes("from crm.bao_gia")) throw new Error("Direct contract must not query a quote");
       return { rows: [], rowCount: 1 };
     },
@@ -160,5 +161,25 @@ test("updateDirectContract rewrites commercial columns, keeps payments", async (
   assert.ok(update, "update statement issued");
   assert.equal(update.values[2], "Khách sửa");
   assert.equal(update.values[8], 120.25);
+  assert.equal("directCosts" in JSON.parse(String(update.values[12])), false);
+  assert.match(update.sql, /khoan_tien = coalesce\(h\.khoan_tien, '\{\}'::jsonb\) \|\| \$13::jsonb/);
   assert.equal(calls.some((call) => /^s*(insert into|delete from) crm.hop_dong_dong_thanh_toan/i.test(call.sql)), false);
+});
+
+test("direct contract cost edits store both fields, preserve the sale total and reject quote-based contracts", async () => {
+  const directCosts = { currency: "USD", goods: 0, shipping: 25.5 };
+  const input = createDirectContractSchema.parse({ ...draft, directCosts });
+  assert.equal(createDirectContractSchema.safeParse({ ...draft, directCosts: { ...directCosts, goods: -1 } }).success, false);
+  const { calls, repo } = repositoryFixture("global", input);
+  const updated = await crmActor.run(actor("sale-global"), () => repo.updateDirectContract("global", "direct-id", input));
+  assert.ok(typeof updated === "object");
+  assert.deepEqual(updated.directCosts, directCosts);
+  assert.equal(updated.totalValue, 120.25);
+  const write = calls.find((call) => call.sql.includes("ten_khach_hang = $3"));
+  assert.deepEqual(JSON.parse(String(write?.values[12])).directCosts, directCosts);
+  assert.equal((await repo.findContractById("global", "direct-id", "ops"))?.directCosts, undefined);
+
+  const linked = repositoryFixture("global", createDirectContractSchema.parse({ ...draft, vndRates: { USD: 25000 } }), false, "quote-id");
+  await assert.rejects(linked.repo.updateDirectContract("global", "direct-id", input), /lấy theo báo giá/);
+  assert.ok(!linked.calls.some((call) => call.sql.includes("ten_khach_hang = $3")));
 });

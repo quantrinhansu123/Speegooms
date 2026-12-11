@@ -3,7 +3,7 @@ import { cashflowPeriods, type CashflowPeriod, type CrmLane } from "@speego/shar
 import { AppError } from "../lib/errors";
 import { readPagination } from "../lib/pagination";
 import { readExpenseSearch, readPaymentSearch, readPayrollSearch, readLedgerSearch, readLedgerOrderQuery, readLedgerReportGroup } from "../search/parse-list-search";
-import { contractAgentCost, contractCostVnd } from "../services/contract-cost";
+import { contractAgentCost, contractCostVnd, directContractAgentCost } from "../services/contract-cost";
 import type { QuoteRecord } from "../repositories/crm.repository";
 import type { KeToanService } from "../services/ke-toan.service";
 
@@ -40,7 +40,11 @@ export class KeToanController {
     const rows = await this.keToan.listContractFinance(text("q"), text("from"), text("to"));
     // Tổng chi = chi phí giá vốn (giá gốc hàng + vận chuyển) của hợp đồng; chưa có giá gốc thì giữ số theo đề nghị thanh toán.
     const contracts = await Promise.all(rows.map(async ({ costSource, ...row }) => {
-      const cost = costSource && this.quoteOf ? contractCostVnd(contractAgentCost(await this.quoteOf(costSource.lane, costSource.quoteId)), costSource.vndRates) : null;
+      if (!costSource) return row;
+      const costs = costSource.quoteId && this.quoteOf
+        ? contractAgentCost(await this.quoteOf(costSource.lane, costSource.quoteId))
+        : directContractAgentCost(costSource.directCosts);
+      const cost = contractCostVnd(costs, costSource.vndRates);
       if (cost == null) return row;
       const totalExpense = Math.max(cost, row.paidExpense);
       return { ...row, totalExpense, dueExpense: totalExpense - row.paidExpense };

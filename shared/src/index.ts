@@ -10,6 +10,8 @@ export {
   contractShipToOptions,
   createContractSchema,
   createDirectContractSchema,
+  directContractCostsSchema,
+  type DirectContractCosts,
   convertMessageSchema,
   createMessageSchema,  crmLaneSchema,
   cumulativeProcessingCounts,

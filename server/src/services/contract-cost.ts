@@ -1,7 +1,15 @@
-import { logisticsQuoteFinancials } from "@speego/shared";
+import { logisticsQuoteFinancials, type DirectContractCosts } from "@speego/shared";
 import type { QuoteRecord } from "../repositories/crm.repository";
 
 type Cost = { label: string; currency: string; amount: number };
+
+export function directContractAgentCost(costs: DirectContractCosts | undefined): Cost[] {
+  if (!costs) return [];
+  const rows: Cost[] = [];
+  if (costs.goods != null) rows.push({ label: "Giá gốc hàng", currency: costs.currency, amount: costs.goods });
+  if (costs.shipping != null) rows.push({ label: "Giá gốc vận chuyển", currency: costs.currency, amount: costs.shipping });
+  return rows;
+}
 
 /** Giá gốc phải trả agent theo báo giá gắn với hợp đồng. Thiếu giá gốc thì bỏ dòng, không tính bằng 0. Chỉ Kế toán xem, không in. */
 export function contractAgentCost(quote: QuoteRecord | null): Cost[] {
