@@ -125,7 +125,8 @@ export class PostgresLedgerRepository {
       greatest(coalesce(total.vnd, 0), led.thu) as total_income, led.thu as paid_income,
       greatest(coalesce(total.vnd, 0), led.thu) - led.thu as due_income, h.ngay_du_thu::text as expected_income_date,
       greatest(req.vnd, led.chi) as total_expense, led.chi as paid_expense,
-      greatest(req.vnd, led.chi) - led.chi as due_expense, h.ngay_du_chi::text as expected_expense_date
+      greatest(req.vnd, led.chi) - led.chi as due_expense, h.ngay_du_chi::text as expected_expense_date,
+      h.tuyen as lane, h.ma_bao_gia::text as quote_id, coalesce(h.khoan_tien->'vndRates', '{}'::jsonb) as vnd_rates
     from crm.hop_dong h
     ${ledgerCustomerJoin}
     left join crm.khach_hang_tiem_nang_viet_nam pv on h.tuyen = 'vn' and pv.id = coalesce(sv.ma_khach_hang_tiem_nang, lv.ma_khach_hang_tiem_nang)
@@ -168,6 +169,7 @@ export class PostgresLedgerRepository {
         totalIncome: Number(row.total_income), paidIncome: Number(row.paid_income), dueIncome: Number(row.due_income), expectedIncomeDate: row.expected_income_date,
         totalExpense: Number(row.total_expense), paidExpense: Number(row.paid_expense), dueExpense: Number(row.due_expense), expectedExpenseDate: row.expected_expense_date,
         accounts: row.accounts,
+        costSource: row.quote_id && (row.lane === "vn" || row.lane === "global") ? { lane: row.lane, quoteId: row.quote_id, vndRates: row.vnd_rates ?? {} } : null,
       }));
     } catch (cause) { databaseError(cause); }
   }

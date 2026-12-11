@@ -30,3 +30,15 @@ export function contractAgentCost(quote: QuoteRecord | null): Cost[] {
   if (logistics != null) costs.push({ label: "Giá gốc vận chuyển", currency: "VND", amount: logistics });
   return costs;
 }
+
+/** Chi phí giá vốn quy VND (giá gốc hàng + vận chuyển) theo tỷ giá của hợp đồng. Null khi chưa có giá gốc hoặc thiếu tỷ giá. */
+export function contractCostVnd(costs: Cost[], vndRates: Record<string, number>): number | null {
+  if (costs.length === 0) return null;
+  let total = 0;
+  for (const cost of costs) {
+    const rate = cost.currency === "VND" ? 1 : Number(vndRates[cost.currency]);
+    if (!(rate > 0)) return null;
+    total += cost.amount * rate;
+  }
+  return Math.round(total);
+}

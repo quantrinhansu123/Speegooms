@@ -21,7 +21,7 @@ const fields = [
   ["totalIncome", "Tổng thu"], ["paidIncome", "Đã thu"], ["dueIncome", "Còn phải thu"],
   ["totalExpense", "Tổng chi"], ["paidExpense", "Đã chi"], ["dueExpense", "Còn phải chi"],
 ] as const;
-type Totals = Pick<ContractFinanceRow, typeof fields[number][0]>;
+type Totals = Pick<ContractFinanceRow, typeof fields[number][0]> & { costOfGoods: number | null };
 type Option = { key: string; label: string };
 type Group = Option & { contracts: ContractFinanceRow[] };
 
@@ -32,8 +32,8 @@ const monthLabel = (month: string) => `Tháng ${Number(month.slice(5))}/${month.
 const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
 const firstDate = (dates: (string | null)[]) => dates.filter((date): date is string => Boolean(date)).sort()[0];
 const totalsOf = (rows: ContractFinanceRow[]): Totals => {
-  const totals = { totalIncome: 0, paidIncome: 0, dueIncome: 0, totalExpense: 0, paidExpense: 0, dueExpense: 0 };
-  for (const row of rows) for (const [key] of fields) totals[key] += row[key];
+  const totals = { totalIncome: 0, paidIncome: 0, dueIncome: 0, totalExpense: 0, paidExpense: 0, dueExpense: 0, costOfGoods: null as number | null };
+  for (const row of rows) { for (const [key] of fields) totals[key] += row[key]; if (row.costOfGoods != null) totals.costOfGoods = (totals.costOfGoods ?? 0) + row.costOfGoods; }
   return totals;
 };
 
@@ -62,6 +62,7 @@ function FinanceColumns({ first, dates, action = false }: { first: string; dates
       {dates && key === "dueIncome" && <th scope="col" className="px-3 py-2 text-left">Ngày dự thu</th>}
       {dates && key === "dueExpense" && <th scope="col" className="px-3 py-2 text-left">Ngày dự chi</th>}
     </Fragment>)}
+    <th scope="col" className={right}>Chi phí giá vốn</th>
     <th scope="col" className={right}>{balanceLabel}</th>
     {action && <th scope="col" className="px-3 py-2 text-left">Chi tiết</th>}
   </tr></thead>;
@@ -77,6 +78,7 @@ function FinanceCells({ contracts, dates }: { contracts: ContractFinanceRow[]; d
       {dates && key === "dueIncome" && <td className="whitespace-nowrap px-3 py-2">{incomeDate ? formatDate(incomeDate) : "—"}</td>}
       {dates && key === "dueExpense" && <td className="whitespace-nowrap px-3 py-2">{expenseDate ? formatDate(expenseDate) : "—"}</td>}
     </Fragment>)}
+    <td className={right}>{totals.costOfGoods == null ? "—" : money(totals.costOfGoods)}</td>
     <td className={`${right} font-semibold`}>{money(totals.totalIncome - totals.totalExpense)}</td>
   </>;
 }
@@ -185,7 +187,7 @@ export function ContractFinanceReport({ by, canWrite }: { by: FinanceGroup; canW
   });
   const groups = buildGroups(rows, by);
   const all = totalsOf(rows);
-  const cols = dates ? 11 : 9;
+  const cols = dates ? 12 : 10;
   const firstHead = by === "customer" ? "Tên khách hàng" : by === "month" ? "Tháng" : "Tên nhân viên";
   const rangeError = dateRangeError(filters.draft.from, filters.draft.to);
 

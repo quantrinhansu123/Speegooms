@@ -1,8 +1,10 @@
 import type { Request, Response } from "express";
-import { cashflowPeriods, type CashflowPeriod } from "@speego/shared";
+import { cashflowPeriods, type CashflowPeriod, type CrmLane } from "@speego/shared";
 import { AppError } from "../lib/errors";
 import { readPagination } from "../lib/pagination";
 import { readExpenseSearch, readPaymentSearch, readPayrollSearch, readLedgerSearch, readLedgerOrderQuery, readLedgerReportGroup } from "../search/parse-list-search";
+import { contractAgentCost, contractCostVnd } from "../services/contract-cost";
+import type { QuoteRecord } from "../repositories/crm.repository";
 import type { KeToanService } from "../services/ke-toan.service";
 
 function actorName(req: Request): string {
@@ -12,7 +14,7 @@ function actorName(req: Request): string {
 }
 
 export class KeToanController {
-  constructor(private readonly keToan: KeToanService) {}
+  constructor(private readonly keToan: KeToanService, private readonly quoteOf?: (lane: CrmLane, id: string) => Promise<QuoteRecord | null>) {}
 
   listLedgerCounterparties = async (req: Request, res: Response) => {
     const scope = String(req.query.scope ?? "");
@@ -35,7 +37,12 @@ export class KeToanController {
   };
   listContractFinance = async (req: Request, res: Response) => {
     const text = (key: string) => (typeof req.query[key] === "string" ? String(req.query[key]).trim().slice(0, 200) : "");
-    res.status(200).json({ contracts: await this.keToan.listContractFinance(text("q"), text("from"), text("to")) });
+    const rows = await this.keToan.listContractFinance(text("q"), text("from"), text("to"));
+    const contracts = await Promise.all(rows.map(async ({ costSource, ...row }) => ({
+      ...row,
+      costOfGoods: costSource && this.quoteOf ? contractCostVnd(contractAgentCost(await this.quoteOf(costSource.lane, costSource.quoteId)), costSource.vndRates) : null,
+    })));
+    res.status(200).json({ contracts });
   };
   setExpectedDates = async (req: Request, res: Response) => {
     const id = String(req.params.id);

@@ -116,7 +116,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     assignmentController: new AssignmentController(assignment, notificationService),
     dataLanhController: new DataLanhController(pool ? new PostgresDataLanhRepository(pool) : null, notificationService),
     deXuatController: new DeXuatController(pool ? new PostgresDeXuatRepository(pool) : null, notificationService),
-    keToanController: new KeToanController(new KeToanService(pool ? new PostgresKeToanRepository(pool) : null)),
+    keToanController: new KeToanController(new KeToanService(pool ? new PostgresKeToanRepository(pool) : null), (lane, id) => crmService.findQuoteAnyDesk(lane, id)),
     notificationController: new NotificationController(notificationService),
     uploadController: new UploadController(cloudinary),
     authenticate: createAuthenticate(env, repositories.users, repositories.sessions),
