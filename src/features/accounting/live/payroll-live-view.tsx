@@ -4,13 +4,12 @@ import { ServerPagination } from "@/components/shared/server-pagination";
 
 import { useEffect, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
-import { Banknote, ChevronDown, Hourglass, Plus, Receipt, Save, Users, X } from "lucide-react";
-import { createInternalExpenseSchema, createPayrollSchema, updatePayrollSchema, expenseStatusLabels, payrollNet } from "@speego/shared";
-import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
+import { Banknote, ChevronDown, Plus, Save, Users, X } from "lucide-react";
+import { createPayrollSchema, updatePayrollSchema, payrollNet } from "@speego/shared";
+import { Field, InlineAlert } from "@/components/shared/form-fields";
 import { MoneyInput } from "@/components/shared/money-input";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
-import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -21,9 +20,8 @@ import { useSession } from "@/features/auth/session-provider";
 import { FilterSelect, ListSearchBar, useAppliedSearch } from "@/features/crm/live/list-search-bar";
 import { TableHScroll } from "@/features/crm/live/table-h-scroll";
 import { ApiError, api } from "@/lib/api";
-import { formatDate, formatNumber, formatVnd, formatVndCompact } from "@/lib/format";
+import { formatNumber, formatVnd, formatVndCompact } from "@/lib/format";
 import { matchesQuery } from "@/lib/text";
-import type { StatusTone } from "@/types/status";
 import { useListData } from "./list-query";
 import { InternalLedgerSection } from "./internal-ledger-section";
 
@@ -44,33 +42,9 @@ type PayrollRecord = {
 type EmployeeOption = { code: string; name: string; department: string; position: string };
 const employeeLabel = (employee: EmployeeOption) => `${employee.name} · ${employee.code}`;
 
-type ExpenseRecord = {
-  id: string;
-  code: string;
-  spentOn: string;
-  department: string;
-  category: string;
-  content: string;
-  amount: number;
-  status: keyof typeof expenseStatusLabels;
-};
-
-const expenseTone: Record<ExpenseRecord["status"], StatusTone> = { CHO_DUYET: "warning", DA_CHI: "success" };
 const departmentFilter = departmentOptions.map((option) => [option.value, option.label] as const);
-const expenseStatusFilter = (Object.keys(expenseStatusLabels) as ExpenseRecord["status"][]).map((value) => [value, expenseStatusLabels[value]] as const);
 const departmentName = (value: string) => (departmentLabels as Record<string, string>)[value] ?? value;
 const currentMonth = () => new Date().toISOString().slice(0, 7);
-const today = () => new Date().toISOString().slice(0, 10);
-
-function DepartmentSelect({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <NativeSelect id={id} value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="">Chọn phòng ban</option>
-      {departmentOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </NativeSelect>
-  );
-}
-
 function CreatePayrollDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (row: PayrollRecord) => void }) {
   const [period, setPeriod] = useState(currentMonth());
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
@@ -246,66 +220,6 @@ function EditPayrollDialog({ row, onClose, onSaved }: { row: PayrollRecord; onCl
   );
 }
 
-function CreateExpenseDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (row: ExpenseRecord) => void }) {
-  const [spentOn, setSpentOn] = useState(today());
-  const [department, setDepartment] = useState("");
-  const [category, setCategory] = useState("");
-  const [content, setContent] = useState("");
-  const [amount, setAmount] = useState<number | null>(null);
-  const [error, setError] = useState<string>();
-  const [saving, setSaving] = useState(false);
-
-  const submit = async () => {
-    const parsed = createInternalExpenseSchema.safeParse({ spentOn, department, category, content, amount: amount ?? 0 });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
-      return;
-    }
-    setSaving(true);
-    setError(undefined);
-    try {
-      const body = await api<{ expense: ExpenseRecord }>("/api/ke-toan/expenses", { method: "POST", body: JSON.stringify(parsed.data) });
-      onCreated(body.expense);
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Không lưu được chi phí");
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Nhập chi phí nội bộ</DialogTitle>
-          <DialogDescription>Văn phòng phẩm, đi lại, phần mềm, tiếp khách… Không gồm thanh toán nhà cung cấp.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Ngày chi" htmlFor="ex-date" required>
-            <Input id="ex-date" type="date" value={spentOn} onChange={(event) => setSpentOn(event.target.value)} />
-          </Field>
-          <Field label="Phòng ban" htmlFor="ex-dept" required>
-            <DepartmentSelect id="ex-dept" value={department} onChange={setDepartment} />
-          </Field>
-          <Field label="Hạng mục" htmlFor="ex-category" required className="sm:col-span-2">
-            <Input id="ex-category" value={category} maxLength={120} onChange={(event) => setCategory(event.target.value)} placeholder="Ví dụ: Văn phòng phẩm" />
-          </Field>
-          <Field label="Nội dung" htmlFor="ex-content" required className="sm:col-span-2">
-            <Input id="ex-content" value={content} maxLength={500} onChange={(event) => setContent(event.target.value)} />
-          </Field>
-          <Field label="Số tiền (VND)" htmlFor="ex-amount" required>
-            <MoneyInput id="ex-amount" value={amount} onValueChange={setAmount} fractionDigits={0} />
-          </Field>
-        </div>
-        {error && <InlineAlert>{error}</InlineAlert>}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}><X /> Hủy</Button>
-          <Button onClick={submit} disabled={saving}><Save aria-hidden /> {saving ? "Đang lưu…" : "Nhập mới"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function PayrollSection({ canWrite }: { canWrite: boolean }) {
   const filters = useAppliedSearch({ q: "", from: "", to: "", department: "" });
   const { rows, loading, error, reload, paging } = useListData<PayrollRecord>("/api/ke-toan/payroll", "payroll", filters.applied, "Không tải được bảng lương", true);
@@ -395,105 +309,20 @@ function PayrollSection({ canWrite }: { canWrite: boolean }) {
   );
 }
 
-function ExpenseSection({ canWrite }: { canWrite: boolean }) {
-  const filters = useAppliedSearch({ q: "", from: "", to: "", department: "", status: "" });
-  const { rows, loading, error, reload, paging } = useListData<ExpenseRecord>("/api/ke-toan/expenses", "expenses", filters.applied, "Không tải được chi phí nội bộ", true);
-  const [notice, setNotice] = useState<string>();
-  const [creating, setCreating] = useState(false);
-
-  const paid = Number(paging.summary.paid ?? 0);
-  const pendingCount = Number(paging.summary.pendingCount ?? 0);
-  const pendingTotal = Number(paging.summary.pendingTotal ?? 0);
-
-  return (
-    <>
-      <div className="mb-4 grid gap-4 sm:grid-cols-2">
-        <StatCard label="Chi phí nội bộ đã chi" value={formatVndCompact(paid)} icon={Receipt} caption="Theo bộ lọc hiện tại" />
-        <StatCard label="Chi phí chờ duyệt" value={formatVndCompact(pendingTotal)} icon={Hourglass} caption={`${pendingCount} khoản`} />
-      </div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Văn phòng phẩm, đi lại, phần mềm, tiếp khách… không gồm thanh toán nhà cung cấp.</p>
-        {canWrite && <Button onClick={() => setCreating(true)}><Plus aria-hidden /> Nhập mới</Button>}
-      </div>
-      {notice && <InlineAlert tone="success" className="mb-4">{notice}</InlineAlert>}
-      {error && <InlineAlert className="mb-4">{error}</InlineAlert>}
-      <ListSearchBar
-        q={filters.draft.q}
-        from={filters.draft.from}
-        to={filters.draft.to}
-        onQ={(value) => filters.set("q", value)}
-        onFrom={(value) => filters.set("from", value)}
-        onTo={(value) => filters.set("to", value)}
-        onSearch={filters.search}
-        onReset={filters.reset} activeCount={filters.activeCount}
-        dateLabel="Từ ngày chi"
-        searchPlaceholder="Mã, hạng mục, nội dung, số tiền…"
-      >
-        <FilterSelect id="ex-filter-dept" label="Phòng ban" value={filters.draft.department} onChange={(value) => filters.set("department", value)} options={departmentFilter} />
-        <FilterSelect id="ex-filter-status" label="Trạng thái" value={filters.draft.status} onChange={(value) => filters.set("status", value)} options={expenseStatusFilter} />
-      </ListSearchBar>
-      <TableHScroll className="-mx-1 overscroll-x-contain">
-        <table className="w-max min-w-full text-sm">
-          <thead>
-            <tr className="border-b text-left text-muted-foreground">
-              <th className="px-3 py-2 font-medium">Mã</th>
-              <th className="px-3 py-2 font-medium">Ngày</th>
-              <th className="px-3 py-2 font-medium">Phòng ban</th>
-              <th className="px-3 py-2 font-medium">Hạng mục</th>
-              <th className="min-w-56 px-3 py-2 font-medium">Nội dung</th>
-              <th className="px-3 py-2 text-right font-medium">Số tiền</th>
-              <th className="px-3 py-2 font-medium">Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && rows.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">Đang tải…</td></tr>}
-            {!loading && rows.length === 0 && (
-              <tr><td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">{filters.active ? "Không có kết quả." : "Chưa có chi phí nội bộ."}</td></tr>
-            )}
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b last:border-0">
-                <td className="px-3 py-3 font-mono text-xs whitespace-nowrap">{row.code}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{formatDate(row.spentOn)}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{departmentName(row.department)}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{row.category}</td>
-                <td className="min-w-56 max-w-80 px-3 py-3">{row.content}</td>
-                <td className="px-3 py-3 text-right whitespace-nowrap">{formatVnd(row.amount)}</td>
-                <td className="px-3 py-3 whitespace-nowrap"><StatusBadge tone={expenseTone[row.status]}>{expenseStatusLabels[row.status]}</StatusBadge></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableHScroll>
-      <ServerPagination paging={paging} loading={loading} />
-      {creating && (
-        <CreateExpenseDialog
-          onClose={() => setCreating(false)}
-          onCreated={(row) => {
-            setCreating(false);
-            setNotice(`Đã nhập chi phí ${row.code}.`);
-            reload();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-/** Lương & chi phí nội bộ lấy từ API; Kế toán nhập mới dòng lương và chi phí. */
 export function PayrollLiveView() {
   const user = useSession();
   return (
     <>
-      <PageHeader title="Lương & chi phí nội bộ" description="Bảng lương theo nhân sự, chi phí theo phòng ban và thu chi nội bộ thực tế." />
+      <PageHeader title="Lương & chi phí nội bộ" description="Bảng lương nhân sự, thu chi nội bộ US và VN, thu chi ngân hàng." />
       <Tabs defaultValue="payroll">
         <TabsList aria-label="Các mục lương và chi phí nội bộ" className="mb-4 h-auto max-w-full flex-wrap justify-start">
           <TabsTrigger value="payroll">Bảng lương nhân sự</TabsTrigger>
-          <TabsTrigger value="expenses">Chi phí nội bộ</TabsTrigger>
-          <TabsTrigger value="internal-ledger">Thu chi nội bộ</TabsTrigger>
+          <TabsTrigger value="internal-ledger-us">Thu chi nội bộ US</TabsTrigger>
+          <TabsTrigger value="internal-ledger">Thu chi nội bộ VN</TabsTrigger>
           <TabsTrigger value="bank">Thu chi ngân hàng</TabsTrigger>
         </TabsList>
         <TabsContent value="payroll"><PayrollSection canWrite={canPerform(user.role, "payroll.write")} /></TabsContent>
-        <TabsContent value="expenses"><ExpenseSection canWrite={canPerform(user.role, "expense.write")} /></TabsContent>
+        <TabsContent value="internal-ledger-us"><InternalLedgerSection us canWrite={canPerform(user.role, "ledger.write")} /></TabsContent>
         <TabsContent value="internal-ledger"><InternalLedgerSection canWrite={canPerform(user.role, "ledger.write")} /></TabsContent>
         <TabsContent value="bank"><InternalLedgerSection bank canWrite={canPerform(user.role, "ledger.write")} /></TabsContent>
       </Tabs>

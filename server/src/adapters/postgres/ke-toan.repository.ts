@@ -20,6 +20,7 @@ import {
   paymentSearch,
   payrollSearch,
   type LedgerListSearch,
+  type LedgerScope,
   type ExpenseListSearch,
   type PaymentListSearch,
   type PayrollListSearch,
@@ -232,7 +233,7 @@ export class PostgresKeToanRepository implements KeToanRepository {
     return { ...result, rows: result.rows.map(toExpense) };
   }
 
-  listLedgerCounterparties(scope: { bank?: boolean; offset?: boolean; internal?: boolean } = {}): Promise<string[]> { return this.ledger.listLedgerCounterparties(scope); }
+  listLedgerCounterparties(scope: LedgerScope = {}): Promise<string[]> { return this.ledger.listLedgerCounterparties(scope); }
   listReceivingAccounts(): Promise<string[]> { return this.ledger.listReceivingAccounts(); }
   createReceivingAccount(name: string): Promise<string> { return this.ledger.createReceivingAccount(name); }
   listLedger(): Promise<LedgerRecord[]> { return this.ledger.listLedger(); }

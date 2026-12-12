@@ -104,15 +104,19 @@ export function readPayrollSearch(req: Request): PayrollListSearch {
   return { ...readListSearch(req), department: queryText(req, "department").trim().slice(0, 120) };
 }
 
+export function readLedgerScope(req: Request) {
+  const scope = oneOf(req, "scope", ["internal", "internal-us", "offset", "bank"]);
+  return { internal: scope === "internal", internalUs: scope === "internal-us", offset: scope === "offset", bank: scope === "bank" };
+}
+
 export function readLedgerSearch(req: Request): LedgerListSearch {
   const reportMonth = queryText(req, "reportMonth").trim();
   if (reportMonth && reportMonth !== "missing" && !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(reportMonth)) {
     throw new AppError(400, "VALIDATION_ERROR", "Tháng báo cáo không hợp lệ");
   }
-  const scope = oneOf(req, "scope", ["internal", "offset", "bank"]);
   return { ...readListSearch(req), kind: oneOf(req, "kind", ["THU", "CHI"]), category: oneOf(req, "category", ledgerCategories),
     dateField: oneOf(req, "dateField", ["transaction"]), counterparty: queryText(req, "counterparty").trim().slice(0, 4000),
-    receivingAccount: queryText(req, "receivingAccount").trim().slice(0, 205), internal: scope === "internal", offset: scope === "offset", bank: scope === "bank",
+    receivingAccount: queryText(req, "receivingAccount").trim().slice(0, 205), ...readLedgerScope(req),
     reportMonth, customerKey: queryText(req, "customerKey").trim() };
 }
 

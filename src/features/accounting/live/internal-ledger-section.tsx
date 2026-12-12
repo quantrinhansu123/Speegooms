@@ -16,10 +16,10 @@ import { LedgerExcelActions } from "./ledger-excel-actions";
 import { EntryDialog, type LedgerEntry } from "./ledger-live-view";
 import { listQuery, useListData } from "./list-query";
 
-export function InternalLedgerSection({ canWrite, offset = false, bank = false }: { canWrite: boolean; offset?: boolean; bank?: boolean }) {
-  const label = bank ? "thu chi ngân hàng" : offset ? "đối trừ nội bộ" : "thu chi nội bộ";
+export function InternalLedgerSection({ canWrite, offset = false, bank = false, us = false }: { canWrite: boolean; offset?: boolean; bank?: boolean; us?: boolean }) {
+  const label = bank ? "thu chi ngân hàng" : offset ? "đối trừ nội bộ" : us ? "thu chi nội bộ US" : "thu chi nội bộ VN";
   const filters = useAppliedSearch({ q: "", from: "", to: "", kind: "", counterparty: "" });
-  const query = { ...filters.applied, scope: bank ? "bank" : offset ? "offset" : "internal" };
+  const query = { ...filters.applied, scope: bank ? "bank" : offset ? "offset" : us ? "internal-us" : "internal" };
   const ledger = useListData<LedgerEntry>("/api/ke-toan/ledger", "entries", query, `Không tải được ${label}`, true);
   const accounts = useListData<string>("/api/ke-toan/receiving-accounts", "accounts", {}, "Không tải được tài khoản nhận", false, canWrite);
   const counterparties = useListData<string>("/api/ke-toan/ledger-counterparties", "counterparties", { scope: query.scope }, "Không tải được danh sách đối tượng");
@@ -87,7 +87,7 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false }
       </table>
     </TableHScroll>
     <ServerPagination paging={ledger.paging} loading={ledger.loading} />
-    {editing && <EntryDialog mode="ledger" internal offset={offset} bank={bank} entry={editing === "new" ? undefined : editing}
+    {editing && <EntryDialog mode="ledger" internal us={us} offset={offset} bank={bank} entry={editing === "new" ? undefined : editing}
       accounts={accounts.rows} onAccountAdded={accounts.reload} onClose={() => setEditing(null)}
       onSaved={() => { setEditing(null); setNotice(true); ledger.reload(); }} />}
   </>;

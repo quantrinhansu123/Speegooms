@@ -27,6 +27,7 @@ export interface LedgerListSearch extends ListSearch {
   counterparty: string;
   receivingAccount?: string;
   internal?: boolean;
+  internalUs?: boolean;
   bank?: boolean;
   /** Đối trừ nội bộ: tách riêng với thu chi nội bộ. */
   offset?: boolean;
@@ -36,13 +37,18 @@ export interface LedgerListSearch extends ListSearch {
 
 export const ledgerDateColumn = (dateField: string) => dateField === "transaction" ? "l.ngay_giao_dich" : "l.ngay";
 export const ledgerInternalCondition = "l.khoan_muc::text in ('THU_NOI_BO', 'CHI_NOI_BO')";
+const ledgerInternalUsCondition = "l.khoan_muc::text in ('THU_NOI_BO_US', 'CHI_NOI_BO_US')";
 export const ledgerOffsetCondition = "l.khoan_muc::text in ('THU_DOI_TRU', 'CHI_DOI_TRU')";
 export const ledgerBankCondition = "l.khoan_muc::text in ('THU_NGAN_HANG', 'CHI_NGAN_HANG')";
 
-/** Điều kiện loại sổ: ngân hàng, đối trừ, nội bộ hoặc sổ Thu chi & đối soát (không thuộc ba loại trên). */
-export function ledgerScopeCondition(scope: { bank?: boolean; offset?: boolean; internal?: boolean }): string {
-  return scope.bank ? ledgerBankCondition : scope.offset ? ledgerOffsetCondition : scope.internal ? ledgerInternalCondition
-    : `not (${ledgerInternalCondition} or ${ledgerOffsetCondition} or ${ledgerBankCondition})`;
+export type LedgerScope = Pick<LedgerListSearch, "bank" | "offset" | "internal" | "internalUs">;
+
+export function ledgerScopeCondition(scope: LedgerScope): string {
+  if (scope.bank) return ledgerBankCondition;
+  if (scope.offset) return ledgerOffsetCondition;
+  if (scope.internalUs) return ledgerInternalUsCondition;
+  if (scope.internal) return ledgerInternalCondition;
+  return `not (${ledgerInternalCondition} or ${ledgerInternalUsCondition} or ${ledgerOffsetCondition} or ${ledgerBankCondition})`;
 }
 
 export function ledgerSearch(input: LedgerListSearch): SearchBuilder {

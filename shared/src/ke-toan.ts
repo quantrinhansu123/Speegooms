@@ -4,20 +4,24 @@ import { quoteCurrencySchema, type DirectContractCosts } from "./crm";
 export const ledgerKinds = ["THU", "CHI"] as const;
 export const offsetLedgerCategories = ["THU_DOI_TRU", "CHI_DOI_TRU"] as const;
 export const bankLedgerCategories = ["THU_NGAN_HANG", "CHI_NGAN_HANG"] as const;
+export const usInternalLedgerCategories = ["THU_NOI_BO_US", "CHI_NOI_BO_US"] as const;
 /** Khoản nội bộ (thu chi nội bộ và đối trừ nội bộ) cùng cấu trúc: phòng ban, hạng mục, nội dung; không gắn hợp đồng. */
-export const internalLedgerCategories = ["THU_NOI_BO", "CHI_NOI_BO", ...offsetLedgerCategories, ...bankLedgerCategories] as const;
+export const internalLedgerCategories = ["THU_NOI_BO", "CHI_NOI_BO", ...usInternalLedgerCategories, ...offsetLedgerCategories, ...bankLedgerCategories] as const;
 export const ledgerCategories = ["COC_KHACH", "THU_KHACH", "CHI_XUONG", "CHI_VAN_CHUYEN", "CHI_KHAC", ...internalLedgerCategories] as const;
 export const isInternalLedgerCategory = (category: string) => internalLedgerCategories.some((value) => value === category);
 export const isOffsetLedgerCategory = (category: string) => offsetLedgerCategories.some((value) => value === category);
 export const isBankLedgerCategory = (category: string) => bankLedgerCategories.some((value) => value === category);
+export const isUsInternalLedgerCategory = (category: string) => usInternalLedgerCategories.some((value) => value === category);
 export const ledgerCategoryLabels: Record<(typeof ledgerCategories)[number], string> = {
   COC_KHACH: "Cọc khách",
   THU_KHACH: "Thu thanh toán khách",
   CHI_XUONG: "Chi xưởng",
   CHI_VAN_CHUYEN: "Chi vận chuyển",
   CHI_KHAC: "Chi khác",
-  THU_NOI_BO: "Thu nội bộ",
-  CHI_NOI_BO: "Chi nội bộ",
+  THU_NOI_BO: "Thu nội bộ VN",
+  CHI_NOI_BO: "Chi nội bộ VN",
+  THU_NOI_BO_US: "Thu nội bộ US",
+  CHI_NOI_BO_US: "Chi nội bộ US",
   THU_DOI_TRU: "Thu đối trừ nội bộ",
   CHI_DOI_TRU: "Chi đối trừ nội bộ",
   THU_NGAN_HANG: "Thu ngân hàng",

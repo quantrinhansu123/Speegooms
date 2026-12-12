@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   quoteCurrencies, ledgerAmountVnd, createReceivingAccountSchema,
-  createLedgerEntrySchema, createStatementSchema, isBankLedgerCategory, isInternalLedgerCategory, isOffsetLedgerCategory, ledgerCategories, ledgerCategoryLabels,
+  createLedgerEntrySchema, createStatementSchema, isBankLedgerCategory, isInternalLedgerCategory, isOffsetLedgerCategory, isUsInternalLedgerCategory, ledgerCategories, ledgerCategoryLabels,
   type CreateLedgerEntryInput, type CreateStatementInput, type LedgerReportGroup,
 } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -56,13 +56,16 @@ const categoriesFor = (kind: "THU" | "CHI") => ledgerCategories.filter((category
   !isInternalLedgerCategory(category) && (category.startsWith(`${kind}_`) || (kind === "THU" && category === "COC_KHACH")));
 
 export function EntryDialog({
-  mode, accounts, onAccountAdded, entry, onClose, onSaved, internal = false, offset = false, bank = false,
+  mode, accounts, onAccountAdded, entry, onClose, onSaved, internal = false, offset = false, bank = false, us = false,
 }: {
-  mode: Mode; accounts: string[]; onAccountAdded: (account: string) => void; entry?: LedgerEntry; onClose: () => void; onSaved: () => void; internal?: boolean; offset?: boolean; bank?: boolean;
+  mode: Mode; accounts: string[]; onAccountAdded: (account: string) => void; entry?: LedgerEntry; onClose: () => void; onSaved: () => void; internal?: boolean; offset?: boolean; bank?: boolean; us?: boolean;
 }) {
   const isBank = bank || Boolean(entry && isBankLedgerCategory(entry.category));
   const isOffset = offset || Boolean(entry && isOffsetLedgerCategory(entry.category));
-  const isInternal = internal || isOffset || isBank || Boolean(entry && isInternalLedgerCategory(entry.category));
+  const isUs = entry ? isUsInternalLedgerCategory(entry.category) : us;
+  const isInternal = internal || isOffset || isBank || isUs || Boolean(entry && isInternalLedgerCategory(entry.category));
+  const internalCategory = isBank ? "NGAN_HANG" : isOffset ? "DOI_TRU" : isUs ? "NOI_BO_US" : "NOI_BO";
+  const internalLabel = isBank ? "thu chi ngân hàng" : isOffset ? "đối trừ nội bộ" : isUs ? "thu chi nội bộ US" : "thu chi nội bộ VN";
   const [date, setDate] = useState(entry?.date ?? today());
   const [kind, setKind] = useState<"THU" | "CHI">(entry?.kind ?? "THU");
   const [category, setCategory] = useState<LedgerEntry["category"]>(entry?.category ?? "COC_KHACH");
@@ -72,7 +75,7 @@ export function EntryDialog({
   const [item, setItem] = useState(entry?.item ?? "");
   const [content, setContent] = useState(entry?.content ?? "");
   const [amount, setAmount] = useState<number | null>(entry?.amount ?? null);
-  const [currency, setCurrency] = useState(entry?.currency ?? "VND");
+  const [currency, setCurrency] = useState(entry?.currency ?? (isUs ? "USD" : "VND"));
   const [exchangeRate, setExchangeRate] = useState<number | null>(entry?.exchangeRate ?? null);
   const [reference, setReference] = useState(entry?.reference ?? "");
   const [transactionDate, setTransactionDate] = useState(entry ? entry.transactionDate ?? "" : isInternal ? today() : "");
@@ -96,7 +99,7 @@ export function EntryDialog({
     finally { setSavingAccount(false); }
   };
   const submit = async () => {
-    const raw = { date, kind, category: isInternal ? `${kind}_${isBank ? "NGAN_HANG" : isOffset ? "DOI_TRU" : "NOI_BO"}` : category, counterparty, orderCode: order?.code, amount: amount ?? 0,
+    const raw = { date, kind, category: isInternal ? `${kind}_${internalCategory}` : category, counterparty, orderCode: order?.code, amount: amount ?? 0,
       currency, exchangeRate: currency === "VND" ? 1 : exchangeRate, reference, description,
       ...(isInternal ? { department, item, content } : mode === "ledger" ? { content: content.trim() || null } : {}),
       ...(isBank ? { bankAccount: bankAccount.trim() || null } : {}),
@@ -121,7 +124,7 @@ export function EntryDialog({
   return <Dialog open onOpenChange={(open) => { if (!open && !saving && !savingAccount) onClose(); }}>
     <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl" onPaste={isInternal && mode === "ledger" && !saving ? bill.paste : undefined}>
       <DialogHeader><DialogTitle>{isInternal
-        ? `${entry ? "Sửa" : "Nhập"} ${isBank ? "thu chi ngân hàng" : isOffset ? "đối trừ nội bộ" : "thu chi nội bộ"}`
+        ? `${entry ? "Sửa" : "Nhập"} ${internalLabel}`
         : entry ? "Sửa thu chi" : mode === "ledger" ? "Nhập mới thu chi" : "Nhập dòng sao kê"}</DialogTitle></DialogHeader>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={isBank ? "Ngày ghi sổ" : "Ngày"} htmlFor="ledger-date" required>

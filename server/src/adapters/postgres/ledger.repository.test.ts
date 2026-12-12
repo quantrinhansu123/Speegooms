@@ -148,6 +148,24 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
       { fromAccount: base.counterparty, toAccount: account, income: 1000, expense: 0 },
       { fromAccount: base.counterparty, toAccount: null, income: 0, expense: 75 },
     ]);
+
+    const usInput = createLedgerEntrySchema.parse({ ...internalInput, category: "CHI_NOI_BO_US",
+      counterparty: "Ledger report fixture US", transactionDate: "2099-11-02", amount: 10, currency: "USD", exchangeRate: 25000 });
+    const usEntry = await repository.createLedger(usInput);
+    const usIncome = await repository.updateLedger(usEntry.id, { ...usInput, kind: "THU", category: "THU_NOI_BO_US", amount: 20 });
+    assert.equal(usIncome.amountVnd, 500000);
+    await assert.rejects(repository.updateLedger(usIncome.id, internalInput), /Không thể chuyển giao dịch/);
+    const usPage = await repository.pageLedger({ ...search, internalUs: true }, page);
+    assert.deepEqual(usPage.rows.map(row => row.id), [usIncome.id]);
+    assert.equal(Number(usPage.pagination.summary.thu), 500000);
+    assert.ok(!(await repository.pageLedger({ ...search, internal: true }, page)).rows.some(row => row.id === usIncome.id));
+    assert.ok(!(await repository.pageLedger(search, page)).rows.some(row => row.id === usIncome.id));
+    assert.deepEqual(await repository.listLedgerCounterparties({ internalUs: true }), [usInput.counterparty]);
+    assert.ok(!(await repository.listLedgerCounterparties({ internal: true })).includes(usInput.counterparty));
+    const [usCashflow] = await repository.cashflow("day", "2099-11-02", "2099-11-02");
+    assert.equal(usCashflow.income, 500000);
+    assert.equal(usCashflow.accounts[0].entries[0].originalAmount, 20);
+    assert.equal(usCashflow.accounts[0].entries[0].currency, "USD");
   } finally {
     await client.query("rollback");
     await client.end();

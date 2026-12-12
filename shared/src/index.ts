@@ -120,6 +120,7 @@ export {
   isOffsetLedgerCategory,
   bankLedgerCategories,
   isBankLedgerCategory,
+  isUsInternalLedgerCategory,
   expectedDatesSchema,
   cashflowPeriods,
   type ContractFinanceRow,

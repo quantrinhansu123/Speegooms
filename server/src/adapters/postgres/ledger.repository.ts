@@ -1,8 +1,8 @@
-import { directContractCostsSchema, isBankLedgerCategory, ledgerMatchesStatement } from "@speego/shared";
+import { directContractCostsSchema, isBankLedgerCategory, isUsInternalLedgerCategory, ledgerMatchesStatement } from "@speego/shared";
 import type pg from "pg";
 import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
-import { ledgerDateColumn, ledgerOffsetCondition, ledgerScopeCondition, ledgerSearch, type LedgerListSearch } from "../../search/ke-toan-list-search";
+import { ledgerDateColumn, ledgerOffsetCondition, ledgerScopeCondition, ledgerSearch, type LedgerListSearch, type LedgerScope } from "../../search/ke-toan-list-search";
 import type { CreateLedgerEntryInput, CreateStatementInput } from "@speego/shared";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import type { LedgerOrderOption, LedgerRecord, StatementRecord } from "../../repositories/ke-toan.repository";
@@ -239,7 +239,7 @@ export class PostgresLedgerRepository {
   }
 
   /** Đối tượng của đúng loại sổ đang xem (ngân hàng, đối trừ, nội bộ hoặc sổ chính). */
-  async listLedgerCounterparties(scope: { bank?: boolean; offset?: boolean; internal?: boolean } = {}): Promise<string[]> {
+  async listLedgerCounterparties(scope: LedgerScope = {}): Promise<string[]> {
     try {
       const result = await this.pool.query<{ name: string }>(`select distinct l.doi_tuong as name from ke_toan.so_thu_chi l where l.doi_tuong <> '' and ${ledgerScopeCondition(scope)} order by 1`);
       return result.rows.map(row => row.name);
@@ -368,7 +368,8 @@ export class PostgresLedgerRepository {
   async updateLedger(id: string, input: CreateLedgerEntryInput): Promise<LedgerRecord> {
     return this.transaction(async (client) => {
       const existing = await this.lockEditable(client, id);
-      if (isBankLedgerCategory(existing.category) !== isBankLedgerCategory(input.category)) {
+      if (isBankLedgerCategory(existing.category) !== isBankLedgerCategory(input.category)
+        || isUsInternalLedgerCategory(existing.category) !== isUsInternalLedgerCategory(input.category)) {
         throw new AppError(400, "VALIDATION_ERROR", "Không thể chuyển giao dịch giữa các sổ thu chi");
       }
       if (input.orderCode) {

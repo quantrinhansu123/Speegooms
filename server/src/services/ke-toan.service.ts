@@ -11,7 +11,7 @@ import type {
   PaymentRequestRecord,
   PayrollRecord,
 } from "../repositories/ke-toan.repository";
-import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch, LedgerListSearch } from "../search/ke-toan-list-search";
+import type { ExpenseListSearch, PaymentListSearch, PayrollListSearch, LedgerListSearch, LedgerScope } from "../search/ke-toan-list-search";
 
 /** Kế toán: đề nghị thanh toán, bảng lương, chi phí nội bộ. Quyền kiểm ở route. */
 export class KeToanService {
@@ -27,7 +27,7 @@ export class KeToanService {
   pagePayroll(search: PayrollListSearch, page: PageRequest) { return this.repository().pagePayroll(search, page); }
   pageExpenses(search: ExpenseListSearch, page: PageRequest) { return this.repository().pageExpenses(search, page); }
 
-  listLedgerCounterparties(scope: { bank?: boolean; offset?: boolean; internal?: boolean } = {}): Promise<string[]> { return this.repository().listLedgerCounterparties(scope); }
+  listLedgerCounterparties(scope: LedgerScope = {}): Promise<string[]> { return this.repository().listLedgerCounterparties(scope); }
   listReceivingAccounts(): Promise<string[]> { return this.repository().listReceivingAccounts(); }
   createReceivingAccount(name: string): Promise<string> { return this.repository().createReceivingAccount(name); }
   listLedger(): Promise<LedgerRecord[]> { return this.repository().listLedger(); }

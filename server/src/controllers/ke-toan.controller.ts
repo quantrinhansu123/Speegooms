@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { cashflowPeriods, type CashflowPeriod, type CrmLane } from "@speego/shared";
 import { AppError } from "../lib/errors";
 import { readPagination } from "../lib/pagination";
-import { readExpenseSearch, readPaymentSearch, readPayrollSearch, readLedgerSearch, readLedgerOrderQuery, readLedgerReportGroup } from "../search/parse-list-search";
+import { readExpenseSearch, readPaymentSearch, readPayrollSearch, readLedgerSearch, readLedgerOrderQuery, readLedgerReportGroup, readLedgerScope } from "../search/parse-list-search";
 import { contractAgentCost, contractCostVnd, directContractAgentCost } from "../services/contract-cost";
 import type { QuoteRecord } from "../repositories/crm.repository";
 import type { KeToanService } from "../services/ke-toan.service";
@@ -17,8 +17,7 @@ export class KeToanController {
   constructor(private readonly keToan: KeToanService, private readonly quoteOf?: (lane: CrmLane, id: string) => Promise<QuoteRecord | null>) {}
 
   listLedgerCounterparties = async (req: Request, res: Response) => {
-    const scope = String(req.query.scope ?? "");
-    res.status(200).json({ counterparties: await this.keToan.listLedgerCounterparties({ bank: scope === "bank", offset: scope === "offset", internal: scope === "internal" }) });
+    res.status(200).json({ counterparties: await this.keToan.listLedgerCounterparties(readLedgerScope(req)) });
   };
 
   listReceivingAccounts = async (_req: Request, res: Response) => {
