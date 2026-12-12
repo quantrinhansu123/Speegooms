@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
 import type pg from "pg";
-import { createDirectContractSchema, opsContractSchema, type CreateDirectContractInput, type CrmLane, type OpsContractInput, type PublicUser, type Role } from "@speego/shared";
+import { createDirectContractSchema, directContractCostCurrency, opsContractSchema, type CreateDirectContractInput, type CrmLane, type OpsContractInput, type PublicUser, type Role } from "@speego/shared";
 import { PostgresCrmRepository } from "../adapters/postgres/crm.repository";
 import type { AppContainer } from "../container";
 import { CrmController } from "../controllers/crm.controller";
@@ -20,6 +20,13 @@ const draft = {
 };
 const actor = (role: Role) => ({ id: "sale-id", role, name: "Sale hiện tại" } as PublicUser);
 const opsDraft = { opsStatus: "", tracking: "", note1: "", note2: "", chinaWarehouseOn: "", containerOn: "", arrivalOn: "" };
+
+test("direct costs default to CNY without relabeling recorded amounts", () => {
+  assert.equal(directContractCostCurrency(), "CNY");
+  assert.equal(directContractCostCurrency({ currency: "USD", goods: null, shipping: null }), "CNY");
+  assert.equal(directContractCostCurrency({ currency: "USD", goods: 0, shipping: null }), "USD");
+  assert.equal(directContractCostCurrency({ currency: "VND", goods: null, shipping: 100 }), "VND");
+});
 
 test("direct contract derives its total, validates payments and needs no quote", () => {
   const parsed = createDirectContractSchema.parse({ ...draft, totalValue: 999, quoteId: "forged-quote" });

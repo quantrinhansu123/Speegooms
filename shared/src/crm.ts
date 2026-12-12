@@ -670,6 +670,10 @@ export const directContractCostsSchema = z.object({
 });
 export type DirectContractCosts = z.infer<typeof directContractCostsSchema>;
 
+export function directContractCostCurrency(costs?: DirectContractCosts): QuoteCurrency {
+  return costs && (costs.goods != null || costs.shipping != null) ? costs.currency : "CNY";
+}
+
 export const opsContractSchema = z.object({
   opsStatus: z.union([z.literal(""), opsStatusSchema]),
   tracking: text(200),

@@ -9,7 +9,7 @@ import type { CrmContacts, DirectContractCosts, PageInfo } from "@speego/shared"
 import { CrmContactCells, CrmContactHeaders, crmContactColumns } from "../components/crm-contact-columns";
 import { ServerPagination, useServerPagination } from "@/components/shared/server-pagination";
 
-import { accountingContractSchema, contractPaymentFlags, contractVndSummary, defaultQuoteBank, industryCategoryOptions, quoteNotesSchema, quoteOrderSchema, receivedLineInMain, vndRateOf, opsContractSchema, opsStatusOptions, paymentsInMain, quoteCurrencies, remainderAfterPayments, saleContractPaymentSchema, sumByCurrency, totalsInMain, type ContractAmounts, type CrmLane, type IndustryCategory, type MoneyAmount, type QuoteCurrency } from "@speego/shared";
+import { accountingContractSchema, contractPaymentFlags, contractVndSummary, defaultQuoteBank, directContractCostCurrency, industryCategoryOptions, quoteNotesSchema, quoteOrderSchema, receivedLineInMain, vndRateOf, opsContractSchema, opsStatusOptions, paymentsInMain, quoteCurrencies, remainderAfterPayments, saleContractPaymentSchema, sumByCurrency, totalsInMain, type ContractAmounts, type CrmLane, type IndustryCategory, type MoneyAmount, type QuoteCurrency } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { MoneyInput } from "@/components/shared/money-input";
 import { PageHeader } from "@/components/shared/page-header";
@@ -931,7 +931,7 @@ function ContractDialog({
   const [shippingCost, setShippingCost] = useState<number | null>(contract.directCosts?.shipping ?? null);
   const [costsEdited, setCostsEdited] = useState(false);
   const canEditOpsCosts = canOps && !contract.quoteId;
-  const costCurrency = contract.directCosts?.currency ?? contract.currency;
+  const costCurrency = directContractCostCurrency(contract.directCosts);
   const [trackingInternational, setTrackingInternational] = useState(contract.trackingInternational || contract.tracking);
   const [trackingDomestic, setTrackingDomestic] = useState(contract.trackingDomestic);
   const [note1, setNote1] = useState(contract.note1);
@@ -954,8 +954,11 @@ function ContractDialog({
   const savedAmounts = enteredAmounts(contract);
   /** Tỷ giá quy đổi VND cho từng loại tiền ngoại tệ của hợp đồng (Sale sửa được). */
   const contractCurrencies = [...new Set([...savedAmounts.product, ...savedAmounts.shipping].map((line) => line.currency))].filter((code) => code !== "VND");
+  const hasCosts = contract.directCosts?.goods != null || contract.directCosts?.shipping != null;
+  const rateCurrencies = hasCosts && costCurrency !== "VND" && !contractCurrencies.includes(costCurrency)
+    ? [...contractCurrencies, costCurrency] : contractCurrencies;
   const [vndRates, setVndRates] = useState<Record<string, string>>(() => Object.fromEntries(
-    contractCurrencies.map((code) => [code, rateText(vndRateOf(code, savedAmounts.vndRates))]),
+    rateCurrencies.map((code) => [code, rateText(vndRateOf(code, savedAmounts.vndRates))]),
   ));
   const draftRates = Object.fromEntries(Object.entries(vndRates).flatMap(([code, text]) => {
     const rate = rateValue(text);
@@ -1240,14 +1243,14 @@ function ContractDialog({
     await addPaymentImages(paymentIndex, files);
   };
 
-  const vndRateSection = contractCurrencies.length > 0 ? (
+  const vndRateSection = rateCurrencies.length > 0 ? (
     <section className="space-y-3 rounded-xl border p-4">
                 <h3 className="font-medium">Tỷ giá quy đổi VND của hợp đồng</h3>
-                <p className="text-xs text-muted-foreground">Dùng để quy tổng giá trị và số đã thu về VND. Lấy sẵn theo báo giá, sửa được nếu tỷ giá thực tế khác.</p>
+                <p className="text-xs text-muted-foreground">Dùng để quy tổng giá trị, số đã thu và giá gốc về VND.</p>
                 <div className="grid gap-2 sm:grid-cols-3">
-                  {contractCurrencies.map((code) => (
-                    <Field key={code} label={`1 ${code} = ? VND`} htmlFor={`contract-vnd-${code}`} required={canSale || needsAccountingContractRate}>
-                      <Input id={`contract-vnd-${code}`} inputMode="decimal" value={vndRates[code] ?? ""}
+                  {rateCurrencies.map((code) => (
+                    <Field key={code} label={`1 ${code} = ? VND`} htmlFor={`contract-vnd-${code}`} required={contractCurrencies.includes(code) && (canSale || needsAccountingContractRate)}>
+                      <Input id={`contract-vnd-${code}`} inputMode="decimal" value={vndRates[code] ?? rateText(vndRateOf(code, savedAmounts.vndRates))}
                         onChange={(event) => setVndRates((current) => ({ ...current, [code]: formatMoneyInput(event.target.value, 4) }))} />
                     </Field>
                   ))}

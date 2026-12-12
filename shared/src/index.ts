@@ -11,6 +11,7 @@ export {
   createContractSchema,
   createDirectContractSchema,
   directContractCostsSchema,
+  directContractCostCurrency,
   type DirectContractCosts,
   convertMessageSchema,
   createMessageSchema,  crmLaneSchema,

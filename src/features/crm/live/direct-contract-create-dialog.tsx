@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { contractShipToOptions, createDirectContractSchema, industryCategoryOptions, quoteCurrencies, type CrmLane, type IndustryCategory, type QuoteCurrency } from "@speego/shared";
+import { contractShipToOptions, createDirectContractSchema, directContractCostCurrency, industryCategoryOptions, quoteCurrencies, type CrmLane, type IndustryCategory, type QuoteCurrency } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { MoneyInput } from "@/components/shared/money-input";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ export function DirectContractCreateDialog({ lane, contract, onClose, onCreated 
   const [productValue, setProductValue] = useState(contract ? formatMoneyInput(String(contract.productValue).replace(".", ",")) : "");
   const [shippingCost, setShippingCost] = useState(contract ? formatMoneyInput(String(contract.shippingCost).replace(".", ",")) : "");
   const editDirectCosts = Boolean(contract && !contract.quoteId);
-  const costCurrency = contract?.directCosts?.currency ?? contract?.currency ?? currency;
+  const costCurrency = directContractCostCurrency(contract?.directCosts);
   const [goodsCost, setGoodsCost] = useState<number | null>(contract?.directCosts?.goods ?? null);
   const [freightCost, setFreightCost] = useState<number | null>(contract?.directCosts?.shipping ?? null);
   const [paidAmount, setPaidAmount] = useState("");
