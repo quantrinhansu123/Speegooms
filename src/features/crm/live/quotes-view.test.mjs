@@ -16,7 +16,6 @@ test("admin sees and searches both Logistics lanes, and edits each quote on its 
       <button onClick={onClose}>Close probe</button></div>; }`,
     "quote-output.ts": "export const quoteOutputRunners = {};",
     "quote-language-dialog.tsx": "export const QuoteLanguageDialog = () => null; export const quoteOutputText = {};",
-    "assignment-dialog.tsx": "export const AssignmentDialog = () => null;",
   };
   const bundle = await build({
     stdin: {
@@ -31,7 +30,7 @@ test("admin sees and searches both Logistics lanes, and edits each quote on its 
     plugins: [{ name: "isolate-quote-desk", setup(builder) {
       builder.onResolve({ filter: /^next\/link$/ }, () => ({ path: "link", namespace: "test" }));
       builder.onLoad({ filter: /.*/, namespace: "test" }, () => ({ contents: "export default function Link(props) { return <a {...props}/>; }", loader: "tsx", resolveDir: fileURLToPath(new URL(".", import.meta.url)) }));
-      builder.onLoad({ filter: /[\\/](quote-editor\.tsx|quote-output\.ts|quote-language-dialog\.tsx|assignment-dialog\.tsx)$/ }, (args) => ({
+      builder.onLoad({ filter: /[\\/](quote-editor\.tsx|quote-output\.ts|quote-language-dialog\.tsx)$/ }, (args) => ({
         contents: stubs[args.path.split(/[\\/]/).at(-1)], loader: "tsx",
       }));
     } }],
@@ -56,7 +55,7 @@ test("admin sees and searches both Logistics lanes, and edits each quote on its 
     const url = new URL(req.url, "http://localhost");
     if (!url.pathname.startsWith("/api/")) {
       res.setHeader("Content-Type", "text/html");
-      res.end(`<div id="root"></div><script>${bundle.outputFiles[0].text}</script>`);
+      res.end(`<style>[data-base-ui-inert] { pointer-events: none }</style><div id="root"></div><script>${bundle.outputFiles[0].text}</script>`);
       return;
     }
     requests.push({ method: req.method, url });
@@ -74,7 +73,12 @@ test("admin sees and searches both Logistics lanes, and edits each quote on its 
           .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt));
         res.end(JSON.stringify({ quotes: rows, pagination: { page: 1, pages: 1, total: rows.length, pageSize: 20, summary: {} } }));
       }
-    } else if (url.pathname.endsWith("/members")) res.end('{"members":[]}');
+    } else if (url.pathname.includes("/members")) {
+      const sourcing = url.pathname.includes("/sourcing/");
+      const member = { id: lane, name: sourcing ? `Sourcing ${lane}` : lane === "vn" ? "Trần Trúc Kiều" : "Logistics Global" };
+      const off = req.method === "PUT";
+      res.end(JSON.stringify({ members: [{ ...member, off, offReason: off ? "manual" : null }] }));
+    }
     else if (url.pathname === "/api/crm/quote-templates") res.end('{"templates":[]}');
     else if (url.pathname === "/api/security/csrf") res.end('{"token":"test"}');
     else if (url.pathname.endsWith("/send")) res.end(JSON.stringify({ quote: quotes[lane] }));
@@ -99,6 +103,17 @@ test("admin sees and searches both Logistics lanes, and edits each quote on its 
     assert.equal(await page.getByRole("link", { name: "BGL-global" }).getAttribute("href"), "/theo-doi-bao-gia/global/lead-global");
     await page.getByText("Owner global", { exact: true }).waitFor();
     await page.getByText("Owner vn", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Chia đơn" }).click();
+    const assignment = page.getByRole("dialog");
+    await assignment.getByText("Trần Trúc Kiều", { exact: true }).waitFor();
+    await assignment.getByRole("button", { name: "Global", exact: true }).click();
+    await page.getByRole("dialog").getByText("Logistics Global", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("dialog").getByText("Trần Trúc Kiều", { exact: true }).count(), 0);
+    await page.getByRole("dialog").getByRole("button", { name: "Đặt off" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Bật nhận đơn" }).waitFor();
+    assert.ok(requests.some(({ method, url }) => method === "PUT" && url.pathname.endsWith("/members/global") && url.searchParams.get("lane") === "global"));
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
     for (const name of ["Sale phụ trách", "Sourcing phụ trách", "Vận hành phụ trách"]) {
       await page.getByRole("columnheader", { name, exact: true }).waitFor();
     }
@@ -203,6 +218,12 @@ test("admin sees and searches both Logistics lanes, and edits each quote on its 
       await page.getByRole("link", { name: "BGL-global", exact: true }).waitFor();
       assert.equal(await page.getByLabel("Tất cả tuyến").count(), 0);
       assert.equal(requests.filter(({ url }) => url.pathname === "/api/crm/quotes").at(-1).url.searchParams.get("lane"), "global");
+      if (query === "desk=sourcing") {
+        await page.getByRole("button", { name: "Chia đơn" }).click();
+        await page.getByRole("dialog").getByText("Sourcing global", { exact: true }).waitFor();
+        await page.getByRole("dialog").getByRole("button", { name: "Việt Nam", exact: true }).click();
+        await page.getByRole("dialog").getByText("Sourcing vn", { exact: true }).waitFor();
+      }
     }
     failGlobal = true;
     await page.goto(origin);

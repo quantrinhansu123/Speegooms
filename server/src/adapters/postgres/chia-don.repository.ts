@@ -15,7 +15,7 @@ const membersSql = `
                  between (d.chi_tiet->>'startDate')::date and (d.chi_tiet->>'endDate')::date
          ) as on_leave
   from crm.chia_don_nguoi_nhan m join public.nguoi_dung u on u.ma_nguoi_dung = m.nguoi_dung_id
-  where m.ban = $1 order by m.thu_tu`;
+  where m.tuyen = $1 and m.ban = $2 order by m.thu_tu, m.nguoi_dung_id`;
 
 const toMember = (r: MemberRow): AssignmentMember => ({
   id: r.id,
@@ -27,12 +27,12 @@ const toMember = (r: MemberRow): AssignmentMember => ({
 export class PostgresAssignmentRepository {
   constructor(private readonly pool: pg.Pool) {}
 
-  async members(desk: AssignmentDesk): Promise<AssignmentMember[]> {
-    return (await this.pool.query<MemberRow>(membersSql, [desk])).rows.map(toMember);
+  async members(lane: CrmLane, desk: AssignmentDesk): Promise<AssignmentMember[]> {
+    return (await this.pool.query<MemberRow>(membersSql, [lane, desk])).rows.map(toMember);
   }
 
-  async setOff(desk: AssignmentDesk, userId: string, off: boolean): Promise<boolean> {
-    const r = await this.pool.query(`update crm.chia_don_nguoi_nhan set off_thu_cong = $3 where ban = $1 and nguoi_dung_id = $2`, [desk, userId, off]);
+  async setOff(lane: CrmLane, desk: AssignmentDesk, userId: string, off: boolean): Promise<boolean> {
+    const r = await this.pool.query(`update crm.chia_don_nguoi_nhan set off_thu_cong = $4 where tuyen = $1 and ban = $2 and nguoi_dung_id = $3`, [lane, desk, userId, off]);
     return (r.rowCount ?? 0) > 0;
   }
 
@@ -59,7 +59,7 @@ export class PostgresAssignmentRepository {
 
   /** Chuyển báo giá sang nhân viên khác cùng bàn. Null nếu người nhận không thuộc danh sách chia đơn của bàn. */
   async transfer(lane: CrmLane, desk: AssignmentDesk, quoteId: string, userId: string): Promise<{ id: string; name: string } | null> {
-    const target = (await this.members(desk)).find((m) => m.id === userId);
+    const target = (await this.members(lane, desk)).find((m) => m.id === userId);
     if (!target) return null;
     await this.pool.query(
       `insert into crm.chia_don (tuyen, ban, bao_gia_id, nguoi_nhan_id, phan_cong_luc) values ($1, $2, $3::uuid, $4, clock_timestamp())
@@ -77,7 +77,7 @@ export class PostgresAssignmentRepository {
     const client = await this.pool.connect();
     try {
       await client.query("begin");
-      await client.query("select pg_advisory_xact_lock(hashtext($1))", [`chia_don_${desk}`]);
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", [`chia_don_${lane}_${desk}`]);
       const existing = (await client.query<{ id: string | null; name: string | null }>(
         `select a.nguoi_nhan_id as id, u.ho_ten as name from crm.chia_don a left join public.nguoi_dung u on u.ma_nguoi_dung = a.nguoi_nhan_id
          where a.tuyen = $1 and a.ban = $2 and a.bao_gia_id = $3::uuid`,
@@ -87,15 +87,15 @@ export class PostgresAssignmentRepository {
         await client.query("commit");
         return { id: existing.id, name: existing.name };
       }
-      const members = (await client.query<MemberRow>(membersSql, [desk])).rows.map(toMember);
-      const last = (await client.query<{ id: string; lane: CrmLane; quote_id: string }>(
-        `select nguoi_nhan_id as id, tuyen as lane, bao_gia_id::text as quote_id
-         from crm.chia_don where ban = $1 and nguoi_nhan_id is not null order by phan_cong_luc desc limit 1`,
-        [desk],
+      const members = (await client.query<MemberRow>(membersSql, [lane, desk])).rows.map(toMember);
+      const last = (await client.query<{ id: string; quote_id: string }>(
+        `select nguoi_nhan_id as id, bao_gia_id::text as quote_id
+         from crm.chia_don where tuyen = $1 and ban = $2 and nguoi_nhan_id is not null order by phan_cong_luc desc limit 1`,
+        [lane, desk],
       )).rows[0];
       const available = new Set(members.filter((m) => !m.off).map((m) => m.id));
       let sameOrder = false;
-      if (last?.lane === lane && available.has(last.id)) {
+      if (last && available.has(last.id)) {
         const suffix = lane === "vn" ? "viet_nam" : "global";
         const quotes = desk === "sourcing" ? ["sourcing"] : ["logistics", "sourcing"];
         const context = (await client.query<{ id: string; customer_id: string; phone: string | null; email: string | null; name: string | null }>(

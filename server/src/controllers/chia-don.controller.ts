@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { assignmentDeskSchema, canAccessQuoteDesk } from "@speego/shared";
+import { assignmentDeskSchema, canAccessQuoteDesk, crmLaneSchema } from "@speego/shared";
 import type { PostgresAssignmentRepository } from "../adapters/postgres/chia-don.repository";
 import { can } from "../config/permissions";
 import { AppError } from "../lib/errors";
@@ -19,8 +19,14 @@ export class AssignmentController {
     return parsed.data;
   }
 
+  private lane(req: Request) {
+    const parsed = crmLaneSchema.safeParse(req.query.lane ?? "vn");
+    if (!parsed.success) throw new AppError(400, "VALIDATION_ERROR", "Tuyến chia đơn không hợp lệ");
+    return parsed.data;
+  }
+
   members = async (req: Request, res: Response) => {
-    res.status(200).json({ members: await this.ready().members(this.desk(req)) });
+    res.status(200).json({ members: await this.ready().members(this.lane(req), this.desk(req)) });
   };
 
   assignees = async (req: Request, res: Response) => {
@@ -53,7 +59,7 @@ export class AssignmentController {
       if (current?.id !== actor.id) throw new AppError(403, "FORBIDDEN", "Chỉ người đang phụ trách hoặc Vận hành mới được chuyển báo giá");
     }
     const assignee = await repo.transfer(lane, desk, quoteId, userId);
-    if (!assignee) throw new AppError(422, "INVALID_ASSIGNEE", "Người nhận không thuộc danh sách nhân sự của bàn này");
+    if (!assignee) throw new AppError(422, "INVALID_ASSIGNEE", "Người nhận không thuộc danh sách chia đơn của tuyến này");
     await this.notifications?.notifyQuoteTransferred(actor, assignee.id, lane, desk, quoteId, await repo.quoteCode(lane, quoteId).catch(() => null)).catch(() => undefined);
     res.status(200).json({ assignee });
   };
@@ -69,9 +75,10 @@ export class AssignmentController {
       throw new AppError(403, "FORBIDDEN", "Bạn chỉ được đổi trạng thái off của chính mình");
     }
     const desk = this.desk(req);
-    if (!(await this.ready().setOff(desk, userId, req.body.off))) {
+    const lane = this.lane(req);
+    if (!(await this.ready().setOff(lane, desk, userId, req.body.off))) {
       throw new AppError(404, "NOT_FOUND", "Người này không nằm trong danh sách chia đơn");
     }
-    res.status(200).json({ members: await this.ready().members(desk) });
+    res.status(200).json({ members: await this.ready().members(lane, desk) });
   };
 }

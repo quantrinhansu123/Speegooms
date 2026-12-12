@@ -79,7 +79,7 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
   const [rows, setRows] = useState<DeskQuote[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [templates, setTemplates] = useState<QuoteTemplateRecord[]>([]);
-  const [assignmentOpen, setAssignmentOpen] = useState(false);
+  const [assignmentLane, setAssignmentLane] = useState<CrmLane | null>(null);
   const [transferring, setTransferring] = useState<DeskQuote | null>(null);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -94,7 +94,10 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
   const [output, setOutput] = useState<{ action: QuoteOutputAction; row: QuoteRecord } | null>(null);
   const [quoteError, setQuoteError] = useState<string>();
   const [modeFilter, setModeFilter] = useState("");
-  const [members, setMembers] = useState<AssignmentMember[]>([]);
+  const [membersByLane, setMembersByLane] = useState<Record<CrmLane, AssignmentMember[]>>({ vn: [], global: [] });
+  const members = showAllLanes
+    ? [...new Map([...membersByLane.vn, ...membersByLane.global].map((member) => [member.id, member])).values()]
+    : membersByLane[lane];
   const filters = useAppliedSearch({ q: "", from: "", to: "", quoteStatus: "", contractStatus: "", customerKind: "", assignee: "" });
   const paging = useServerPagination(lane + JSON.stringify(filters.applied) + selectedLane + desk + modeFilter, "quote");
   const { query: pageQuery, receive: receivePage } = paging;
@@ -137,9 +140,14 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
     loadQuotes();
   }, [loadQuotes]);
   useEffect(() => { loadTemplates(); }, [loadTemplates]);
-  useEffect(() => {
-    api<{ members: AssignmentMember[] }>(`/api/chia-don/${desk}/members`).then((body) => setMembers(body.members)).catch(() => undefined); // chỉ để dựng bộ lọc
+  const loadMembers = useCallback(() => {
+    for (const memberLane of ["vn", "global"] as const) {
+      api<{ members: AssignmentMember[] }>(crmPath(`/api/chia-don/${desk}/members`, memberLane))
+        .then((body) => setMembersByLane((current) => ({ ...current, [memberLane]: body.members })))
+        .catch(() => undefined);
+    }
   }, [desk]);
+  useEffect(loadMembers, [loadMembers]);
 
   useNotificationRefresh(loadQuotes);
   usePolling(loadQuotes);
@@ -236,9 +244,9 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
         }
         actions={
           <>
-            {canViewAllLanes && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allLanes} onChange={(event) => setAllLanes(event.target.checked)} />Tất cả tuyến</label>}
-            {canPick && !showAllLanes ? <LaneSwitch lane={lane} onChange={setLane} /> : null}
-            <Button type="button" variant="outline" onClick={() => setAssignmentOpen(true)}>Chia đơn</Button>
+            {canViewAllLanes && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allLanes} onChange={(event) => { filters.select("assignee", ""); setAllLanes(event.target.checked); }} />Tất cả tuyến</label>}
+            {canPick && !showAllLanes ? <LaneSwitch lane={lane} onChange={(next) => { if (next !== lane) filters.select("assignee", ""); setLane(next); }} /> : null}
+            <Button type="button" variant="outline" onClick={() => setAssignmentLane(lane)}>Chia đơn</Button>
             {canOps ? <Button type="button" onClick={() => { setTemplatesOpen(true); setTemplateError(undefined); }}>Mẫu báo giá</Button> : null}
           </>
         }
@@ -373,8 +381,8 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
       </TableHScroll>
       <ServerPagination paging={paging} loading={listLoading} />
 
-      {transferring && <TransferQuoteDialog desk={desk} lane={transferring.lane} quoteId={transferring.id} code={transferring.code} members={members} onClose={() => setTransferring(null)} onDone={(name) => { setNotice(`Đã chuyển báo giá ${transferring.code} cho ${name}`); loadQuotes(); }} />}
-      {assignmentOpen && <AssignmentDialog desk={desk} onClose={() => setAssignmentOpen(false)} onChanged={loadQuotes} />}
+      {transferring && <TransferQuoteDialog desk={desk} lane={transferring.lane} quoteId={transferring.id} code={transferring.code} members={membersByLane[transferring.lane]} onClose={() => setTransferring(null)} onDone={(name) => { setNotice(`Đã chuyển báo giá ${transferring.code} cho ${name}`); loadQuotes(); }} />}
+      {assignmentLane && <AssignmentDialog desk={desk} lane={assignmentLane} onLaneChange={canPick ? setAssignmentLane : undefined} onClose={() => setAssignmentLane(null)} onChanged={loadMembers} />}
 
       {editing && (
         <QuoteEditor

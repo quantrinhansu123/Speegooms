@@ -18,9 +18,23 @@ test("consecutive quote assignment against PostgreSQL", { skip: !process.env.SPE
       create schema if not exists crm;
       create schema if not exists app;
       create table if not exists public.nguoi_dung (ma_nguoi_dung text primary key, ho_ten text);
+      alter table public.nguoi_dung add column if not exists thu_dien_tu text not null default '';
+      alter table public.nguoi_dung add column if not exists vai_tro text not null default '';
       create table if not exists app.de_xuat (nguoi_tao_id text, loai text, trang_thai text, chi_tiet jsonb);
     `);
     await pool.query(await readFile(new URL("../../db/migrations/048_chia_don.sql", import.meta.url), "utf8"));
+    await pool.query(`
+      delete from crm.chia_don_nguoi_nhan;
+      insert into public.nguoi_dung (ma_nguoi_dung, ho_ten, thu_dien_tu, vai_tro)
+        values ('a', 'A', 'vh08@speegocorp.com', 'logistics'), ('b', 'B', 'b@example.com', 'logistics')
+        on conflict (ma_nguoi_dung) do update set thu_dien_tu=excluded.thu_dien_tu, vai_tro=excluded.vai_tro;
+    `);
+    const migration = await readFile(new URL("../../db/migrations/098_chia_don_theo_tuyen.sql", import.meta.url), "utf8");
+    await pool.query(migration);
+    await pool.query("insert into crm.chia_don_nguoi_nhan (tuyen, ban, nguoi_dung_id, thu_tu, off_thu_cong) values ('vn','logistics','b',2,true)");
+    await pool.query(migration);
+    assert.deepEqual((await repo.members("vn", "logistics")).map(({ id, off }) => [id, off]), [["a", false], ["b", true]]);
+    assert.deepEqual((await repo.members("global", "logistics")).map(({ id, off }) => [id, off]), [["b", true]]);
     for (const suffix of ["viet_nam", "global"]) {
       await pool.query(`
         create table if not exists crm.tin_nhan_${suffix} (id uuid primary key, thong_tin_don_hang jsonb);
@@ -34,11 +48,11 @@ test("consecutive quote assignment against PostgreSQL", { skip: !process.env.SPE
         );
       `);
     }
-    await pool.query(`insert into public.nguoi_dung values ('a', 'A'), ('b', 'B'), ('c', 'C') on conflict do nothing`);
+    await pool.query(`insert into public.nguoi_dung (ma_nguoi_dung, ho_ten) values ('c', 'C') on conflict do nothing`);
     const reset = async () => {
       await pool.query("delete from crm.chia_don; delete from crm.chia_don_nguoi_nhan; delete from app.de_xuat");
-      for (const desk of ["sourcing", "logistics"]) await pool.query(
-        "insert into crm.chia_don_nguoi_nhan (ban, nguoi_dung_id, thu_tu) values ($1, 'a', 1), ($1, 'b', 2), ($1, 'c', 3)", [desk],
+      for (const lane of ["vn", "global"]) for (const desk of ["sourcing", "logistics"]) await pool.query(
+        "insert into crm.chia_don_nguoi_nhan (tuyen, ban, nguoi_dung_id, thu_tu) values ($1, $2, 'a', 1), ($1, $2, 'b', 2), ($1, $2, 'c', 3)", [lane, desk],
       );
     };
     const quote = async (name: string | null, options: {
@@ -67,11 +81,11 @@ test("consecutive quote assignment against PostgreSQL", { skip: !process.env.SPE
         assert.equal(await assigned(await quote("Lô linh kiện", { lane, desk }), lane, desk), "b");
       }
     });
-    await t.test("different customer, different lane, missing/blank name and deleted lead do not group", async () => {
-      for (const options of [{ phone: "0900000001" }, { lane: "global" as const }, { deleted: true }]) {
+    await t.test("different customer, missing/blank name and deleted lead do not group", async () => {
+      for (const options of [{ phone: "0900000001" }, { deleted: true }]) {
         await reset();
         await assigned(await quote("Lô áo"));
-        assert.equal(await assigned(await quote("Lô áo", options), options.lane), "b");
+        assert.equal(await assigned(await quote("Lô áo", options)), "b");
       }
       for (const name of [null, "", "   "]) {
         await reset();
@@ -82,12 +96,24 @@ test("consecutive quote assignment against PostgreSQL", { skip: !process.env.SPE
       await assigned(await quote("Lô áo", { phone: null }));
       assert.equal(await assigned(await quote("Lô áo", { phone: null })), "b");
     });
-    await t.test("only the immediately preceding assignment is considered; desks rotate independently", async () => {
+    await t.test("only the immediately preceding assignment in the same lane and desk is considered", async () => {
       await reset();
-      await assigned(await quote("Lô áo"));
+      assert.equal(await assigned(await quote("Lô áo")), "a");
+      assert.equal(await assigned(await quote("Lô khác", { lane: "global" }), "global"), "a");
+      assert.equal(await assigned(await quote("Lô áo")), "a");
       await assigned(await quote("Đơn xen giữa"));
       assert.equal(await assigned(await quote("Lô áo")), "c");
       assert.equal(await assigned(await quote("Lô áo", { desk: "sourcing" }), "vn", "sourcing"), "a");
+    });
+    await t.test("manual off and transfer membership are scoped to the quote lane", async () => {
+      await reset();
+      await repo.setOff("vn", "logistics", "a", true);
+      assert.equal(await assigned(await quote("VN")), "b");
+      assert.equal(await assigned(await quote("Global", { lane: "global" }), "global"), "a");
+      await pool.query("delete from crm.chia_don_nguoi_nhan where tuyen='global' and ban='logistics' and nguoi_dung_id='c'");
+      const globalQuote = await quote("Chuyển", { lane: "global" });
+      assert.equal(await repo.transfer("global", "logistics", globalQuote, "c"), null);
+      assert.equal((await repo.transfer("vn", "logistics", await quote("Chuyển VN"), "c"))?.id, "c");
     });
     await t.test("draft Mess name and selected quote order are used, not an unrelated alternative", async () => {
       await reset();
@@ -112,7 +138,7 @@ test("consecutive quote assignment against PostgreSQL", { skip: !process.env.SPE
         await reset();
         const first = await quote("Lô áo");
         await assigned(first);
-        if (off === "manual") await repo.setOff("logistics", "a", true);
+        if (off === "manual") await repo.setOff("vn", "logistics", "a", true);
         else await pool.query(`insert into app.de_xuat values ('a', 'nghi-phep', 'da-duyet',
           jsonb_build_object('duration', 'full', 'startDate', current_date::text, 'endDate', current_date::text))`);
         assert.equal(await assigned(await quote("Lô áo")), "b");
