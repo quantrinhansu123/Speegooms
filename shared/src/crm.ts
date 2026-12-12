@@ -662,6 +662,14 @@ function orderedContractDays(
   }
 }
 
+const directContractMoney = money.multipleOf(0.01, "Số tiền chỉ có tối đa 2 chữ số thập phân");
+export const directContractCostsSchema = z.object({
+  currency: quoteCurrencySchema,
+  goods: directContractMoney.nullable(),
+  shipping: directContractMoney.nullable(),
+});
+export type DirectContractCosts = z.infer<typeof directContractCostsSchema>;
+
 export const opsContractSchema = z.object({
   opsStatus: z.union([z.literal(""), opsStatusSchema]),
   tracking: text(200),
@@ -676,6 +684,7 @@ export const opsContractSchema = z.object({
   customsClearedOn: day.default(""),
   deliveryOn: day.default(""),
   send: z.boolean().optional(),
+  directCosts: directContractCostsSchema.optional(),
 }).superRefine(orderedContractDays);
 
 /** Một lần khách chuyển khoản (kèm ảnh bill của lần đó). */
@@ -697,14 +706,6 @@ export const contractPaymentLineSchema = z.object({
 export const contractVndRatesSchema = z.record(z.string().regex(/^[A-Z]{3}$/), z.number().finite().positive("Tỷ giá quy đổi VND phải lớn hơn 0").max(10_000_000));
 
 /** Hợp đồng trực tiếp: tổng do hệ thống tính, không phụ thuộc báo giá. */
-const directContractMoney = money.multipleOf(0.01, "Số tiền chỉ có tối đa 2 chữ số thập phân");
-export const directContractCostsSchema = z.object({
-  currency: quoteCurrencySchema,
-  goods: directContractMoney.nullable(),
-  shipping: directContractMoney.nullable(),
-});
-export type DirectContractCosts = z.infer<typeof directContractCostsSchema>;
-
 export const createDirectContractSchema = createContractFieldsSchema.omit({ totalValue: true }).extend({
   productValue: directContractMoney,
   shippingCost: directContractMoney,

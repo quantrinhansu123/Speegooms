@@ -11,6 +11,7 @@ import { ServerPagination, useServerPagination } from "@/components/shared/serve
 
 import { accountingContractSchema, contractPaymentFlags, contractVndSummary, defaultQuoteBank, industryCategoryOptions, quoteNotesSchema, quoteOrderSchema, receivedLineInMain, vndRateOf, opsContractSchema, opsStatusOptions, paymentsInMain, quoteCurrencies, remainderAfterPayments, saleContractPaymentSchema, sumByCurrency, totalsInMain, type ContractAmounts, type CrmLane, type IndustryCategory, type MoneyAmount, type QuoteCurrency } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
+import { MoneyInput } from "@/components/shared/money-input";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -926,6 +927,11 @@ function ContractDialog({
 }) {
   const [payments, setPayments] = useState<PaymentDraft[]>(() => paymentDraftsFrom(contract));
   const [opsStatus, setOpsStatus] = useState(contract.opsStatus);
+  const [goodsCost, setGoodsCost] = useState<number | null>(contract.directCosts?.goods ?? null);
+  const [shippingCost, setShippingCost] = useState<number | null>(contract.directCosts?.shipping ?? null);
+  const [costsEdited, setCostsEdited] = useState(false);
+  const canEditOpsCosts = canOps && !contract.quoteId;
+  const costCurrency = contract.directCosts?.currency ?? contract.currency;
   const [trackingInternational, setTrackingInternational] = useState(contract.trackingInternational || contract.tracking);
   const [trackingDomestic, setTrackingDomestic] = useState(contract.trackingDomestic);
   const [note1, setNote1] = useState(contract.note1);
@@ -1080,6 +1086,7 @@ function ContractDialog({
     const parsed = opsContractSchema.safeParse({
       opsStatus, tracking: trackingInternational, trackingInternational, trackingDomestic, note1, note2,
       chinaWarehouseOn, containerOn, shipDepartedOn, arrivalOn, customsClearedOn, deliveryOn,
+      ...(canEditOpsCosts && costsEdited ? { directCosts: { currency: costCurrency, goods: goodsCost, shipping: shippingCost } } : {}),
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Thông tin vận hành chưa đúng");
@@ -1092,6 +1099,9 @@ function ContractDialog({
         method: "PATCH",
         body: JSON.stringify(parsed.data),
       });
+      setGoodsCost(body.contract.directCosts?.goods ?? null);
+      setShippingCost(body.contract.directCosts?.shipping ?? null);
+      setCostsEdited(false);
       if (resendAfter) await onResend(body.contract);
       else onSaved(body.contract, "Đã lưu hợp đồng.");
     } catch (cause) {
@@ -1510,6 +1520,16 @@ function ContractDialog({
 
           <TabsContent value="van-hanh" className="mt-3 h-0 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
             <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
+              {canEditOpsCosts && <>
+                <Field label={`Giá gốc hàng hóa (${costCurrency})`} htmlFor="ops-goods-cost">
+                  <MoneyInput id="ops-goods-cost" value={goodsCost} fractionDigits={2} disabled={pending}
+                    onValueChange={(value) => { setGoodsCost(value); setCostsEdited(true); }} />
+                </Field>
+                <Field label={`Giá gốc vận chuyển (${costCurrency})`} htmlFor="ops-shipping-cost">
+                  <MoneyInput id="ops-shipping-cost" value={shippingCost} fractionDigits={2} disabled={pending}
+                    onValueChange={(value) => { setShippingCost(value); setCostsEdited(true); }} />
+                </Field>
+              </>}
               <Field label="Trạng thái" htmlFor="ops-status">
                 <NativeSelect id="ops-status" value={opsStatus} disabled={!canOps} onChange={(event) => setOpsStatus(event.target.value)}>
                   <option value="">Chọn trạng thái</option>

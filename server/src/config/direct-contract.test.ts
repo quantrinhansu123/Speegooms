@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
 import type pg from "pg";
-import { createDirectContractSchema, type CreateDirectContractInput, type CrmLane, type PublicUser, type Role } from "@speego/shared";
+import { createDirectContractSchema, opsContractSchema, type CreateDirectContractInput, type CrmLane, type OpsContractInput, type PublicUser, type Role } from "@speego/shared";
 import { PostgresCrmRepository } from "../adapters/postgres/crm.repository";
 import type { AppContainer } from "../container";
 import { CrmController } from "../controllers/crm.controller";
@@ -19,6 +19,7 @@ const draft = {
   currency: "USD", productValue: 100.15, shippingCost: 20.1, paidAmount: 30, signedOn: "",
 };
 const actor = (role: Role) => ({ id: "sale-id", role, name: "Sale hiện tại" } as PublicUser);
+const opsDraft = { opsStatus: "", tracking: "", note1: "", note2: "", chinaWarehouseOn: "", containerOn: "", arrivalOn: "" };
 
 test("direct contract derives its total, validates payments and needs no quote", () => {
   const parsed = createDirectContractSchema.parse({ ...draft, totalValue: 999, quoteId: "forged-quote" });
@@ -36,7 +37,7 @@ test("direct contract derives its total, validates payments and needs no quote",
   assert.equal(createDirectContractSchema.safeParse({ ...draft, paidAmount: 121 }).success, true);
 });
 
-test("POST /contracts creates without a quote, enforces permissions and the Sale lane", async () => {
+test("contract routes enforce the Sale creation and Operations update permissions", async () => {
   let currentRole: Role | null = "sale-vn";
   const saved: { lane: CrmLane; input: CreateDirectContractInput }[] = [];
   const notified: string[] = [];
@@ -46,8 +47,11 @@ test("POST /contracts creates without a quote, enforces permissions and the Sale
       saved.push({ lane, input });
       return { ...input, lane, id: "contract", code: "HD-DIRECT", quoteId: null, quoteCode: null } as unknown as ContractRecord;
     },
+    updateOpsContract: async (lane: CrmLane, id: string, input: OpsContractInput) =>
+      ({ id, code: "HD-DIRECT", lane, directCosts: input.directCosts }),
   } as unknown as CrmRepository, {
     notifyContractCreated: async (_actor: PublicUser, lane: CrmLane) => { notified.push(lane); },
+    notifyContractOpsUpdated: async () => {},
   } as never);
   const app = express();
   app.use(express.json());
@@ -90,6 +94,19 @@ test("POST /contracts creates without a quote, enforces permissions and the Sale
     currentRole = "sale-global";
     assert.equal((await post("vn")).status, 403);
     assert.equal(saved.length, 6);
+
+    const patchOps = (goods: number) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/contracts-test/contracts/00000000-0000-4000-8000-000000000001/ops?lane=global`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...opsDraft, directCosts: { currency: "USD", goods, shipping: 25.5 } }),
+    });
+    assert.equal((await patchOps(0)).status, 403);
+    for (const role of ["van-hanh", "sourcing"] as const) {
+      currentRole = role;
+      const response = await patchOps(0);
+      assert.equal(response.status, 200);
+      assert.deepEqual((await response.json()).contract.directCosts, { currency: "USD", goods: 0, shipping: 25.5 });
+      assert.equal((await patchOps(-1)).status, 422);
+    }
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -98,21 +115,29 @@ test("POST /contracts creates without a quote, enforces permissions and the Sale
 
 function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, failSnapshot = false, quoteId: string | null = null) {
   const calls: { sql: string; values: unknown[] }[] = [];
+  let directCosts = input.directCosts;
   const client = {
     query: async (sql: string, values: unknown[] = []) => {
       calls.push({ sql, values });
       if (sql.includes("insert into crm.hop_dong (")) return { rows: [{ id: "direct-id" }] };
       if (failSnapshot && sql.includes("update crm.hop_dong set ban_gui_van_hanh")) throw new Error("snapshot failed");
+      if (sql.includes("ngay_bat_dau_van_chuyen = case") && typeof values[13] === "string") {
+        if (quoteId) return { rows: [], rowCount: 0 };
+        directCosts = JSON.parse(values[13]);
+      }
       if (sql.includes("select h.id")) return { rows: [{
         id: "direct-id", code: "HD-DIRECT", lane, quote_id: quoteId, quote_code: null, quote_desk: null,
         customer_name: input.customerName, currency: input.currency, product_value: input.productValue,
         shipping_cost: input.shippingCost, total_value: input.totalValue, paid_amount: input.paidAmount,
         balance: input.totalValue - input.paidAmount, created_at: new Date(), updated_at: new Date(),
-        amounts_body: { product: [{ currency: input.currency, amount: input.productValue }], shipping: [{ currency: input.currency, amount: input.shippingCost }], vndRates: input.vndRates, directCosts: input.directCosts },
+        amounts_body: { product: [{ currency: input.currency, amount: input.productValue }], shipping: [{ currency: input.currency, amount: input.shippingCost }], vndRates: input.vndRates, directCosts },
       }] };
       if (sql.includes("ngay_xuat_container < current_date")) return { rows: [], rowCount: 0 };
       if (sql.includes("update crm.hop_dong h set ten_khach_hang")) return { rows: [], rowCount: 1 };
-      if (sql.includes("from crm.bao_gia")) throw new Error("Direct contract must not query a quote");
+      if (sql.includes("from crm.bao_gia")) {
+        if (quoteId) return { rows: [], rowCount: 0 };
+        throw new Error("Direct contract must not query a quote");
+      }
       return { rows: [], rowCount: 1 };
     },
     release: () => { calls.push({ sql: "release", values: [] }); },
@@ -177,9 +202,29 @@ test("direct contract cost edits store both fields, preserve the sale total and 
   assert.equal(updated.totalValue, 120.25);
   const write = calls.find((call) => call.sql.includes("ten_khach_hang = $3"));
   assert.deepEqual(JSON.parse(String(write?.values[12])).directCosts, directCosts);
-  assert.equal((await repo.findContractById("global", "direct-id", "ops"))?.directCosts, undefined);
+  assert.deepEqual((await repo.findContractById("global", "direct-id", "ops"))?.directCosts, directCosts);
 
   const linked = repositoryFixture("global", createDirectContractSchema.parse({ ...draft, vndRates: { USD: 25000 } }), false, "quote-id");
   await assert.rejects(linked.repo.updateDirectContract("global", "direct-id", input), /lấy theo báo giá/);
   assert.ok(!linked.calls.some((call) => call.sql.includes("ten_khach_hang = $3")));
+});
+
+test("operations can store direct costs without changing commercial amounts; status-only edits preserve costs", async () => {
+  const input = createDirectContractSchema.parse(draft);
+  const { calls, repo } = repositoryFixture("global", input);
+  const directCosts = { currency: "USD", goods: 0, shipping: 25.5 };
+  const ops = opsContractSchema.parse({ ...opsDraft, directCosts });
+  const updated = await repo.updateOpsContract("global", "direct-id", ops);
+  assert.ok(updated !== "missing");
+  assert.deepEqual(updated.directCosts, directCosts);
+  assert.equal(updated.totalValue, input.totalValue);
+  const ordinaryUpdate = await repo.updateOpsContract("global", "direct-id", opsContractSchema.parse(opsDraft));
+  assert.ok(ordinaryUpdate !== "missing");
+  assert.deepEqual(ordinaryUpdate.directCosts, directCosts);
+  const writes = calls.filter((call) => call.sql.includes("ngay_bat_dau_van_chuyen = case"));
+  assert.match(writes[0].sql, /\$14::jsonb is null or ma_bao_gia is null/);
+  assert.equal(writes[1].values[13], null);
+  const linked = repositoryFixture("global", input, false, "quote-id");
+  await assert.rejects(linked.repo.updateOpsContract("global", "direct-id", ops), /lấy theo báo giá/);
+  assert.notEqual(await linked.repo.updateOpsContract("global", "direct-id", opsContractSchema.parse(opsDraft)), "missing");
 });
