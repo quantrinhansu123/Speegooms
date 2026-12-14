@@ -444,6 +444,7 @@ export function ContractsLiveView({
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [selected, setSelected] = useState<ContractRecord | null>(null);
+  const [wpAccountContract, setWpAccountContract] = useState<ContractRecord | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ContractRecord | null>(null);
   const [printing, setPrinting] = useState<{ row: ContractRecord; quote: QuoteRecord } | null>(null);
@@ -759,6 +760,7 @@ export function ContractsLiveView({
                   <RowMenu
                     label={`Thao tác ${row.code}`}
                     items={[
+                      {key: "speegocorp-account", label: "Cập nhật khách hàng", icon: <Eye />, onClick: () => setWpAccountContract(row)},
                       ...(mode === "accounting" ? [{
                         key: "view",
                         label: "Xem",
@@ -844,6 +846,12 @@ export function ContractsLiveView({
           onClose={() => setPrinting(null)}
         />
       )}
+      <Dialog open={wpAccountContract !== null} onOpenChange={(open) => { if (!open) setWpAccountContract(null); }}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader><DialogTitle>Tài khoản Speegocorp · {wpAccountContract?.code}</DialogTitle></DialogHeader>
+          {wpAccountContract && <WpAccountPanel key={wpAccountContract.id} contractId={wpAccountContract.id} canManage={canSale || canOps} />}
+        </DialogContent>
+      </Dialog>
       <Dialog open={billPreview !== null} onOpenChange={(open) => { if (!open) setBillPreview(null); }}>
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>

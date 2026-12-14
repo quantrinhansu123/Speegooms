@@ -711,6 +711,7 @@ export const contractVndRatesSchema = z.record(z.string().regex(/^[A-Z]{3}$/), z
 
 /** Hợp đồng trực tiếp: tổng do hệ thống tính, không phụ thuộc báo giá. */
 export const createDirectContractSchema = createContractFieldsSchema.omit({ totalValue: true }).extend({
+  phone: z.string().trim().max(40).default(""),
   productValue: directContractMoney,
   shippingCost: directContractMoney,
   paidAmount: directContractMoney,

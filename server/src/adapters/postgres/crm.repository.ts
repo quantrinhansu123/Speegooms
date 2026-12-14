@@ -2483,7 +2483,11 @@ export class PostgresCrmRepository implements CrmRepository {
                 h.ngay_giao_du_kien::text as expected_delivery,
                 ${documentsSelect}
          from crm.hop_dong h
-         join (
+         left join crm.wp_cap_tai_khoan account_link on account_link.ma_hop_dong=h.id
+           and account_link.trang_thai='synced' and account_link.wp_user_id is not null
+           and exists (select 1 from crm.wp_tai_khoan_khach_hang account_map
+             where account_map.so_dien_thoai=account_link.so_dien_thoai and account_map.wp_user_id=account_link.wp_user_id)
+         left join (
            select q.id as quote_id, l.so_dien_thoai_chuan as phone
            from ${tables.sourcing} q
            join ${tables.potential} l on l.id = q.ma_khach_hang_tiem_nang
@@ -2493,8 +2497,8 @@ export class PostgresCrmRepository implements CrmRepository {
            join ${tables.potential} l on l.id = q.ma_khach_hang_tiem_nang
          ) customer_quote on customer_quote.quote_id = h.ma_bao_gia
          where h.tuyen = $1
-           and customer_quote.phone = app.normalize_phone($2)
-           and h.gui_van_hanh_luc is not null
+           and app.normalize_phone(case when account_link.wp_user_id is not null then account_link.so_dien_thoai
+                 else coalesce(h.so_dien_thoai_khach_hang, customer_quote.phone) end) = app.normalize_phone($2)
          order by created_at desc
          limit 100`,
         [lane, phone],
@@ -2536,12 +2540,12 @@ export class PostgresCrmRepository implements CrmRepository {
       };
       const inserted = await this.query<{ id: string }>(
         `insert into crm.hop_dong (
-          tuyen, ten_khach_hang, nhan_vien_ban, van_chuyen_den, san_pham, so_luong,
+          tuyen, ten_khach_hang, so_dien_thoai_khach_hang, nhan_vien_ban, van_chuyen_den, san_pham, so_luong,
           gia_tri_san_pham, chi_phi_van_chuyen, tong_gia_tri, so_tien_thanh_toan,
           ngay_ky, loai_tien, loai_tien_van_chuyen, nganh_hang, khoan_tien, nguoi_tao_id
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $12, $13, $14::jsonb, $15)
+        ) values ($1, $2, app.normalize_phone($3), $4, $5, $6, $7, $8, $9, $10, $11, $12::date, $13, $13, $14, $15::jsonb, $16)
         returning id`,
-        [lane, input.customerName.trim(), blank(input.saleName), blank(input.shipTo), blank(input.product), input.quantity,
+        [lane, input.customerName.trim(), input.phone, blank(input.saleName), blank(input.shipTo), blank(input.product), input.quantity,
           input.productValue, input.shippingCost, input.totalValue, input.paidAmount, input.signedOn || null,
           input.currency, input.industry, JSON.stringify(amounts), crmActor.getStore()?.id ?? null],
       );

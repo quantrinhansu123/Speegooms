@@ -23,6 +23,7 @@ export function DirectContractCreateDialog({ lane, contract, onClose, onCreated 
 }) {
   const user = useSession();
   const [customerName, setCustomerName] = useState(contract?.customerName ?? "");
+  const [phone, setPhone] = useState("");
   const [shipTo, setShipTo] = useState(contract?.shipTo ?? "");
   const [product, setProduct] = useState(contract?.product ?? "");
   const [industry, setIndustry] = useState<IndustryCategory | "">(contract?.industry ?? "");
@@ -45,7 +46,7 @@ export function DirectContractCreateDialog({ lane, contract, onClose, onCreated 
     event.preventDefault();
     if (pending) return;
     const parsed = createDirectContractSchema.safeParse({
-      customerName, saleName: user.name, shipTo, product, industry: industry || null,
+      customerName, phone, saleName: user.name, shipTo, product, industry: industry || null,
       quantity: quantity.trim() ? Number(quantity) : null,
       currency,
       productValue: productValue.trim() ? parseMoneyInput(productValue) : 0,
@@ -83,6 +84,9 @@ export function DirectContractCreateDialog({ lane, contract, onClose, onCreated 
             <fieldset disabled={pending} className="grid gap-4 sm:grid-cols-2">
               <Field label="Khách hàng" htmlFor="direct-contract-customer" required>
                 <Input id="direct-contract-customer" required maxLength={200} value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
+              </Field>
+              <Field label="Số điện thoại khách hàng" htmlFor="direct-contract-phone">
+                <Input id="direct-contract-phone" type="tel" maxLength={40} value={phone} onChange={(event) => setPhone(event.target.value)} />
               </Field>
               <Field label="Nhân viên Sale" htmlFor="direct-contract-sale">
                 <Input id="direct-contract-sale" value={user.name} readOnly />

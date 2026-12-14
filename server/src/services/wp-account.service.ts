@@ -29,15 +29,47 @@ export class WpAccountService {
   async status(actor: PublicUser, id: string) {
     const contract = await this.authorize(actor, id);
     const job = await this.repo!.get(id);
+    const digits = (job?.so_dien_thoai ?? contract.phone ?? "").replace(/\D/g, "");
+    const phone = digits.startsWith("84") && digits.length >= 10 && digits.length <= 11 ? `0${digits.slice(2)}` : digits;
+    // A customer account can have been provisioned through another contract.
+    // Reading status must never create an account or reset its password.
+    const mapping = /^\d{8,15}$/.test(phone) ? await this.repo!.mapping(phone) : undefined;
+    const selectedCustomer = !!(job?.ma_khach_hang_vn || job?.ma_khach_hang_global);
+    // A mapping alone is not proof that this explicit contract assignment
+    // finished. Do not report success for pending/failed provisioning.
+    const hasAccount = !!(job?.wp_user_id || (!selectedCustomer && mapping?.wp_user_id));
     return {
-      status: job?.trang_thai ?? "not_requested",
-      phone: job?.so_dien_thoai ?? contract.phone,
-      wpUserId: job?.wp_user_id ?? null,
+      status: hasAccount ? "synced" : job?.trang_thai ?? "not_requested",
+      phone: phone || null,
+      wpUserId: job?.wp_user_id ?? (!selectedCustomer ? mapping?.wp_user_id : null) ?? null,
+      linked: hasAccount && (job?.trang_thai === "synced" || !selectedCustomer),
+      potentialId: job?.ma_khach_hang_vn ?? job?.ma_khach_hang_global ?? null,
+      potentialLane: job?.ma_khach_hang_vn ? "vn" : job?.ma_khach_hang_global ? "global" : null,
       created: job?.tai_khoan_moi ?? false,
+      matchedByPhone: hasAccount && !!mapping && !job?.wp_user_id,
       attempts: job?.so_lan_thu ?? 0,
-      error: job?.loi ?? null,
+      error: hasAccount ? null : job?.loi ?? null,
       configured: this.configured(),
     };
+  }
+
+  async potentials(actor: PublicUser, id: string, search: string) {
+    await this.authorize(actor, id);
+    return this.repo!.potentials(search);
+  }
+
+  async createForPotential(actor: PublicUser, id: string, potentialId: string, lane: "vn"|"global") {
+    const current = await this.status(actor, id);
+    if (current.wpUserId) return current;
+    if (!this.configured()) throw new AppError(503, "UNAVAILABLE", "Chưa cấu hình kết nối Speegocorp");
+    const potential = await this.repo!.potential(potentialId, lane);
+    if (!potential) throw new AppError(404, "NOT_FOUND", "Không tìm thấy khách hàng tiềm năng");
+    const digits = (potential.phone ?? "").replace(/\D/g, "");
+    const phone = digits.startsWith("84") && digits.length >= 10 && digits.length <= 11 ? `0${digits.slice(2)}` : digits;
+    if (!/^\d{8,15}$/.test(phone)) throw new AppError(400, "VALIDATION_ERROR", "Khách hàng chưa có số điện thoại hợp lệ");
+    if (!await this.repo!.selectPhone(id, phone, potentialId, lane)) throw new AppError(409, "CONFLICT", "Tài khoản đã được cấp hoặc đang xử lý. Vui lòng làm mới.");
+    await this.provisionContract(id);
+    return this.status(actor, id);
   }
 
   async retry(actor: PublicUser, id: string) {
@@ -59,7 +91,7 @@ export class WpAccountService {
     try {
       if (!this.configured()) throw new Error("WP_ACCOUNT_PROVISION_NOT_CONFIGURED");
       const contract = await this.repo.contract(job.ma_hop_dong);
-      const phone = (contract?.phone ?? "").replace(/\D/g, "");
+      const phone = (job.so_dien_thoai ?? contract?.phone ?? "").replace(/\D/g, "");
       const normalized = phone.startsWith("84") && phone.length >= 10 && phone.length <= 11 ? `0${phone.slice(2)}` : phone;
       if (!/^\d{8,15}$/.test(normalized)) {
         await this.repo.fail(job, "Khách hàng chưa có số điện thoại hợp lệ.", true);
@@ -80,7 +112,8 @@ export class WpAccountService {
         return;
       }
 
-      const body = JSON.stringify({ eventId: job.event_id, phone: normalized, name: contract?.name ?? normalized });
+      const name = job.so_dien_thoai ? await this.repo.nameForPhone(normalized) : contract?.name;
+      const body = JSON.stringify({ eventId: job.event_id, phone: normalized, name: name ?? normalized });
       const timestamp = String(Math.floor(Date.now() / 1000));
       const nonce = randomUUID();
       const signature = createHmac("sha256", this.env.WP_ACCOUNT_PROVISION_SECRET!)
