@@ -163,10 +163,10 @@ test("direct contracts persist amounts, initial payment and ops snapshot atomica
     assert.equal(contract.balance, 120.25 - paidAmount);
     const insert = calls.find(call => call.sql.includes("insert into crm.hop_dong ("))!;
     assert.equal(insert.values[0], lane);
-    assert.equal(insert.values[8], 120.25);
-    assert.equal(insert.values[9], paidAmount);
+    assert.equal(insert.values[9], 120.25);
+    assert.equal(insert.values[10], paidAmount);
     assert.equal(insert.sql.includes("ma_bao_gia"), false);
-    assert.deepEqual(JSON.parse(String(insert.values[13])).shipping, [{ currency: "USD", amount: 20.1 }]);
+    assert.deepEqual(JSON.parse(String(insert.values[14])).shipping, [{ currency: "USD", amount: 20.1 }]);
     assert.equal(calls.filter(call => call.sql.includes("insert into crm.hop_dong_dong_thanh_toan")).length, paidAmount ? 1 : 0);
     assert.ok(calls.some(call => call.sql.includes("ban_gui_van_hanh = jsonb_build_object")));
     assert.ok(calls.some(call => call.sql.includes("app.crm_actor_id")));
