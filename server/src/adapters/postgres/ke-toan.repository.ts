@@ -293,7 +293,8 @@ export class PostgresKeToanRepository implements KeToanRepository {
 
   async listUsRecipients(): Promise<PaymentRecipient[]> {
     const result = await this.query<PaymentRecipient>(
-      `select ma as code, doi_tuong_nhan as kind, ten as name, so_tai_khoan as "accountNumber", ngan_hang as "bankName"
+      `select ma as code, doi_tuong_nhan as kind, ten as name, so_tai_khoan as "accountNumber", ngan_hang as "bankName",
+              so_dinh_tuyen as "routingNumber", quoc_gia as country
          from ke_toan.danh_ba_nguoi_nhan_my order by ten, ngan_hang, ma`,
     );
     return result.rows;
@@ -301,9 +302,10 @@ export class PostgresKeToanRepository implements KeToanRepository {
 
   async createUsRecipient(input: CreatePaymentRecipientInput): Promise<void> {
     await this.query(
-      `insert into ke_toan.danh_ba_nguoi_nhan_my (doi_tuong_nhan, ten, so_tai_khoan, ngan_hang)
-       values ($1, $2, $3, $4) on conflict (doi_tuong_nhan, ten, so_tai_khoan, ngan_hang) do nothing`,
-      [input.kind, input.name, input.accountNumber, input.bankName],
+      `insert into ke_toan.danh_ba_nguoi_nhan_my (doi_tuong_nhan, ten, so_tai_khoan, ngan_hang, so_dinh_tuyen, quoc_gia)
+       values ($1, $2, $3, $4, $5, $6)
+       on conflict (doi_tuong_nhan, ten, so_tai_khoan, ngan_hang) do update set so_dinh_tuyen = excluded.so_dinh_tuyen, quoc_gia = excluded.quoc_gia`,
+      [input.kind, input.name, input.accountNumber, input.bankName, input.routingNumber, input.country],
     );
   }
 
@@ -311,7 +313,7 @@ export class PostgresKeToanRepository implements KeToanRepository {
     return queryPage<UsTransferRecord>(
       { query: this.query.bind(this) },
       `select id::text, ma_hien_thi as code, doi_tuong_nhan as kind, nguoi_nhan as name,
-              so_tai_khoan as "accountNumber", ngan_hang as "bankName", so_tien::float8 as amount,
+              so_tai_khoan as "accountNumber", ngan_hang as "bankName", so_dinh_tuyen as "routingNumber", quoc_gia as country, so_tien::float8 as amount,
               tien_te as currency, noi_dung as content, phi_chuyen_tien::float8 as "transferFee",
               nguoi_tao as "createdBy", tao_luc as "createdAt", nguoi_xac_nhan as "confirmedBy",
               xac_nhan_luc as "confirmedAt", anh_bill_xac_nhan as "confirmBillImages"
@@ -325,9 +327,9 @@ export class PostgresKeToanRepository implements KeToanRepository {
   async createUsTransfer(input: CreateUsTransferInput, actor: string): Promise<void> {
     await this.query(
       `insert into ke_toan.de_nghi_chuyen_tien_my
-         (doi_tuong_nhan, nguoi_nhan, so_tai_khoan, ngan_hang, so_tien, tien_te, noi_dung, phi_chuyen_tien, nguoi_tao)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [input.kind, input.name, input.accountNumber, input.bankName, input.amount, input.currency, input.content, input.transferFee, actor],
+         (doi_tuong_nhan, nguoi_nhan, so_tai_khoan, ngan_hang, so_dinh_tuyen, quoc_gia, so_tien, tien_te, noi_dung, phi_chuyen_tien, nguoi_tao)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [input.kind, input.name, input.accountNumber, input.bankName, input.routingNumber, input.country, input.amount, input.currency, input.content, input.transferFee, actor],
     );
   }
 

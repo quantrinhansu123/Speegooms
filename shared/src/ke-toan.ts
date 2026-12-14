@@ -258,6 +258,9 @@ export const createPaymentRecipientSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên người nhận").max(200),
   accountNumber: z.string().trim().min(1, "Nhập số tài khoản").max(64),
   bankName: z.string().trim().min(1, "Nhập tên ngân hàng").max(200),
+  /** Số định tuyến (routing number) và quốc gia của ngân hàng, nhập tay, không bắt buộc. */
+  routingNumber: z.string().trim().max(64).default(""),
+  country: z.string().trim().max(100).default(""),
 });
 export type CreatePaymentRecipientInput = z.infer<typeof createPaymentRecipientSchema>;
 export type PaymentRecipient = CreatePaymentRecipientInput & { code: string };

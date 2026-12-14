@@ -25,7 +25,7 @@ const kindLabels = {
   DOI_TAC_VAN_CHUYEN: "Cho đối tác",
   NHA_CUNG_CAP: "Cho xưởng",
 } satisfies Record<PaymentRecipient["kind"], string>;
-const emptyBank = { name: "", accountNumber: "", bankName: "" };
+const emptyBank = { name: "", accountNumber: "", bankName: "", routingNumber: "", country: "" };
 const vnd = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 2 });
 const transferMoney = (value: number, currency: string) => currency === "VND" ? vnd.format(value) : formatMoney(value, currency);
 
@@ -100,7 +100,7 @@ function TransferDialog({
                 <NativeSelect id="us-recipient" value={recipientCode} disabled={recipientsLoading || options.length === 0} onChange={(event) => {
                   const recipient = options.find((option) => option.code === event.target.value);
                   setRecipientCode(recipient?.code ?? "");
-                  setBank(recipient ? { name: recipient.name, accountNumber: recipient.accountNumber, bankName: recipient.bankName } : emptyBank);
+                  setBank(recipient ? { name: recipient.name, accountNumber: recipient.accountNumber, bankName: recipient.bankName, routingNumber: recipient.routingNumber, country: recipient.country } : emptyBank);
                 }}>
                   <option value="">{recipientsLoading ? "Đang tải…" : options.length ? "Nhập thủ công hoặc chọn người nhận" : "Chưa có người nhận đã lưu"}</option>
                   {options.map((recipient) => <option key={recipient.code} value={recipient.code}>{recipient.name} · {recipient.bankName} · {recipient.accountNumber}</option>)}
@@ -115,6 +115,12 @@ function TransferDialog({
             </Field>
             <Field label="Tên ngân hàng" htmlFor="us-bank" required>
               <Input id="us-bank" value={bank.bankName} maxLength={200} onChange={(event) => updateBank("bankName", event.target.value)} />
+            </Field>
+            <Field label="Số định tuyến" htmlFor="us-routing">
+              <Input id="us-routing" value={bank.routingNumber} maxLength={64} onChange={(event) => updateBank("routingNumber", event.target.value)} />
+            </Field>
+            <Field label="Quốc gia" htmlFor="us-country">
+              <Input id="us-country" value={bank.country} maxLength={100} onChange={(event) => updateBank("country", event.target.value)} />
             </Field>
             {transfer && (
               <>
@@ -222,7 +228,7 @@ export function UsTransfers() {
                 <td className="px-3 py-3"><span className="whitespace-nowrap font-mono text-xs">{row.code}</span><div className="text-xs text-muted-foreground">{row.createdBy} · {new Date(row.createdAt).toLocaleDateString("vi-VN")}</div></td>
                 <td className="whitespace-nowrap px-3 py-3">{kindLabels[row.kind]}</td>
                 <td className="max-w-44 px-3 py-3 break-words">{row.name}</td>
-                <td className="max-w-44 px-3 py-3 break-words">{row.bankName}<div className="font-mono text-xs text-muted-foreground">{row.accountNumber}</div></td>
+                <td className="max-w-44 px-3 py-3 break-words">{row.bankName}{row.country && ` · ${row.country}`}<div className="font-mono text-xs text-muted-foreground">{row.accountNumber}</div>{row.routingNumber && <div className="font-mono text-xs text-muted-foreground">Định tuyến: {row.routingNumber}</div>}</td>
                 <td className="whitespace-nowrap px-3 py-3 tabular-nums">{transferMoney(row.amount, row.currency)}</td>
                 <td className="whitespace-nowrap px-3 py-3 tabular-nums">{transferMoney(row.transferFee, row.currency)}</td>
                 <td className="max-w-56 whitespace-pre-wrap px-3 py-3 break-words">{row.content}</td>
