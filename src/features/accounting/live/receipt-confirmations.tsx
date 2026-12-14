@@ -39,7 +39,7 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
   };
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && !uploading && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg" onPaste={saving ? undefined : bill.paste}>
         <DialogHeader>
           <DialogTitle>Đề nghị xác nhận tiền về</DialogTitle>
           <DialogDescription>Đầu VN gửi thông tin để Kế toán US xác nhận đã nhận tiền.</DialogDescription>
@@ -51,7 +51,7 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
           <Field label="Loại tiền" htmlFor="rc-currency">
             <NativeSelect id="rc-currency" value={currency} onChange={(event) => setCurrency(event.target.value)}>{quoteCurrencies.map((code) => <option key={code} value={code}>{code}</option>)}</NativeSelect>
           </Field>
-          <BillPicker label="Bill chuyển tiền của khách" bill={bill} disabled={saving} />
+          <BillPicker label="Bill chuyển tiền của khách" bill={bill} pasteEnabled disabled={saving} />
         </div>
         {error && <InlineAlert>{error}</InlineAlert>}
         <DialogFooter>
