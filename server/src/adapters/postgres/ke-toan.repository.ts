@@ -343,6 +343,37 @@ export class PostgresKeToanRepository implements KeToanRepository {
     return updated.rowCount === 1;
   }
 
+  async updateUsTransfer(id: string, input: CreateUsTransferInput): Promise<boolean> {
+    const updated = await this.query(
+      `update ke_toan.de_nghi_chuyen_tien_my
+          set doi_tuong_nhan = $2, nguoi_nhan = $3, so_tai_khoan = $4, ngan_hang = $5, so_dinh_tuyen = $6, quoc_gia = $7,
+              so_tien = $8, tien_te = $9, noi_dung = $10, phi_chuyen_tien = $11
+        where id = $1::uuid`,
+      [id, input.kind, input.name, input.accountNumber, input.bankName, input.routingNumber, input.country, input.amount, input.currency, input.content, input.transferFee],
+    );
+    return updated.rowCount === 1;
+  }
+
+  async deleteUsTransfer(id: string): Promise<boolean> {
+    const removed = await this.query(`delete from ke_toan.de_nghi_chuyen_tien_my where id = $1::uuid`, [id]);
+    return removed.rowCount === 1;
+  }
+
+  async updateReceipt(id: string, input: CreateReceiptRequestInput): Promise<boolean> {
+    const updated = await this.query(
+      `update ke_toan.xac_nhan_tien_ve
+          set ten_khach_hang = $2, ten_hang_hoa = $3, so_tien = $4, tien_te = $5, anh_bill_khach = $6::jsonb
+        where id = $1::uuid`,
+      [id, input.customerName, input.product, input.amount, input.currency, JSON.stringify(input.billImages)],
+    );
+    return updated.rowCount === 1;
+  }
+
+  async deleteReceipt(id: string): Promise<boolean> {
+    const removed = await this.query(`delete from ke_toan.xac_nhan_tien_ve where id = $1::uuid`, [id]);
+    return removed.rowCount === 1;
+  }
+
   async listReceipts(): Promise<ReceiptRequestRecord[]> {
     const result = await this.query<ReceiptRow>(`${receiptSelect} order by gui_luc desc limit 200`);
     return result.rows.map(toReceipt);

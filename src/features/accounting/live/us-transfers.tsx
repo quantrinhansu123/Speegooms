@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Plus, UserPlus } from "lucide-react";
 import { confirmUsTransferSchema, createPaymentRecipientSchema, createUsTransferSchema, quoteCurrencies, type PaymentRecipient, type UsTransferRecord } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { MoneyInput } from "@/components/shared/money-input";
 import { SectionCard } from "@/components/shared/section-card";
 import { ServerPagination } from "@/components/shared/server-pagination";
@@ -30,9 +31,10 @@ const vnd = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND",
 const transferMoney = (value: number, currency: string) => currency === "VND" ? vnd.format(value) : formatMoney(value, currency);
 
 function TransferDialog({
-  mode, recipients, recipientsLoading, recipientsError, onClose, onSaved,
+  mode, editing, recipients, recipientsLoading, recipientsError, onClose, onSaved,
 }: {
   mode: "transfer" | "recipient";
+  editing?: UsTransferRecord;
   recipients: PaymentRecipient[];
   recipientsLoading: boolean;
   recipientsError?: string;
@@ -40,13 +42,13 @@ function TransferDialog({
   onSaved: () => void;
 }) {
   const transfer = mode === "transfer";
-  const [kind, setKind] = useState<PaymentRecipient["kind"]>("DOI_TAC_VAN_CHUYEN");
+  const [kind, setKind] = useState<PaymentRecipient["kind"]>(editing?.kind ?? "DOI_TAC_VAN_CHUYEN");
   const [recipientCode, setRecipientCode] = useState("");
-  const [bank, setBank] = useState(emptyBank);
-  const [amount, setAmount] = useState<number | null>(null);
-  const [currency, setCurrency] = useState<UsTransferRecord["currency"]>("USD");
-  const [content, setContent] = useState("");
-  const [fee, setFee] = useState<number | null>(null);
+  const [bank, setBank] = useState(editing ? { name: editing.name, accountNumber: editing.accountNumber, bankName: editing.bankName, routingNumber: editing.routingNumber, country: editing.country } : emptyBank);
+  const [amount, setAmount] = useState<number | null>(editing?.amount ?? null);
+  const [currency, setCurrency] = useState<UsTransferRecord["currency"]>(editing?.currency ?? "USD");
+  const [content, setContent] = useState(editing?.content ?? "");
+  const [fee, setFee] = useState<number | null>(editing?.transferFee ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const options = recipients.filter((recipient) => recipient.kind === kind);
@@ -69,7 +71,7 @@ function TransferDialog({
     setSaving(true);
     setError(undefined);
     try {
-      await api(`${endpoint}/${transfer ? "transfers" : "recipients"}`, { method: "POST", body: JSON.stringify(parsed.data) });
+      await api(editing ? `${endpoint}/transfers/${editing.id}` : `${endpoint}/${transfer ? "transfers" : "recipients"}`, { method: editing ? "PATCH" : "POST", body: JSON.stringify(parsed.data) });
       onSaved();
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Không lưu được. Vui lòng thử lại.");
@@ -81,7 +83,7 @@ function TransferDialog({
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{transfer ? "Tạo đề nghị chuyển tiền" : "Tạo người nhận"}</DialogTitle>
+          <DialogTitle>{editing ? `Sửa đề nghị ${editing.code}` : transfer ? "Tạo đề nghị chuyển tiền" : "Tạo người nhận"}</DialogTitle>
           <DialogDescription>{transfer ? "Ghi nhận đề nghị chuyển tiền cho đối tác hoặc xưởng." : "Lưu thông tin ngân hàng để dùng cho các đề nghị sau."}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
@@ -202,6 +204,8 @@ export function UsTransfers() {
   const canWrite = canPerform(role, "pay.create");
   const [mode, setMode] = useState<"transfer" | "recipient" | null>(null);
   const [confirming, setConfirming] = useState<UsTransferRecord | null>(null);
+  const [editing, setEditing] = useState<UsTransferRecord | null>(null);
+  const [deleting, setDeleting] = useState<UsTransferRecord | null>(null);
   const [notice, setNotice] = useState<string>();
   const { rows, error, loading, paging, reload } = useListData<UsTransferRecord>(`${endpoint}/transfers`, "transfers", {}, "Không tải được đề nghị chuyển tiền", true);
   const recipients = useListData<PaymentRecipient>(`${endpoint}/recipients`, "recipients", {}, "Không tải được danh bạ người nhận", false, mode === "transfer");
@@ -242,7 +246,11 @@ export function UsTransfers() {
                   )}
                 </td>
                 <td className="px-3 py-3">
-                  {canWrite && !row.confirmedAt && <Button size="sm" variant="outline" onClick={() => { setNotice(undefined); setConfirming(row); }}>Xác nhận chuyển tiền</Button>}
+                  <div className="flex flex-wrap gap-2">
+                    {canWrite && !row.confirmedAt && <Button size="sm" variant="outline" onClick={() => { setNotice(undefined); setConfirming(row); }}>Xác nhận chuyển tiền</Button>}
+                    {canWrite && <Button size="sm" variant="outline" onClick={() => { setNotice(undefined); setEditing(row); }}>Sửa</Button>}
+                    {canWrite && <Button size="sm" variant="destructive" onClick={() => setDeleting(row)}>Xóa</Button>}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -255,6 +263,11 @@ export function UsTransfers() {
         setNotice("Đã xác nhận chuyển tiền.");
         reload();
       }} />}
+      {editing && <TransferDialog mode="transfer" editing={editing} recipients={[]} recipientsLoading={false}
+        onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setNotice("Đã cập nhật đề nghị chuyển tiền."); reload(); }} />}
+      <ConfirmDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open) setDeleting(null); }} destructive title={`Xóa đề nghị ${deleting?.code ?? ""}?`}
+        description="Đề nghị chuyển tiền sẽ bị xóa vĩnh viễn, kể cả bill xác nhận đã đính kèm. Không thể hoàn tác." confirmLabel="Xóa đề nghị"
+        onConfirm={() => { if (!deleting) return; const row = deleting; setDeleting(null); void api(`${endpoint}/transfers/${row.id}`, { method: "DELETE" }).then(() => { setNotice(`Đã xóa đề nghị ${row.code}.`); reload(); }).catch((cause) => setNotice(cause instanceof ApiError ? cause.message : "Không xóa được đề nghị.")); }} />
       {mode && (
         <TransferDialog mode={mode} recipients={recipients.rows} recipientsLoading={recipients.loading} recipientsError={recipients.error}
           onClose={() => setMode(null)} onSaved={() => {

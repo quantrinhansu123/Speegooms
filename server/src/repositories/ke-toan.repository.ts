@@ -144,10 +144,14 @@ export interface KeToanRepository {
   pageUsTransfers(page: PageRequest): Promise<ListPage<UsTransferRecord>>;
   createUsTransfer(input: CreateUsTransferInput, actor: string): Promise<void>;
   confirmUsTransfer(id: string, input: ConfirmUsTransferInput, actor: string): Promise<boolean>;
+  updateUsTransfer(id: string, input: CreateUsTransferInput): Promise<boolean>;
+  deleteUsTransfer(id: string): Promise<boolean>;
   createPaymentRecipient(input: CreatePaymentRecipientInput): Promise<PaymentRecipient>;
   listReceipts(): Promise<ReceiptRequestRecord[]>;
   createReceipt(input: CreateReceiptRequestInput, actor: string): Promise<ReceiptRequestRecord>;
   confirmReceipt(id: string, input: ConfirmReceiptInput, actor: string): Promise<ReceiptRequestRecord | null>;
+  updateReceipt(id: string, input: CreateReceiptRequestInput): Promise<boolean>;
+  deleteReceipt(id: string): Promise<boolean>;
   updatePayroll(id: string, input: UpdatePayrollInput): Promise<PayrollRecord | null>;
   listExpenses(search: ExpenseListSearch): Promise<InternalExpenseRecord[]>;
   createExpense(input: CreateInternalExpenseInput): Promise<InternalExpenseRecord>;

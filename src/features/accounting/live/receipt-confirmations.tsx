@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, Save, X } from "lucide-react";
 import { confirmReceiptSchema, createReceiptRequestSchema, quoteCurrencies, type ReceiptRequestRecord } from "@speego/shared";
+import { ConfirmDialog as ConfirmDeleteDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { MoneyInput } from "@/components/shared/money-input";
 import { SectionCard } from "@/components/shared/section-card";
@@ -21,12 +22,12 @@ import { useListData } from "./list-query";
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("vi-VN") : "—");
 
-function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [customerName, setCustomerName] = useState("");
-  const [product, setProduct] = useState("");
-  const [amount, setAmount] = useState<number | null>(null);
-  const [currency, setCurrency] = useState("USD");
-  const bill = useBillImages();
+function RequestDialog({ editing, onClose, onSaved }: { editing?: ReceiptRequestRecord; onClose: () => void; onSaved: () => void }) {
+  const [customerName, setCustomerName] = useState(editing?.customerName ?? "");
+  const [product, setProduct] = useState(editing?.product ?? "");
+  const [amount, setAmount] = useState<number | null>(editing?.amount ?? null);
+  const [currency, setCurrency] = useState(editing?.currency ?? "USD");
+  const bill = useBillImages(editing?.billImages);
   const { images: billImages, uploading } = bill;
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -34,14 +35,14 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
     const parsed = createReceiptRequestSchema.safeParse({ customerName, product, amount: amount ?? 0, currency, billImages });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ"); return; }
     setSaving(true); setError(undefined);
-    try { await api("/api/ke-toan/receipts", { method: "POST", body: JSON.stringify(parsed.data) }); onSaved(); }
+    try { await api(editing ? `/api/ke-toan/receipts/${editing.id}` : "/api/ke-toan/receipts", { method: editing ? "PATCH" : "POST", body: JSON.stringify(parsed.data) }); onSaved(); }
     catch (cause) { setError(cause instanceof ApiError ? cause.message : "Không gửi được đề nghị"); setSaving(false); }
   };
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && !uploading && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg" onPaste={saving ? undefined : bill.paste}>
         <DialogHeader>
-          <DialogTitle>Đề nghị xác nhận tiền về</DialogTitle>
+          <DialogTitle>{editing ? `Sửa đề nghị ${editing.code}` : "Đề nghị xác nhận tiền về"}</DialogTitle>
           <DialogDescription>Đầu VN gửi thông tin để Kế toán US xác nhận đã nhận tiền.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -56,7 +57,7 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
         {error && <InlineAlert>{error}</InlineAlert>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={saving || uploading}><X /> Hủy</Button>
-          <Button onClick={submit} disabled={saving || uploading}><Save aria-hidden /> {saving ? "Đang gửi…" : "Gửi đề nghị"}</Button>
+          <Button onClick={submit} disabled={saving || uploading}><Save aria-hidden /> {saving ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Gửi đề nghị"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -108,6 +109,9 @@ export function ReceiptConfirmations() {
   const { rows, loading, error, reload } = useListData<ReceiptRequestRecord>("/api/ke-toan/receipts", "receipts", {}, "Không tải được đề nghị xác nhận tiền về", false);
   const [creating, setCreating] = useState(false);
   const [confirming, setConfirming] = useState<ReceiptRequestRecord | null>(null);
+  const [editing, setEditing] = useState<ReceiptRequestRecord | null>(null);
+  const [deleting, setDeleting] = useState<ReceiptRequestRecord | null>(null);
+  const [actionError, setActionError] = useState<string>();
   return (
     <SectionCard title="Đề nghị xác nhận tiền về" bodyClassName="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -115,6 +119,7 @@ export function ReceiptConfirmations() {
         {canWrite && <Button onClick={() => setCreating(true)}><Plus aria-hidden /> Gửi đề nghị</Button>}
       </div>
       {error && <InlineAlert>{error}</InlineAlert>}
+      {actionError && <InlineAlert>{actionError}</InlineAlert>}
       <TableHScroll>
         <table className="w-full min-w-[960px] text-left text-sm">
           <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
@@ -136,12 +141,20 @@ export function ReceiptConfirmations() {
                 <BillThumbnails images={row.confirmBillImages} />
                 <span className="text-muted-foreground">{row.confirmedBy} · {day(row.confirmedAt)}</span>
               </> : "—"}</td>
-              <td className="px-3 py-3">{canWrite && row.status === "CHO_XAC_NHAN" && <Button size="sm" variant="outline" onClick={() => setConfirming(row)}>Xác nhận</Button>}</td>
+              <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
+                {canWrite && row.status === "CHO_XAC_NHAN" && <Button size="sm" variant="outline" onClick={() => setConfirming(row)}>Xác nhận</Button>}
+                {canWrite && <Button size="sm" variant="outline" onClick={() => { setActionError(undefined); setEditing(row); }}>Sửa</Button>}
+                {canWrite && <Button size="sm" variant="destructive" onClick={() => setDeleting(row)}>Xóa</Button>}
+              </div></td>
             </tr>)}
           </tbody>
         </table>
       </TableHScroll>
       {creating && <RequestDialog onClose={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />}
+      {editing && <RequestDialog editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      <ConfirmDeleteDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open) setDeleting(null); }} destructive title={`Xóa đề nghị ${deleting?.code ?? ""}?`}
+        description="Đề nghị xác nhận tiền về sẽ bị xóa vĩnh viễn, kể cả bill và thông tin Kế toán US đã xác nhận. Không thể hoàn tác." confirmLabel="Xóa đề nghị"
+        onConfirm={() => { if (!deleting) return; const row = deleting; setDeleting(null); setActionError(undefined); void api(`/api/ke-toan/receipts/${row.id}`, { method: "DELETE" }).then(reload).catch((cause) => setActionError(cause instanceof ApiError ? cause.message : "Không xóa được đề nghị.")); }} />
       {confirming && <ConfirmDialog row={confirming} onClose={() => setConfirming(null)} onSaved={() => { setConfirming(null); reload(); }} />}
     </SectionCard>
   );

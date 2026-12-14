@@ -30,9 +30,13 @@ export function keToanRoutes(container: AppContainer) {
   router.get("/payment-orders", requirePermission("payment.create"), asyncHandler(keToan.listPaymentOrders));
   router.get("/receipts", requirePermission("payment.read"), asyncHandler(keToan.listReceipts));
   router.post("/receipts", requirePermission("payment.create"), validate({ body: createReceiptRequestSchema }), asyncHandler(keToan.createReceipt));
+  router.patch("/receipts/:id", requirePermission("payment.create"), validate({ body: createReceiptRequestSchema }), asyncHandler(keToan.updateReceipt));
+  router.delete("/receipts/:id", requirePermission("payment.create"), asyncHandler(keToan.deleteReceipt));
   router.post("/receipts/:id/confirm", requirePermission("payment.create"), validate({ body: confirmReceiptSchema }), asyncHandler(keToan.confirmReceipt));
   router.get("/us/transfers", requirePermission("payment.read"), asyncHandler(keToan.listUsTransfers));
   router.post("/us/transfers", requirePermission("payment.create"), validate({ body: createUsTransferSchema }), asyncHandler(keToan.createUsTransfer));
+  router.patch("/us/transfers/:id", requirePermission("payment.create"), validate({ body: createUsTransferSchema }), asyncHandler(keToan.updateUsTransfer));
+  router.delete("/us/transfers/:id", requirePermission("payment.create"), asyncHandler(keToan.deleteUsTransfer));
   router.post("/us/transfers/:id/confirm", requirePermission("payment.create"), validate({ body: confirmUsTransferSchema }), asyncHandler(keToan.confirmUsTransfer));
   router.get("/us/recipients", requirePermission("payment.create"), asyncHandler(keToan.listUsRecipients));
   router.post("/us/recipients", requirePermission("payment.create"), validate({ body: createPaymentRecipientSchema }), asyncHandler(keToan.createUsRecipient));

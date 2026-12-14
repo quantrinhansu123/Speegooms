@@ -78,6 +78,10 @@ export class KeToanService {
   pageUsTransfers(page: PageRequest) { return this.repository().pageUsTransfers(page); }
   createUsTransfer(input: CreateUsTransferInput, actor: string) { return this.repository().createUsTransfer(input, actor); }
   confirmUsTransfer(id: string, input: ConfirmUsTransferInput, actor: string) { return this.repository().confirmUsTransfer(id, input, actor); }
+  updateUsTransfer(id: string, input: CreateUsTransferInput) { return this.repository().updateUsTransfer(id, input); }
+  deleteUsTransfer(id: string) { return this.repository().deleteUsTransfer(id); }
+  updateReceipt(id: string, input: CreateReceiptRequestInput) { return this.repository().updateReceipt(id, input); }
+  deleteReceipt(id: string) { return this.repository().deleteReceipt(id); }
 
   createPaymentRecipient(input: CreatePaymentRecipientInput): Promise<PaymentRecipient> {
     return this.repository().createPaymentRecipient(input);

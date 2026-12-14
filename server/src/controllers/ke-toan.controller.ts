@@ -7,6 +7,12 @@ import { contractAgentCost, contractCostVnd, directContractAgentCost } from "../
 import type { QuoteRecord } from "../repositories/crm.repository";
 import type { KeToanService } from "../services/ke-toan.service";
 
+function uuidParam(req: Request): string {
+  const id = String(req.params.id);
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new AppError(400, "VALIDATION_ERROR", "Mã không hợp lệ");
+  return id;
+}
+
 function actorName(req: Request): string {
   const user = req.user;
   if (!user) throw new AppError(401, "UNAUTHENTICATED", "Chưa đăng nhập");
@@ -146,6 +152,26 @@ export class KeToanController {
     if (!await this.keToan.confirmUsTransfer(id, req.body, actorName(req))) {
       throw new AppError(409, "CONFLICT", "Đề nghị không tồn tại hoặc đã được xác nhận");
     }
+    res.status(204).end();
+  };
+
+  updateUsTransfer = async (req: Request, res: Response) => {
+    if (!await this.keToan.updateUsTransfer(uuidParam(req), req.body)) throw new AppError(404, "NOT_FOUND", "Không tìm thấy đề nghị chuyển tiền");
+    res.status(204).end();
+  };
+
+  deleteUsTransfer = async (req: Request, res: Response) => {
+    if (!await this.keToan.deleteUsTransfer(uuidParam(req))) throw new AppError(404, "NOT_FOUND", "Không tìm thấy đề nghị chuyển tiền");
+    res.status(204).end();
+  };
+
+  updateReceipt = async (req: Request, res: Response) => {
+    if (!await this.keToan.updateReceipt(uuidParam(req), req.body)) throw new AppError(404, "NOT_FOUND", "Không tìm thấy đề nghị xác nhận tiền về");
+    res.status(204).end();
+  };
+
+  deleteReceipt = async (req: Request, res: Response) => {
+    if (!await this.keToan.deleteReceipt(uuidParam(req))) throw new AppError(404, "NOT_FOUND", "Không tìm thấy đề nghị xác nhận tiền về");
     res.status(204).end();
   };
 
