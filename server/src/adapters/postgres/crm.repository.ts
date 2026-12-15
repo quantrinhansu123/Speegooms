@@ -2838,9 +2838,18 @@ export class PostgresCrmRepository implements CrmRepository {
     if (!current) return "missing" as const;
     // Sale sửa được mọi hợp đồng; quá ngày xuất container thì khóa.
     const locked = await this.query(`select 1 from crm.hop_dong where id = $1::uuid and ngay_xuat_container < current_date`, [id]);
-    if (locked.rowCount) return "invalid" as const;
     if (input.directCosts && current.quoteId) {
       throw new AppError(400, "VALIDATION", "Giá gốc của hợp đồng từ báo giá được lấy theo báo giá");
+    }
+    if (locked.rowCount) {
+      // Quá ngày xuất container thì khóa thông tin thương mại, nhưng vẫn cho nhập/sửa giá gốc (Vận hành cập nhật sau khi xuất).
+      if (!input.directCosts) return "invalid" as const;
+      const costsOnly = await this.query(
+        `update crm.hop_dong set khoan_tien = coalesce(khoan_tien, '{}'::jsonb) || jsonb_build_object('directCosts', $3::jsonb) where id = $1::uuid and tuyen = $2`,
+        [id, lane, JSON.stringify(input.directCosts)],
+      );
+      if (!costsOnly.rowCount) return "missing" as const;
+      return (await this.findContractById(lane, id, "sale")) ?? "missing";
     }
     const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates);
     const amounts = {

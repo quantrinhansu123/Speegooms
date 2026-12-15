@@ -120,7 +120,7 @@ test("contract routes enforce the Sale creation and Operations update permission
   }
 });
 
-function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, failSnapshot = false, quoteId: string | null = null) {
+function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, failSnapshot = false, quoteId: string | null = null, pastContainerDate = false) {
   const calls: { sql: string; values: unknown[] }[] = [];
   let directCosts = input.directCosts;
   const client = {
@@ -137,7 +137,8 @@ function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, fail
         balance: input.totalValue - input.paidAmount, created_at: new Date(), updated_at: new Date(),
         amounts_body: { product: [{ currency: input.currency, amount: input.productValue }], shipping: [{ currency: input.currency, amount: input.shippingCost }], vndRates: input.vndRates, directCosts },
       }] };
-      if (sql.includes("ngay_xuat_container < current_date")) return { rows: [], rowCount: 0 };
+      if (sql.includes("ngay_xuat_container < current_date")) return { rows: [], rowCount: pastContainerDate ? 1 : 0 };
+      if (sql.includes("jsonb_build_object('directCosts', $3::jsonb)")) { directCosts = JSON.parse(values[2] as string); return { rows: [], rowCount: 1 }; }
       if (sql.includes("update crm.hop_dong h set ten_khach_hang")) return { rows: [], rowCount: 1 };
       if (sql.includes("from crm.bao_gia")) {
         if (quoteId) return { rows: [], rowCount: 0 };
@@ -233,4 +234,15 @@ test("operations can store direct costs without changing commercial amounts; sta
   // Hợp đồng từ báo giá cũng cho Vận hành nhập/sửa giá gốc (ghi đè giá theo báo giá).
   assert.notEqual(await linked.repo.updateOpsContract("global", "direct-id", ops), "missing");
   assert.notEqual(await linked.repo.updateOpsContract("global", "direct-id", opsContractSchema.parse(opsDraft)), "missing");
+});
+
+test("original costs can still be saved after the container date while commercial edits stay locked", async () => {
+  const input = createDirectContractSchema.parse(draft);
+  const { calls, repo } = repositoryFixture("global", input, false, null, true);
+  const costs = { currency: "CNY" as const, goods: 1200, shipping: 300 };
+  const saved = await repo.updateDirectContract("global", "direct-id", { ...input, directCosts: costs });
+  assert.ok(saved !== "missing" && saved !== "invalid");
+  assert.deepEqual(saved.directCosts, costs);
+  assert.ok(!calls.some((call) => call.sql.includes("ten_khach_hang = $3")), "chỉ ghi giá gốc, không ghi thông tin thương mại");
+  assert.equal(await repo.updateDirectContract("global", "direct-id", { ...input, directCosts: undefined }), "invalid");
 });
