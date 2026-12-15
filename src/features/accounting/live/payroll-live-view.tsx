@@ -2,7 +2,7 @@
 
 import { ServerPagination } from "@/components/shared/server-pagination";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Banknote, ChevronDown, Plus, Save, Users, X } from "lucide-react";
 import { createPayrollSchema, updatePayrollSchema, payrollNet } from "@speego/shared";
@@ -45,13 +45,56 @@ const employeeLabel = (employee: EmployeeOption) => `${employee.code} · ${emplo
 const departmentFilter = departmentOptions.map((option) => [option.value, option.label] as const);
 const departmentName = (value: string) => (departmentLabels as Record<string, string>)[value] ?? value;
 const currentMonth = () => new Date().toISOString().slice(0, 7);
+/** Ô chọn nhân viên có tìm kiếm theo mã hoặc tên; hai ô (Nhân viên, Mã nhân sự) dùng chung một lựa chọn. */
+function EmployeePicker({ id, placeholder, employees, employee, onSelect, disabled, status }: {
+  id: string; placeholder: string; employees: EmployeeOption[]; employee: EmployeeOption | null;
+  onSelect: (employee: EmployeeOption | null) => void; disabled: boolean; status?: string;
+}) {
+  const [input, setInput] = useState("");
+  const lastLabel = useRef("");
+  useEffect(() => {
+    // Ô kia chọn hoặc bỏ chọn thì ô này theo: có người thì hiện "MÃ · Tên", bỏ chọn thì xóa chữ đang hiện nhãn cũ.
+    if (employee) { lastLabel.current = employeeLabel(employee); setInput(lastLabel.current); }
+    else setInput((current) => (current === lastLabel.current ? "" : current));
+  }, [employee]);
+  return (
+    <Combobox.Root items={employees} value={employee} inputValue={input} disabled={disabled}
+      itemToStringLabel={employeeLabel} isItemEqualToValue={(a, b) => a.code === b.code}
+      filter={(item, query) => matchesQuery(query, item.name, item.code)}
+      onValueChange={onSelect}
+      onInputValueChange={(value, details) => {
+        setInput(value);
+        if (details.reason === "input-change") onSelect(null);
+      }}>
+      <Combobox.InputGroup className="relative">
+        <Combobox.Input id={id} aria-required="true" render={<Input className="pr-16" />} placeholder={status ?? placeholder} />
+        <div className="absolute inset-y-0 right-1 flex items-center">
+          <Combobox.Clear aria-label="Bỏ chọn nhân viên" className="rounded p-1.5 hover:bg-muted"><X className="size-4" aria-hidden /></Combobox.Clear>
+          <Combobox.Trigger aria-label="Mở danh sách nhân viên" className="rounded p-1.5 hover:bg-muted"><ChevronDown className="size-4" aria-hidden /></Combobox.Trigger>
+        </div>
+      </Combobox.InputGroup>
+      <Combobox.Portal>
+        <Combobox.Positioner sideOffset={4} className="z-[60]">
+          <Combobox.Popup className="w-[max(var(--anchor-width),20rem)] rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md">
+            <Combobox.Empty className="px-3 py-2 text-muted-foreground">Không có nhân viên phù hợp.</Combobox.Empty>
+            <Combobox.List className="max-h-60 overflow-y-auto overscroll-contain">
+              {(item: EmployeeOption) => <Combobox.Item key={item.code} value={item} className="cursor-default break-words rounded px-3 py-2 outline-none data-highlighted:bg-muted data-selected:font-semibold">
+                {employeeLabel(item)}
+              </Combobox.Item>}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
+  );
+}
+
 function CreatePayrollDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (row: PayrollRecord) => void }) {
   const [period, setPeriod] = useState(currentMonth());
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [loadingEmployees, setLoadingEmployees] = useState(true);
   const [employeeError, setEmployeeError] = useState<string>();
   const [employee, setEmployee] = useState<EmployeeOption | null>(null);
-  const [employeeInput, setEmployeeInput] = useState("");
   const [baseSalary, setBaseSalary] = useState<number | null>(null);
   const [allowance, setAllowance] = useState<number | null>(0);
   const [insurance, setInsurance] = useState<number | null>(0);
@@ -110,42 +153,16 @@ function CreatePayrollDialog({ onClose, onCreated }: { onClose: () => void; onCr
           <DialogDescription>Một dòng lương của một nhân sự trong một kỳ. Thực nhận = lương cơ bản + phụ cấp − khấu trừ bảo hiểm.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nhân viên" htmlFor="pr-employee" required className="sm:col-span-2">
+            <EmployeePicker id="pr-employee" placeholder="Tìm tên hoặc mã nhân viên…" employees={employees} employee={employee} onSelect={(item) => { setEmployee(item); setError(undefined); }}
+              disabled={loadingEmployees || saving || employees.length === 0} status={loadingEmployees ? "Đang tải nhân viên…" : employeeError ? "Không tải được danh sách nhân viên" : employees.length === 0 ? "Chưa có nhân viên" : undefined} />
+          </Field>
           <Field label="Kỳ lương" htmlFor="pr-period" required>
             <Input id="pr-period" type="month" value={period} onChange={(event) => setPeriod(event.target.value)} />
           </Field>
           <Field label="Mã nhân sự" htmlFor="pr-code" required>
-            <Combobox.Root items={employees} value={employee} inputValue={employeeInput} disabled={loadingEmployees || saving || employees.length === 0}
-              itemToStringLabel={employeeLabel} isItemEqualToValue={(a, b) => a.code === b.code}
-              filter={(item, query) => matchesQuery(query, item.name, item.code)}
-              onValueChange={(item) => { setEmployee(item); setError(undefined); }}
-              onInputValueChange={(value, details) => {
-                setEmployeeInput(value);
-                if (details.reason === "input-change") {
-                  setEmployee(null);
-                  setError(undefined);
-                }
-              }}>
-              <Combobox.InputGroup className="relative">
-                <Combobox.Input id="pr-code" aria-required="true" render={<Input className="pr-16" />}
-                  placeholder={loadingEmployees ? "Đang tải nhân viên…" : employeeError ? "Không tải được danh sách nhân viên" : employees.length === 0 ? "Chưa có nhân viên" : "Tìm mã hoặc tên…"} />
-                <div className="absolute inset-y-0 right-1 flex items-center">
-                  <Combobox.Clear aria-label="Bỏ chọn nhân viên" className="rounded p-1.5 hover:bg-muted"><X className="size-4" aria-hidden /></Combobox.Clear>
-                  <Combobox.Trigger aria-label="Mở danh sách nhân viên" className="rounded p-1.5 hover:bg-muted"><ChevronDown className="size-4" aria-hidden /></Combobox.Trigger>
-                </div>
-              </Combobox.InputGroup>
-              <Combobox.Portal>
-                <Combobox.Positioner sideOffset={4} className="z-[60]">
-                  <Combobox.Popup className="w-[max(var(--anchor-width),20rem)] rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md">
-                    <Combobox.Empty className="px-3 py-2 text-muted-foreground">Không có nhân viên phù hợp.</Combobox.Empty>
-                    <Combobox.List className="max-h-60 overflow-y-auto overscroll-contain">
-                      {(item: EmployeeOption) => <Combobox.Item key={item.code} value={item} className="cursor-default break-words rounded px-3 py-2 outline-none data-highlighted:bg-muted data-selected:font-semibold">
-                        {employeeLabel(item)}
-                      </Combobox.Item>}
-                    </Combobox.List>
-                  </Combobox.Popup>
-                </Combobox.Positioner>
-              </Combobox.Portal>
-            </Combobox.Root>
+            <EmployeePicker id="pr-code" placeholder="Tìm mã hoặc tên…" employees={employees} employee={employee} onSelect={(item) => { setEmployee(item); setError(undefined); }}
+              disabled={loadingEmployees || saving || employees.length === 0} status={loadingEmployees ? "Đang tải nhân viên…" : employeeError ? "Không tải được danh sách nhân viên" : employees.length === 0 ? "Chưa có nhân viên" : undefined} />
           </Field>
           <Field label="Họ tên" htmlFor="pr-name" required>
             <Input id="pr-name" value={employee?.name ?? ""} readOnly />
