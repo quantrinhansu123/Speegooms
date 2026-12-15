@@ -325,3 +325,15 @@ test("phí theo mặt hàng chưa điền số tiền thì không in dòng", () 
   }), deps);
   assert.deepEqual(model.fees.map((fee) => fee.label), ["Mặt hàng 2 - Bàn", "Phụ phí địa chỉ"]);
 });
+
+test("grand total adds goods and shipping of the same currency into one line", () => {
+  const withFreight = (patch: Partial<QuoteNotes["freight"]>) => notes({ freight: { ...emptyQuoteFreight, basis: "lump", ...patch } });
+  // Hàng 20 USD + cước 8,5 USD = 28,5 USD
+  const same = buildQuoteSheetModel(input({ notes: withFreight({ total: 8.5, currency: "USD", totalManual: true }) }), deps);
+  assert.deepEqual(same.grandTotal, { amount: 28.5, currency: "USD" });
+  // Cước khác loại tiền hàng thì không cộng chéo loại tiền.
+  const mixed = buildQuoteSheetModel(input({ notes: withFreight({ total: 8.5, currency: "CNY", totalManual: true }) }), deps);
+  assert.equal(mixed.grandTotal, null);
+  // Chưa có tiền vận chuyển thì không in dòng tổng tiền.
+  assert.equal(buildQuoteSheetModel(input(), deps).grandTotal, null);
+});

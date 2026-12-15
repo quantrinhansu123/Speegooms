@@ -33,6 +33,7 @@ export interface QuotePrintText {
   logisticsFee: string;
   shippingTotal: string;
   feeSubtotal: string;
+  grandTotal: string;
   paymentInfo: string;
   accountName: string;
   accountNumber: string;
@@ -86,6 +87,7 @@ export const quotePrintText: Record<QuoteLang, QuotePrintText> = {
     logisticsFee: "Chi phí logistics",
     shippingTotal: "Tổng chi phí vận chuyển",
     feeSubtotal: "Tổng chi phí logistics",
+    grandTotal: "Tổng tiền (hàng hóa + vận chuyển)",
     paymentInfo: "Thông tin thanh toán",
     accountName: "Tên tài khoản (Account Name)",
     accountNumber: "Số tài khoản (Account Number)",
@@ -133,6 +135,7 @@ export const quotePrintText: Record<QuoteLang, QuotePrintText> = {
     logisticsFee: "Logistics fee",
     shippingTotal: "Total shipping cost",
     feeSubtotal: "Total logistics fees",
+    grandTotal: "Grand total (goods + shipping)",
     paymentInfo: "Payment information",
     accountName: "Account Name",
     accountNumber: "Account Number",

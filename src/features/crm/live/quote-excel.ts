@@ -340,6 +340,23 @@ export async function buildQuoteWorkbook(input: QuoteSheetInput): Promise<Workbo
     boxRow(row, 1, feeWidth);
     r += 1;
   }
+  /** Một dòng tổng tiền = tiền hàng + tiền vận chuyển. */
+  if (model.grandTotal) {
+    const row = ws.getRow(r);
+    if (feeWidth > 2) ws.mergeCells(r, 1, r, feeWidth - 1);
+    const label = row.getCell(1);
+    label.value = `${t.grandTotal} (${model.grandTotal.currency})`;
+    label.font = { bold: true, color: { argb: NAVY } };
+    label.alignment = { vertical: "middle", horizontal: "left", wrapText: true };
+    const value = row.getCell(feeWidth);
+    value.value = model.grandTotal.amount;
+    value.numFmt = NUMBER_FORMAT;
+    value.font = { bold: true, color: { argb: NAVY } };
+    value.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF200" } };
+    value.alignment = { horizontal: "right", vertical: "middle" };
+    boxRow(row, 1, feeWidth);
+    r += 1;
+  }
   /** Lưu ý đã chọn, dưới dòng Tổng chi phí logistics. */
   if (model.freight.notes.length > 0) {
     text(r, 1, `${model.freight.noteTitle}:`, { bold: true, merge: last, color: "FF334155" });

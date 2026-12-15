@@ -285,6 +285,14 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
       ? `<tr class="sum-row"><td class="sum-row-label" colspan="${freightColumns.length - 1}">${label}</td><td class="sum-row-value">${amount}</td></tr>`
       : `<tr class="sum-row"><td class="sum-row-value"><span class="fee-label-inline">${label}</span> ${amount}</td></tr>`;
   }).join("");
+  /** Một dòng tổng tiền = tiền hàng + tiền vận chuyển, ngay dưới tổng chi phí logistics. */
+  const grandTotalRow = model.grandTotal ? (() => {
+    const label = escapeHtml(`${t.grandTotal} (${model.grandTotal.currency})`);
+    const amount = numRow(fmt(model.grandTotal.amount), model.grandTotal.currency);
+    return freightColumns.length > 1
+      ? `<tr class="sum-row"><td class="sum-row-label" colspan="${freightColumns.length - 1}">${label}</td><td class="sum-row-value">${amount}</td></tr>`
+      : `<tr class="sum-row"><td class="sum-row-value"><span class="fee-label-inline">${label}</span> ${amount}</td></tr>`;
+  })() : "";
   /** Lưu ý đã chọn, in dưới dòng Tổng chi phí logistics. */
   const freightNotes = model.freight.notes.length > 0
     ? `<div class="freight-note"><strong>${escapeHtml(model.freight.noteTitle)}:</strong><ul>${model.freight.notes.map((note) => `<li>${escapeHtml(note).replaceAll("\n", "<br>")}</li>`).join("")}</ul></div>`
@@ -293,7 +301,7 @@ export function quoteSheetHtml(input: QuoteSheetInput & {
     <h2>${escapeHtml(t.freightTitle)}</h2>
     <table class="freight-table">
       <thead><tr>${freightColumns.map((column) => `<th>${escapeHtml(column.head)}</th>`).join("")}</tr></thead>
-      <tbody>${itemFreight ? "" : `<tr>${freightColumns.map((column) => column.cell).join("")}</tr>`}${feeRows}${subtotalRows}</tbody>
+      <tbody>${itemFreight ? "" : `<tr>${freightColumns.map((column) => column.cell).join("")}</tr>`}${feeRows}${subtotalRows}${grandTotalRow}</tbody>
     </table>
     ${freightNotes}
   </section>`;

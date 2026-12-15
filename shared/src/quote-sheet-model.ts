@@ -101,6 +101,8 @@ export interface QuoteSheetModel {
   fees: QuoteSheetFee[];
   /** Tổng phí logistics theo từng loại tiền, chỉ khi chưa có tổng nhập tay. */
   feeSubtotals: { currency: string; amount: number }[];
+  /** Tổng tiền hàng + tổng chi phí vận chuyển cùng loại tiền; null khi thiếu một vế hoặc hai vế khác loại tiền. */
+  grandTotal: { amount: number; currency: string } | null;
   /** Bảng cước vận chuyển in cho khách. */
   freight: QuoteSheetFreight;
   deposit: string[];
@@ -368,6 +370,15 @@ export function buildQuoteSheetModel(input: QuoteSheetInput, deps: QuoteSheetDep
     shippingAmount: quoteMoneyValue(shippingText),
     fees,
     feeSubtotals: [...subtotalByCurrency].map(([code, amount]) => ({ currency: code, amount })),
+    grandTotal: (() => {
+      const goods = priced ? round3(lines.reduce((sum, line) => sum + (line.total ?? 0), 0)) : null;
+      if (goods == null) return null;
+      const subtotals = [...subtotalByCurrency];
+      const shipping = subtotals.length > 0
+        ? subtotals.every(([code]) => code === currency) ? subtotals.reduce((sum, [, amount]) => sum + amount, 0) : null
+        : quoteMoneyValue(shippingText);
+      return shipping == null ? null : { amount: round3(goods + shipping), currency };
+    })(),
     freight,
     deposit: notes.deposit
       .map((line, index) => pick(line, notes.depositEn?.[index], `Đặt cọc (dòng ${index + 1})`))
