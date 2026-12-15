@@ -6,33 +6,6 @@ import type { QuoteRecord } from "../repositories/crm.repository";
  * Khách thuần logistics: Logistics định giá nên được chỉnh cả số kg/m2/CBM dùng để nhân với đơn giá.
  * Riêng giá trị hàng bảo hiểm do Sale nhập, Logistics giữ nguyên khi lưu cước.
  */
-type NamedLine = { stt: string; productName?: string };
-const lineName = (line: NamedLine) => (line.productName ?? "").trim().toLowerCase();
-
-/**
- * Ghép từng dòng của `lines` với dòng tương ứng ở `candidates` (cùng một mặt hàng).
- * Số thứ tự (stt) đổi khi thêm/xóa dòng ở giữa nên không dùng làm khóa chính: ghép theo tên mặt hàng trước,
- * chỉ dòng còn lại mới ghép theo stt hoặc vị trí, và chỉ khi dòng ứng viên không phải mặt hàng khác đang có trong danh sách.
- */
-export function alignLines<T extends NamedLine>(candidates: T[], lines: NamedLine[]): (T | undefined)[] {
-  const taken = new Set<number>();
-  const matched = lines.map((line) => {
-    const name = lineName(line);
-    const found = name ? candidates.findIndex((item, index) => !taken.has(index) && lineName(item) === name) : -1;
-    if (found >= 0) taken.add(found);
-    return found;
-  });
-  const names = new Set(lines.map(lineName).filter(Boolean));
-  return lines.map((line, index) => {
-    if (matched[index] >= 0) return candidates[matched[index]];
-    const fallback = candidates.findIndex((item, at) => !taken.has(at) && item.stt === line.stt && !names.has(lineName(item)));
-    const slot = fallback >= 0 ? fallback : (!taken.has(index) && candidates[index] && !names.has(lineName(candidates[index])) ? index : -1);
-    if (slot < 0) return undefined;
-    taken.add(slot);
-    return candidates[slot];
-  });
-}
-
 function logisticsOrders(current: QuoteOrder[], input: QuoteOrder[], pricesOwner = false): QuoteOrder[] {
   if (input.length === 0) return current;
   return input.map((order) => {
@@ -44,10 +17,8 @@ function logisticsOrders(current: QuoteOrder[], input: QuoteOrder[], pricesOwner
       currency: order.currency,
       rate: order.rate,
       priceColumns: order.priceColumns,
-      lines: (() => {
-        const aligned = alignLines(order.lines, previous.lines);
-        return previous.lines.map((line, index) => {
-        const next = aligned[index];
+      lines: previous.lines.map((line, index) => {
+        const next = order.lines.find((item) => item.stt === line.stt) ?? order.lines[index];
         if (!next) return line;
         const price = pricesOwner && previous.insurance === true ? line : next;
         return {
@@ -61,8 +32,7 @@ function logisticsOrders(current: QuoteOrder[], input: QuoteOrder[], pricesOwner
           basis: price.basis,
           ...(pricesOwner ? { weightKg: next.weightKg, areaM2: next.areaM2, cbm: next.cbm } : {}),
         };
-        });
-      })(),
+      }),
     };
   });
 }
@@ -71,7 +41,6 @@ function logisticsOrders(current: QuoteOrder[], input: QuoteOrder[], pricesOwner
 export function preserveQuotePrices(current: QuoteRecord, input: UpdateQuoteInput): UpdateQuoteInput {
   const orders = input.orders.map((order) => {
     const previous = current.orders.find((item) => item.id === order.id);
-    const alignedPrevious = previous ? alignLines(previous.lines, order.lines) : [];
     return {
       ...order,
       selected: previous?.selected ?? order.selected,
@@ -79,7 +48,7 @@ export function preserveQuotePrices(current: QuoteRecord, input: UpdateQuoteInpu
       rate: previous ? previous.rate : null,
       priceColumns: previous ? previous.priceColumns : [],
       lines: order.lines.map((line, index) => {
-        const previousLine = alignedPrevious[index];
+        const previousLine = previous?.lines.find((item) => item.stt === line.stt) ?? previous?.lines[index];
         if (current.customerKind === "LOGISTICS" && order.insurance === true) return { ...line, originalPrice: previousLine?.originalPrice, prices: previousLine?.prices ?? [] };
         const packaging = isCombinedSourcing(current)
           ? { packages: previousLine?.packages ?? [], cbm: previousLine?.cbm ?? null }
