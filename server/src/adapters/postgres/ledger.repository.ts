@@ -164,10 +164,13 @@ export class PostgresLedgerRepository {
           ) account_totals
         ) details
         ${where.length ? `where ${where.join(" and ")}` : ""} order by c.month desc, c.code desc`, values);
+      // Giá gốc Vận hành nhập bằng loại tiền hợp đồng chưa có tỷ giá thì dùng tỷ giá chung của Admin.
+      const globalRates = Object.fromEntries((await this.pool.query<{ code: string; rate: number }>(
+        `select trim(tien_te) as code, vnd_moi_don_vi::float8 as rate from app.ty_gia_chung`)).rows.map((item) => [item.code, item.rate]));
       return result.rows.map((row) => {
-        const directCosts = row.quote_id ? undefined : directContractCostsSchema.safeParse(row.direct_costs).data;
+        const directCosts = directContractCostsSchema.safeParse(row.direct_costs).data;
         const costSource = (row.quote_id || directCosts) && (row.lane === "vn" || row.lane === "global")
-          ? { lane: row.lane, quoteId: row.quote_id, vndRates: row.vnd_rates ?? {}, directCosts }
+          ? { lane: row.lane, quoteId: row.quote_id, vndRates: { ...globalRates, ...(row.vnd_rates ?? {}) }, directCosts }
           : null;
         return {
           id: row.id, code: row.code, customerName: row.customer_name, customerKey: row.customer_key, saleId: row.sale_id, saleName: row.sale_name, month: row.month,

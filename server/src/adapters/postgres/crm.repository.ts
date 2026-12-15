@@ -2719,7 +2719,7 @@ export class PostgresCrmRepository implements CrmRepository {
          ngay_giao_du_kien = $13::date,
          khoan_tien = case when $14::jsonb is null then khoan_tien
            else coalesce(khoan_tien, '{}'::jsonb) || jsonb_build_object('directCosts', $14::jsonb) end
-       where id = $1::uuid and tuyen = $2 and ($14::jsonb is null or ma_bao_gia is null)`,
+       where id = $1::uuid and tuyen = $2`,
       [
         id,
         lane,
@@ -2737,15 +2737,7 @@ export class PostgresCrmRepository implements CrmRepository {
         input.directCosts ? JSON.stringify(input.directCosts) : null,
       ],
     );
-    if (!updated.rowCount) {
-      if (input.directCosts) {
-        const linked = await this.query(
-          "select 1 from crm.hop_dong where id = $1::uuid and tuyen = $2 and ma_bao_gia is not null", [id, lane],
-        );
-        if (linked.rowCount) throw new AppError(400, "VALIDATION", "Giá gốc của hợp đồng này lấy theo báo giá");
-      }
-      return "missing" as const;
-    }
+    if (!updated.rowCount) return "missing" as const;
     return (await this.findContractById(lane, id, "ops")) ?? "missing";
   }
 

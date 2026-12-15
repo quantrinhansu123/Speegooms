@@ -4,7 +4,7 @@ import { readPagination } from "../lib/pagination";
 import { can, type Permission } from "../config/permissions";
 import { isImportKind } from "../services/crm-import-sheets";
 import { AppError } from "../lib/errors";
-import { contractAgentCost, directContractAgentCost } from "../services/contract-cost";
+import { contractAgentCost, mergedContractCost } from "../services/contract-cost";
 import type { ContractDocumentGroup, ContractView } from "../repositories/crm.repository";
 import { readContractSearch, readMessageSearch, readPotentialSearch, readQuoteDeskFilter, readQuoteSearch } from "../search/parse-list-search";
 import type { CrmService } from "../services/crm.service";
@@ -244,9 +244,11 @@ export class CrmController {
     const sentOnly = view !== "accounting" && req.query.sent === "1";
     const result = await this.crm.pageContracts(laneOf(req), sentOnly, view, readContractSearch(req), readPagination(req));
     const lane = laneOf(req);
-    const rows = view === "accounting" ? await Promise.all(result.rows.map(async row => {
-      if (!row.quoteId) return row.directCosts ? { ...row, agentCost: directContractAgentCost(row.directCosts) } : row;
-      return { ...row, agentCost: contractAgentCost(await this.crm.findQuoteAnyDesk(lane, row.quoteId)) };
+    // Kế toán và Vận hành xem giá gốc: Vận hành nhập tay thì ưu tiên, khoản nào chưa nhập thì lấy theo báo giá.
+    const rows = view === "accounting" || view === "ops" ? await Promise.all(result.rows.map(async row => {
+      const fromQuote = row.quoteId ? contractAgentCost(await this.crm.findQuoteAnyDesk(lane, row.quoteId)) : [];
+      const agentCost = mergedContractCost(row.directCosts, fromQuote);
+      return agentCost.length > 0 ? { ...row, agentCost } : row;
     })) : result.rows;
     res.status(200).json({ contracts: rows, pagination: result.pagination });
   };

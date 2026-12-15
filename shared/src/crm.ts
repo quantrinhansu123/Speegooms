@@ -665,6 +665,8 @@ function orderedContractDays(
 const directContractMoney = money.multipleOf(0.01, "Số tiền chỉ có tối đa 2 chữ số thập phân");
 export const directContractCostsSchema = z.object({
   currency: quoteCurrencySchema,
+  /** Loại tiền của giá gốc vận chuyển; trống = cùng loại tiền với giá gốc hàng. */
+  shippingCurrency: z.enum(quoteCurrencies).optional(),
   goods: directContractMoney.nullable(),
   shipping: directContractMoney.nullable(),
 });

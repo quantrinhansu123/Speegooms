@@ -128,10 +128,8 @@ function repositoryFixture(lane: CrmLane, input: CreateDirectContractInput, fail
       calls.push({ sql, values });
       if (sql.includes("insert into crm.hop_dong (")) return { rows: [{ id: "direct-id" }] };
       if (failSnapshot && sql.includes("update crm.hop_dong set ban_gui_van_hanh")) throw new Error("snapshot failed");
-      if (sql.includes("ngay_bat_dau_van_chuyen = case") && typeof values[13] === "string") {
-        if (quoteId) return { rows: [], rowCount: 0 };
-        directCosts = JSON.parse(values[13]);
-      }
+      // Vận hành nhập/sửa giá gốc được cho cả hợp đồng từ báo giá.
+      if (sql.includes("ngay_bat_dau_van_chuyen = case") && typeof values[13] === "string") directCosts = JSON.parse(values[13]);
       if (sql.includes("select h.id")) return { rows: [{
         id: "direct-id", code: "HD-DIRECT", lane, quote_id: quoteId, quote_code: null, quote_desk: null,
         customer_name: input.customerName, currency: input.currency, product_value: input.productValue,
@@ -229,9 +227,10 @@ test("operations can store direct costs without changing commercial amounts; sta
   assert.ok(ordinaryUpdate !== "missing");
   assert.deepEqual(ordinaryUpdate.directCosts, directCosts);
   const writes = calls.filter((call) => call.sql.includes("ngay_bat_dau_van_chuyen = case"));
-  assert.match(writes[0].sql, /\$14::jsonb is null or ma_bao_gia is null/);
+  assert.doesNotMatch(writes[0].sql, /ma_bao_gia is null/);
   assert.equal(writes[1].values[13], null);
   const linked = repositoryFixture("global", input, false, "quote-id");
-  await assert.rejects(linked.repo.updateOpsContract("global", "direct-id", ops), /lấy theo báo giá/);
+  // Hợp đồng từ báo giá cũng cho Vận hành nhập/sửa giá gốc (ghi đè giá theo báo giá).
+  assert.notEqual(await linked.repo.updateOpsContract("global", "direct-id", ops), "missing");
   assert.notEqual(await linked.repo.updateOpsContract("global", "direct-id", opsContractSchema.parse(opsDraft)), "missing");
 });

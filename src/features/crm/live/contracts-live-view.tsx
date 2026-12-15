@@ -935,11 +935,16 @@ function ContractDialog({
 }) {
   const [payments, setPayments] = useState<PaymentDraft[]>(() => paymentDraftsFrom(contract));
   const [opsStatus, setOpsStatus] = useState(contract.opsStatus);
-  const [goodsCost, setGoodsCost] = useState<number | null>(contract.directCosts?.goods ?? null);
-  const [shippingCost, setShippingCost] = useState<number | null>(contract.directCosts?.shipping ?? null);
+  // Giá gốc: số Vận hành đã nhập, chưa nhập thì lấy sẵn theo báo giá. Sửa là ghi đè cho hợp đồng này.
+  const quoteGoods = contract.agentCost?.find((cost) => cost.label === "Giá gốc hàng");
+  const quoteShipping = contract.agentCost?.find((cost) => cost.label === "Giá gốc vận chuyển");
+  const [goodsCost, setGoodsCost] = useState<number | null>(contract.directCosts?.goods ?? quoteGoods?.amount ?? null);
+  const [shippingCost, setShippingCost] = useState<number | null>(contract.directCosts?.shipping ?? quoteShipping?.amount ?? null);
+  const [goodsCurrency, setGoodsCurrency] = useState<string>(contract.directCosts?.goods != null ? contract.directCosts.currency : quoteGoods?.currency ?? directContractCostCurrency(contract.directCosts));
+  const [shippingCurrency, setShippingCurrency] = useState<string>(contract.directCosts?.shipping != null ? contract.directCosts.shippingCurrency ?? contract.directCosts.currency : quoteShipping?.currency ?? directContractCostCurrency(contract.directCosts));
   const [costsEdited, setCostsEdited] = useState(false);
-  const canEditOpsCosts = canOps && !contract.quoteId;
-  const costCurrency = directContractCostCurrency(contract.directCosts);
+  const canEditOpsCosts = canOps;
+  const costCurrency = goodsCurrency;
   const [trackingInternational, setTrackingInternational] = useState(contract.trackingInternational || contract.tracking);
   const [trackingDomestic, setTrackingDomestic] = useState(contract.trackingDomestic);
   const [note1, setNote1] = useState(contract.note1);
@@ -963,8 +968,9 @@ function ContractDialog({
   /** Tỷ giá quy đổi VND cho từng loại tiền ngoại tệ của hợp đồng (Sale sửa được). */
   const contractCurrencies = [...new Set([...savedAmounts.product, ...savedAmounts.shipping].map((line) => line.currency))].filter((code) => code !== "VND");
   const hasCosts = contract.directCosts?.goods != null || contract.directCosts?.shipping != null;
-  const rateCurrencies = hasCosts && costCurrency !== "VND" && !contractCurrencies.includes(costCurrency)
-    ? [...contractCurrencies, costCurrency] : contractCurrencies;
+  const rateCurrencies = hasCosts
+    ? [...new Set([...contractCurrencies, costCurrency, shippingCurrency])].filter((code) => code !== "VND")
+    : contractCurrencies;
   const [vndRates, setVndRates] = useState<Record<string, string>>(() => Object.fromEntries(
     rateCurrencies.map((code) => [code, rateText(vndRateOf(code, savedAmounts.vndRates))]),
   ));
@@ -1097,7 +1103,7 @@ function ContractDialog({
     const parsed = opsContractSchema.safeParse({
       opsStatus, tracking: trackingInternational, trackingInternational, trackingDomestic, note1, note2,
       chinaWarehouseOn, containerOn, shipDepartedOn, arrivalOn, customsClearedOn, deliveryOn,
-      ...(canEditOpsCosts && costsEdited ? { directCosts: { currency: costCurrency, goods: goodsCost, shipping: shippingCost } } : {}),
+      ...(canEditOpsCosts && costsEdited ? { directCosts: { currency: goodsCurrency, shippingCurrency, goods: goodsCost, shipping: shippingCost } } : {}),
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Thông tin vận hành chưa đúng");
@@ -1110,8 +1116,12 @@ function ContractDialog({
         method: "PATCH",
         body: JSON.stringify(parsed.data),
       });
-      setGoodsCost(body.contract.directCosts?.goods ?? null);
-      setShippingCost(body.contract.directCosts?.shipping ?? null);
+      if (body.contract.directCosts) {
+        setGoodsCost(body.contract.directCosts.goods);
+        setShippingCost(body.contract.directCosts.shipping);
+        setGoodsCurrency(body.contract.directCosts.currency);
+        setShippingCurrency(body.contract.directCosts.shippingCurrency ?? body.contract.directCosts.currency);
+      }
       setCostsEdited(false);
       if (resendAfter) await onResend(body.contract);
       else onSaved(body.contract, "Đã lưu hợp đồng.");
@@ -1532,13 +1542,23 @@ function ContractDialog({
           <TabsContent value="van-hanh" className="mt-3 h-0 min-h-0 max-h-[min(68vh,720px)] overflow-y-auto pr-1">
             <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
               {canEditOpsCosts && <>
-                <Field label={`Giá gốc hàng hóa (${costCurrency})`} htmlFor="ops-goods-cost">
-                  <MoneyInput id="ops-goods-cost" value={goodsCost} fractionDigits={2} disabled={pending}
-                    onValueChange={(value) => { setGoodsCost(value); setCostsEdited(true); }} />
+                <Field label="Giá gốc hàng hóa" htmlFor="ops-goods-cost" hint={contract.quoteId && contract.directCosts?.goods == null && quoteGoods ? "Lấy sẵn theo báo giá, sửa để ghi đè cho hợp đồng này" : undefined}>
+                  <div className="flex gap-2">
+                    <MoneyInput id="ops-goods-cost" value={goodsCost} fractionDigits={2} disabled={pending}
+                      onValueChange={(value) => { setGoodsCost(value); setCostsEdited(true); }} />
+                    <NativeSelect aria-label="Loại tiền giá gốc hàng" className="w-28 shrink-0" value={goodsCurrency} disabled={pending} onChange={(event) => { setGoodsCurrency(event.target.value); setCostsEdited(true); }}>
+                      {quoteCurrencies.map((code) => <option key={code} value={code}>{code}</option>)}
+                    </NativeSelect>
+                  </div>
                 </Field>
-                <Field label={`Giá gốc vận chuyển (${costCurrency})`} htmlFor="ops-shipping-cost">
-                  <MoneyInput id="ops-shipping-cost" value={shippingCost} fractionDigits={2} disabled={pending}
-                    onValueChange={(value) => { setShippingCost(value); setCostsEdited(true); }} />
+                <Field label="Giá gốc vận chuyển" htmlFor="ops-shipping-cost" hint={contract.quoteId && contract.directCosts?.shipping == null && quoteShipping ? "Lấy sẵn theo báo giá, sửa để ghi đè cho hợp đồng này" : undefined}>
+                  <div className="flex gap-2">
+                    <MoneyInput id="ops-shipping-cost" value={shippingCost} fractionDigits={2} disabled={pending}
+                      onValueChange={(value) => { setShippingCost(value); setCostsEdited(true); }} />
+                    <NativeSelect aria-label="Loại tiền giá gốc vận chuyển" className="w-28 shrink-0" value={shippingCurrency} disabled={pending} onChange={(event) => { setShippingCurrency(event.target.value); setCostsEdited(true); }}>
+                      {quoteCurrencies.map((code) => <option key={code} value={code}>{code}</option>)}
+                    </NativeSelect>
+                  </div>
                 </Field>
               </>}
               <Field label="Trạng thái" htmlFor="ops-status">

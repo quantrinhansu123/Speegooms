@@ -7,8 +7,15 @@ export function directContractAgentCost(costs: DirectContractCosts | undefined):
   if (!costs) return [];
   const rows: Cost[] = [];
   if (costs.goods != null) rows.push({ label: "Giá gốc hàng", currency: costs.currency, amount: costs.goods });
-  if (costs.shipping != null) rows.push({ label: "Giá gốc vận chuyển", currency: costs.currency, amount: costs.shipping });
+  if (costs.shipping != null) rows.push({ label: "Giá gốc vận chuyển", currency: costs.shippingCurrency ?? costs.currency, amount: costs.shipping });
   return rows;
+}
+
+/** Giá gốc Vận hành nhập tay (directCosts) thay giá gốc lấy theo báo giá từng khoản; khoản chưa nhập thì dùng giá theo báo giá. */
+export function mergedContractCost(direct: DirectContractCosts | undefined, fromQuote: Cost[]): Cost[] {
+  const own = directContractAgentCost(direct);
+  const overridden = new Set(own.map((cost) => cost.label));
+  return [...own, ...fromQuote.filter((cost) => !overridden.has(cost.label))];
 }
 
 /** Giá gốc phải trả agent theo báo giá gắn với hợp đồng. Thiếu giá gốc thì bỏ dòng, không tính bằng 0. Chỉ Kế toán xem, không in. */
