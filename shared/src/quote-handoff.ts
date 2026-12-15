@@ -14,13 +14,45 @@ export function withInsuranceCurrency(orders: QuoteOrder[], source: { customerKi
   } : order);
 }
 
+type NamedLine = { stt: string; productName?: string };
+const lineName = (line: NamedLine) => (line.productName ?? "").trim().toLowerCase();
+
+/**
+ * Ghép từng dòng của `lines` với dòng tương ứng ở `candidates` (cùng một mặt hàng).
+ * Số thứ tự (stt) đổi khi thêm/xóa dòng ở giữa nên không dùng làm khóa chính: ghép theo tên mặt hàng trước,
+ * chỉ dòng còn lại mới ghép theo stt hoặc vị trí, và chỉ khi dòng ứng viên không phải mặt hàng khác đang có trong danh sách.
+ */
+export function alignLines<T extends NamedLine>(candidates: T[], lines: NamedLine[]): (T | undefined)[] {
+  const taken = new Set<number>();
+  const result: (T | undefined)[] = lines.map(() => undefined);
+  const claim = (lineIndex: number, candidateIndex: number) => {
+    if (candidateIndex < 0) return;
+    taken.add(candidateIndex);
+    result[lineIndex] = candidates[candidateIndex];
+  };
+  const names = new Set(lines.map(lineName).filter(Boolean));
+  // 1) cùng tên mặt hàng; 2) cùng STT (chỉ khi dòng cũ không phải mặt hàng khác đang có trong danh sách); 3) cùng vị trí.
+  lines.forEach((line, index) => {
+    const name = lineName(line);
+    if (name) claim(index, candidates.findIndex((item, at) => !taken.has(at) && lineName(item) === name));
+  });
+  lines.forEach((line, index) => {
+    if (!result[index]) claim(index, candidates.findIndex((item, at) => !taken.has(at) && item.stt === line.stt && !names.has(lineName(item))));
+  });
+  lines.forEach((line, index) => {
+    if (!result[index] && candidates[index] && !taken.has(index) && !names.has(lineName(candidates[index]))) claim(index, index);
+  });
+  return result;
+}
+
 /** Carry product information across desks; transport pricing is entered independently. */
 export function logisticsOrderFromSourcing(order: QuoteOrder, previous?: QuoteOrder): QuoteOrder {
+  const alignedPrevious = previous?.id === order.id ? alignLines(previous.lines, order.lines) : [];
   return {
     ...order,
     selected: true,
-    lines: order.lines.map((line) => {
-      const price = previous?.id === order.id ? previous.lines.find((item) => item.stt === line.stt) : undefined;
+    lines: order.lines.map((line, index) => {
+      const price = previous?.id === order.id ? alignedPrevious[index] : undefined;
       return { ...line, originalPrice: price?.originalPrice ?? null, pricePerSet: price?.pricePerSet ?? null, lineTotal: price?.lineTotal ?? null,
         lineTotalManual: price?.lineTotalManual ?? false, prices: price?.prices ?? [], basis: price?.basis ?? "unit" };
     }),

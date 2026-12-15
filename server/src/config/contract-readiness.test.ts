@@ -80,6 +80,7 @@ test("Sourcing gửi lại với đơn đổi thì báo giá Logistics đã gử
   const returned: string[] = [];
   const notified: string[] = [];
   const assignees: (string | undefined)[] = [];
+  const updatedFor: string[] = [];
   let rotations = 0;
   const current = quote({});
   const repo = {
@@ -89,6 +90,7 @@ test("Sourcing gửi lại với đơn đổi thì báo giá Logistics đã gử
   } as unknown as CrmRepository;
   const notes = {
     notifyQuoteSent: async () => undefined,
+    notifyQuoteUpdatedForLogistics: async (_a: unknown, assigneeId: string) => { updatedFor.push(assigneeId); },
     notifyQuoteReturned: async (_a: unknown, _l: string, desk: string, _code: string, _id: string, _kind: unknown, assigneeId?: string) => {
       notified.push(desk);
       assignees.push(assigneeId);
@@ -109,6 +111,8 @@ test("Sourcing gửi lại với đơn đổi thì báo giá Logistics đã gử
   await service.sendQuote("vn", "sourcing", "quote", changed, admin);
   assert.deepEqual(returned, ["logistics"]);
   assert.deepEqual(notified, ["logistics"]);
+  // Gửi lại: người Logistics phụ trách đơn nhận thông báo có thông tin mới (lần đầu mới gửi thì chỉ có thông báo chia đơn).
+  assert.ok(updatedFor.every((id) => id === "previous-logistics"));
   assert.deepEqual(assignees, ["previous-logistics"]);
   assert.equal(rotations, 0);
 });

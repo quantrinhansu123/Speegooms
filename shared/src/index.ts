@@ -198,7 +198,7 @@ export { proposalListSchema, type ProposalListSearch, type ProposalStatsRow } fr
 export { publicUserSchema, roleSchema, extraRoleSchema, extraRoleLabels, expandExtraRole, type PublicUser, type Role, type ExtraRole, type UserAssignments } from "./user";
 
 export { isCombinedSourcing, quoteAccessKind, type QuoteWorkflow } from "./quote-workflow";
-export { logisticsOrderFromSourcing, orderHasContent, sourcingHandoffOrder, withInsuranceCurrency } from "./quote-handoff";
+export { alignLines, logisticsOrderFromSourcing, orderHasContent, sourcingHandoffOrder, withInsuranceCurrency } from "./quote-handoff";
 export { contractQuoteMessage, contractQuoteProblems, orderShippingChanged } from "./contract-readiness";
 export { quoteShipmentMatches, quotePackageIssue, quoteMissingPackagingIssue } from "./quote-shipment";
 export { logisticsFeeSchema, quoteFreightSchema } from "./crm";

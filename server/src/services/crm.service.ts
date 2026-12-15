@@ -26,7 +26,7 @@ import {
   type UpdateQuoteOutcomeInput,
 } from "@speego/shared";
 import { can } from "../config/permissions";
-import type { PageRequest, RepeatQuoteInput } from "@speego/shared";
+import type { PageRequest, QuoteWorkflow, RepeatQuoteInput } from "@speego/shared";
 import { emptyPage } from "../lib/pagination";
 import { AppError } from "../lib/errors";
 import { logger } from "../lib/logger";
@@ -95,6 +95,13 @@ export class CrmService {
     const assignee = await this.assignment?.assign(lane, desk, quote.id).catch(() => null);
     if (assignee) await this.notifications?.notifyQuoteAssigned(actor, assignee.id, lane, desk, quote.code, quote.id);
     else await this.notifications?.notifyQuoteRequested(actor, lane, desk, quote.code, quote.id, kind);
+  }
+
+  /** Sourcing gửi lại báo giá: báo cho người Logistics phụ trách đơn biết có thông tin mới (không chia lại đơn). */
+  private async notifyLogisticsQuoteUpdated(actor: PublicUser, lane: CrmLane, quote: { id: string; code: string; customerKind: string | null; quoteWorkflow: QuoteWorkflow }): Promise<void> {
+    const assignee = (await this.assignment?.assignees(lane, "logistics").catch(() => null))?.[quote.id];
+    if (assignee) await this.notifications?.notifyQuoteUpdatedForLogistics(actor, assignee.id, lane, quote.code, quote.id);
+    else await this.notifyQuoteRequest(actor, lane, "logistics", quote, quoteAccessKind(quote));
   }
 
   private async provisionWpAccount(contractId: string): Promise<void> {
@@ -462,8 +469,9 @@ export class CrmService {
     if (result === "selection") throw new AppError(400, "RULE", "Chọn một mẫu báo giá trước khi gửi");
     if (result === "template") throw new AppError(400, "RULE", "Mẫu không thuộc bàn báo giá này");
     await this.notifications?.notifyQuoteSent(actor, lane, desk, result.code, result.id);
-    if (desk === "sourcing" && isCombinedSourcing(result) && !current.sentQuote) {
-      await this.notifyQuoteRequest(actor, lane, "logistics", result, quoteAccessKind(result));
+    if (desk === "sourcing" && isCombinedSourcing(result)) {
+      if (!current.sentQuote) await this.notifyQuoteRequest(actor, lane, "logistics", result, quoteAccessKind(result));
+      else await this.notifyLogisticsQuoteUpdated(actor, lane, result);
     }
     const reopened = await this.reopenLogisticsAfterSourcingChange(lane, desk, current, orders.find((order) => order.selected), actor);
     return reopened ?? result;

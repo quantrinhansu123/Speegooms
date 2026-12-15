@@ -72,6 +72,22 @@ export class NotificationService {
     });
   }
 
+  /** Sourcing gửi lại báo giá cho Logistics: người phụ trách nhận thông báo có thông tin mới. */
+  async notifyQuoteUpdatedForLogistics(actor: PublicUser, assigneeId: string, lane: CrmLane, quoteCode: string, quoteId: string): Promise<void> {
+    if (!this.notifications || assigneeId === actor.id) return;
+    await this.notifications.createMany([assigneeId], {
+      type: "quote.request",
+      title: "Sourcing đã gửi lại báo giá",
+      body: `${actor.name} gửi lại báo giá ${quoteCode} (${laneLabel(lane)}) với thông tin đơn hàng mới. Kiểm tra và báo giá logistics.`,
+      href: recordHref(deskPath("logistics"), quoteId, lane),
+      lane,
+      refType: "quote",
+      refId: quoteId,
+      actorId: actor.id,
+      skipIfUnread: true,
+    });
+  }
+
   async notifyQuoteTransferred(actor: PublicUser, assigneeId: string, lane: CrmLane, desk: QuoteDesk, quoteId: string, quoteCode?: string | null): Promise<void> {
     if (!this.notifications || assigneeId === actor.id) return;
     await this.notifications.createMany([assigneeId], {

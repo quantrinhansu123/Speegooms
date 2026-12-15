@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alignLines } from "./quote-edit-policy";
+import { alignLines } from "@speego/shared";
 
 const line = (stt: string, productName: string, price = 0) => ({ stt, productName, price });
 
