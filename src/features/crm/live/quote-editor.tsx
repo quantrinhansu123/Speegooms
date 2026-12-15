@@ -1,5 +1,7 @@
 "use client";
 
+import { useGlobalRates } from "@/lib/exchange-rate";
+import { fillQuoteRates } from "./quote-rate-fill";
 import { fclChargeTotal, quotePackageIssue, quoteShipmentMatches, quoteVndRateError, shippingNoteKeys, shippingNoteText, withInsuranceCurrency, withFreightCurrency, type ShippingNoteKey } from "@speego/shared";
 import { activeLogisticsFees, contractQuoteMessage, contractQuoteProblems, formatQuoteDay, isCombinedSourcing, isQuoteLang, quoteAttrKeyEn, quoteFreightTotal, quoteItemFeeLabel, quoteLangLabels, quoteLangs, quoteMoneyValue, quotePrintText, quoteSheetInputOf, quoteValidity, resolvedFreightCurrency, type QuoteLang } from "@speego/shared";
 
@@ -203,8 +205,8 @@ function FreightCostEditor({
         <Field label="Loại tiền cước" htmlFor={fieldId("freight-currency")}>
           <FeeCurrencySelect id={fieldId("freight-currency")} value={freight.currency || resolvedFreightCurrency(notes, order?.currency || "VND")} disabled={!canEdit} onChange={(currency) => setNotes(withFreightCurrency(notes, order, currency))} />
         </Field>
-        {freightCurrency !== "VND" && <Field label={`Quy đổi VND: 1 ${freightCurrency} = ? VND`} htmlFor={fieldId("freight-vnd-rate")} required hint="Bắt buộc khi lưu hoặc gửi báo giá, không in ra phiếu">
-          <MoneyInput id={fieldId("freight-vnd-rate")} className={cn(freight.vndRate == null && "border-warning")} fractionDigits={4} value={freight.vndRate ?? null} disabled={!canEdit}
+        {freightCurrency !== "VND" && <Field label={`Quy đổi VND: 1 ${freightCurrency} = ? VND`} htmlFor={fieldId("freight-vnd-rate")} required hint="Tỷ giá chung do Admin cấu hình, hệ thống tự điền. Không in ra phiếu">
+          <MoneyInput id={fieldId("freight-vnd-rate")} className={cn(freight.vndRate == null && "border-warning")} fractionDigits={4} value={freight.vndRate ?? null} disabled={!canEdit} readOnly
             required aria-label={`Tỷ giá quy đổi VND cho 1 ${freightCurrency}`} onValueChange={(vndRate) => setNotes({ ...notes, freight: { ...freight, vndRate: vndRate != null && vndRate > 0 ? vndRate : null } })} />
         </Field>}
         {usesKg && <Field label="Giá cước / kg" htmlFor={fieldId("freight-rate")}>
@@ -1291,10 +1293,10 @@ function VndRateInput({ id, currency, rate, disabled, onRate }: { id?: string; c
   return (
     <label htmlFor={inputId} className="flex flex-wrap items-center gap-2 text-sm">
       <span className="font-medium">Quy đổi VND: 1 {currency} = <span className="text-destructive">*</span></span>
-      <MoneyInput id={inputId} className={cn("h-9 w-36", rate == null && "border-warning")} fractionDigits={4} value={rate ?? null} disabled={disabled}
+      <MoneyInput id={inputId} className={cn("h-9 w-36", rate == null && "border-warning")} fractionDigits={4} value={rate ?? null} disabled={disabled} readOnly
         required aria-label={`Tỷ giá quy đổi VND cho 1 ${currency}`} onValueChange={(value) => onRate(value != null && value > 0 ? value : null)} />
       <span className="text-muted-foreground">VND</span>
-      {rate == null && <span className="text-xs text-warning">Bắt buộc khi lưu hoặc gửi báo giá</span>}
+      {rate == null && <span className="text-xs text-warning">Admin chưa cấu hình tỷ giá {currency}</span>}
     </label>
   );
 }
@@ -2126,6 +2128,14 @@ export function QuoteEditor({
     notesRef.current = next;
     setNotes(next);
   }, []);
+  // Tỷ giá do Admin cấu hình: chọn loại tiền là hệ thống tự điền, nhân viên không nhập tay.
+  const globalRates = useGlobalRates();
+  useEffect(() => {
+    if (mode === "none" || Object.keys(globalRates).length === 0) return;
+    const filled = fillQuoteRates(orders, notesRef.current, globalRates);
+    if (filled.orders !== orders) setOrders(filled.orders);
+    if (filled.notes !== notesRef.current) commitNotes(filled.notes);
+  }, [mode, orders, notes, globalRates, commitNotes]);
   const [bank, setBank] = useState<QuoteBank>(quote.bank);
   const [formError, setFormError] = useState<string>();
   const [draft, setDraft] = useState<{ mode: "create" | "edit" | "view"; order: QuoteOrder } | null>(null);

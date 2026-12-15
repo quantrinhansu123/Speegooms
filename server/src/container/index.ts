@@ -9,6 +9,7 @@ import { KpiController } from "../controllers/kpi.controller";
 import { PostgresKpiRepository } from "../adapters/postgres/kpi.repository";
 import { PostgresSalesReportRepository } from "../adapters/postgres/sales-report.repository";
 import { SalesReportController } from "../controllers/sales-report.controller";
+import { PostgresExchangeRatesRepository } from "../adapters/postgres/exchange-rates.repository";
 import { PostgresTargetsRepository } from "../adapters/postgres/targets.repository";
 import { TargetsController } from "../controllers/targets.controller";
 import type { RequestHandler } from "express";
@@ -59,6 +60,7 @@ export interface AppContainer {
   salesReportController: SalesReportController;
   targetsController: TargetsController;
   env: Env;
+  exchangeRates: PostgresExchangeRatesRepository | null;
   authController: AuthController;
   healthController: HealthController;
   securityController: SecurityController;
@@ -85,6 +87,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
   const pool = env.DB_PROVIDER === "postgres" ? getPostgresPool(env) : null;
   const kpis = pool ? new PostgresKpiRepository(pool) : null;
   const targets = pool ? new PostgresTargetsRepository(pool) : null;
+  const exchangeRates = pool ? new PostgresExchangeRatesRepository(pool) : null;
   const cloudinary = cloudinaryConfigFromParts({
     cloudName: env.CLOUDINARY_CLOUD_NAME,
     apiKey: env.CLOUDINARY_API_KEY,
@@ -98,7 +101,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
   const notificationService = new NotificationService(notifications);
   const wpAccounts = new WpAccountService(pool ? new WpAccountRepository(pool) : null, env);
   const crmService = new CrmService(crm, notificationService,
-    crm && pool ? new CrmImportService(crm, new PostgresCrmImportStore(pool)) : null, assignment, wpAccounts);
+    crm && pool ? new CrmImportService(crm, new PostgresCrmImportStore(pool)) : null, assignment, wpAccounts, exchangeRates);
   return {
     marketingController: new MarketingController(pool),
     freightRatesController: new FreightRatesController(pool),
@@ -106,6 +109,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     salesReportController: new SalesReportController(pool ? new PostgresSalesReportRepository(pool) : null, kpis, targets),
     targetsController: new TargetsController(targets),
     env,
+    exchangeRates,
     wpAccounts,
     customerFeedback: new CustomerFeedbackService(pool ? new CustomerFeedbackRepository(pool) : null, crmService, notificationService),
     authController: new AuthController(auth, cookies),

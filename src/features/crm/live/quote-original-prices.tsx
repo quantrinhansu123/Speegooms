@@ -63,7 +63,7 @@ export function QuoteOriginalPrices({ desk, orders, notes, editable, pending, on
         {currencies.map(code => <option key={code} value={code}>{code}</option>)}
       </NativeSelect>
     </Field>}
-    {desk === "logistics" && <Field label={"Tỷ giá VND / " + currency} htmlFor={currencyId + "-rate"}><MoneyInput id={currencyId + "-rate"} value={currency === "VND" ? 1 : notes.freight.vndRate ?? null} fractionDigits={4} disabled={!editable || pending || currency === "VND"} onValueChange={vndRate => onNotesChange({ ...notes, freight: { ...notes.freight, vndRate } })} /></Field>}
+    {desk === "logistics" && <Field label={"Tỷ giá VND / " + currency} htmlFor={currencyId + "-rate"}><MoneyInput id={currencyId + "-rate"} value={currency === "VND" ? 1 : notes.freight.vndRate ?? null} fractionDigits={4} disabled readOnly onValueChange={() => undefined} /></Field>}
     <TableHScroll className="rounded-lg"><table className="w-full text-sm">
       <thead><tr className="border-b bg-muted/50 text-left">
         <th className="px-3 py-2">Mặt hàng / Chi phí</th><th className="px-3 py-2">Giá gốc</th><th className="px-3 py-2">Loại tiền</th><th className="px-3 py-2">Cách tính</th>{desk === "logistics" && ["Lượng tính cước", "Tổng giá gốc", "Markup (%)", "Lợi nhuận (VND)"].map(label => <th key={label} className="px-3 py-2">{label}</th>)}

@@ -18,6 +18,7 @@ import { customerOrdersRoutes } from "./customer-orders.routes";
 import { wpAccountRoutes } from "./wp-account.routes";
 import { customerFeedbackStaffRoutes } from "./customer-feedback.routes";
 import { freightRatesRoutes } from "./freight-rates.routes";
+import { exchangeRatesRoutes } from "./exchange-rates.routes";
 
 /** Thêm module mới: controller -> service -> repository, rồi mount ở đây. */
 export function registerRoutes(app: Express, container: AppContainer) {
@@ -43,6 +44,7 @@ export function registerRoutes(app: Express, container: AppContainer) {
   api.use("/security", securityRoutes(container.securityController));
   api.use("/auth", authRoutes(container));
   api.use("/users", userRoutes(container));
+  api.use("/exchange-rates", exchangeRatesRoutes(container));
   api.use("/crm", crmRoutes(container));
   api.use("/chia-don", chiaDonRoutes(container));
   api.use("/data-lanh", dataLanhRoutes(container));

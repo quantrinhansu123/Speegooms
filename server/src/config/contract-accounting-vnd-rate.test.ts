@@ -4,9 +4,12 @@ import type pg from "pg";
 import { accountingContractSchema } from "@speego/shared";
 import { PostgresCrmRepository } from "../adapters/postgres/crm.repository";
 
-test("accounting saves the VND rate of a foreign-currency contract and keeps existing rates", async () => {
+test("contract VND rates follow the admin's global rate; typed rates are replaced and existing rates are kept", async () => {
   const calls: { sql: string; values: unknown[] }[] = [];
-  const query = async (sql: string, values: unknown[] = []) => { calls.push({ sql, values }); return { rows: [], rowCount: 1 }; };
+  const query = async (sql: string, values: unknown[] = []) => {
+    calls.push({ sql, values });
+    return { rows: sql.includes("ty_gia_chung") ? [{ code: "USD", rate: 25500 }] : [], rowCount: 1 };
+  };
   const repo = new PostgresCrmRepository({ query, connect: async () => ({ query, release: () => {} }) } as unknown as pg.Pool);
   const current = {
     currency: "USD", sentToAccountingAt: "2026-11-01", confirmations: [],
@@ -14,7 +17,7 @@ test("accounting saves the VND rate of a foreign-currency contract and keeps exi
   };
   (repo as unknown as { findContractById: () => Promise<unknown> }).findContractById = async () => current;
   const input = accountingContractSchema.parse({
-    accountingStatus: "DA_HOAN_THANH_COC", vndRates: { USD: 25500, VND: 1 },
+    accountingStatus: "DA_HOAN_THANH_COC", vndRates: { USD: 99999, VND: 1 },
     confirmations: [{ amount: 50, currency: "USD", note: "", images: [] }],
   });
   await repo.updateAccountingContract("vn", "contract-id", input);

@@ -118,6 +118,7 @@ const files = [
   "100_customer_orders_match_contract_phone.sql",
   "101_wp_contract_customer_link.sql",
   "102_chuyen_tien_my_dinh_tuyen_quoc_gia.sql",
+  "103_ty_gia_chung.sql",
 ];
 
 await client.connect();

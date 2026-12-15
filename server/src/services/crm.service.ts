@@ -1,4 +1,5 @@
 import { applyLogisticsDeskSave, preserveQuotePrices, quoteDeskPatch } from "./quote-edit-policy";
+import { normalizeQuoteRates, type VndRates } from "./quote-rates";
 import { contractQuoteMessage, contractQuoteProblems, createDirectContractSchema, isCombinedSourcing, orderShippingChanged, quoteAccessKind, quoteMissingPackagingIssue, quotePackageIssue, quotePaymentSummary, quoteVndRateError } from "@speego/shared";
 import {
   canAccessQuoteDesk,
@@ -72,7 +73,13 @@ export class CrmService {
     private readonly imports: CrmImportService | null = null,
     private readonly assignment: Pick<PostgresAssignmentRepository, "assign" | "assignees"> | null = null,
     private readonly wpAccounts: Pick<WpAccountService, "provisionContract"> | null = null,
+    private readonly rates: { map(): Promise<VndRates> } | null = null,
   ) {}
+
+  /** Tỷ giá trên báo giá lấy theo tỷ giá chung của Admin, không nhận số nhân viên nhập tay. */
+  private async globalRated<T extends Pick<UpdateQuoteInput, "orders" | "notes">>(input: T, current: QuoteRecord): Promise<T> {
+    return this.rates ? normalizeQuoteRates(input, current, await this.rates.map()) : input;
+  }
 
   /**
    * Báo giá mới cho Vận hành: chia xoay vòng cho một người (bỏ qua người đang off) và chỉ người đó nhận thông báo.
@@ -391,13 +398,14 @@ export class CrmService {
     if (!current) throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo giá");
     const content = options.contentOnly ? preserveQuotePrices(current, input) : input;
     const deskPatch = quoteDeskPatch(desk, current, content);
-    const patch = desk === "logistics"
+    const rawPatch = desk === "logistics"
       ? applyLogisticsDeskSave(current, input, content, deskPatch, {
         contentOnly: options.contentOnly,
         canOps: can(options.role, "quote.ops"),
         canRequest: can(options.role, "quote.request"),
       })
       : deskPatch;
+    const patch = await this.globalRated(rawPatch, current);
     const rateError = !options.contentOnly || (desk === "logistics" && can(options.role, "quote.ops"))
       ? quoteVndRateError({ ...current, ...patch }, desk) : null;
     if (rateError) throw new AppError(400, "RULE", rateError);
@@ -443,11 +451,12 @@ export class CrmService {
     if (issue) throw new AppError(400, "RULE", issue);
     const missingPackaging = desk === "sourcing" && isCombinedSourcing(current) && packageIssue ? quoteMissingPackagingIssue(packageIssue) : null;
     if (missingPackaging) throw new AppError(400, "RULE", missingPackaging);
-    const rateError = quoteVndRateError({ ...current, ...patched, orders }, desk);
+    const sendInput = await this.globalRated({ ...patched, orders }, current);
+    const rateError = quoteVndRateError({ ...current, ...sendInput }, desk);
     if (rateError) throw new AppError(400, "RULE", rateError);
-    const paymentError = desk === "logistics" ? quotePaymentSummary({ ...current, ...patched, orders })?.error : "";
+    const paymentError = desk === "logistics" ? quotePaymentSummary({ ...current, ...sendInput })?.error : "";
     if (paymentError) throw new AppError(400, "RULE", paymentError);
-    const result = await this.ready().sendQuote(lane, desk, id, { ...patched, orders });
+    const result = await this.ready().sendQuote(lane, desk, id, sendInput);
     if (result === "missing") throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo giá");
     if (result === "empty") throw new AppError(400, "RULE", "Tạo thông tin đơn hàng trước khi gửi báo giá");
     if (result === "selection") throw new AppError(400, "RULE", "Chọn một mẫu báo giá trước khi gửi");

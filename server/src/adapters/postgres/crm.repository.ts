@@ -2530,12 +2530,30 @@ export class PostgresCrmRepository implements CrmRepository {
     return results.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100);
   }
 
+  /**
+   * Tỷ giá VND của hợp đồng theo tỷ giá chung của Admin: số khác tỷ giá đang lưu (nhập tay) bị thay bằng tỷ giá chung.
+   * Chưa có tỷ giá chung cho loại tiền đó thì giữ số đã lưu. VND luôn bằng 1 nên không lưu.
+   */
+  private async contractRates(stored: Record<string, number> | undefined, incoming: Record<string, number> | undefined): Promise<Record<string, number>> {
+    const global = Object.fromEntries((await this.query<{ code: string; rate: number }>(
+      `select trim(tien_te) as code, vnd_moi_don_vi::float8 as rate from app.ty_gia_chung`)).rows.map((row) => [row.code, row.rate]));
+    const merged: Record<string, number> = { ...(stored ?? {}) };
+    for (const [code, rate] of Object.entries(incoming ?? {})) {
+      if (stored?.[code] === rate) continue;
+      const next = global[code] ?? stored?.[code];
+      if (next != null) merged[code] = next;
+      else delete merged[code];
+    }
+    delete merged.VND;
+    return merged;
+  }
+
   async createDirectContract(lane: CrmLane, input: CreateDirectContractInput): Promise<ContractRecord> {
     return this.transaction(async () => {
       const amounts = {
         product: [{ currency: input.currency, amount: input.productValue }],
         shipping: [{ currency: input.currency, amount: input.shippingCost }],
-        vndRates: input.vndRates,
+        vndRates: await this.contractRates(undefined, input.vndRates),
         directCosts: input.directCosts,
       };
       const inserted = await this.query<{ id: string }>(
@@ -2743,8 +2761,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const confirmations = input.confirmations.map((line) => ({ ...line, currency: line.currency ?? current.currency }));
     const confirmedAmount = sumByCurrency([paymentsInMain(confirmations, current.amounts, current.currency)])
       .find((line) => line.currency === current.currency)?.amount ?? 0;
-    const vndRates = { ...(current.amounts.vndRates ?? {}), ...(input.vndRates ?? {}) };
-    delete vndRates.VND;
+    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates);
     const updated = await this.query(
       `update crm.hop_dong set
          so_tien_xac_nhan = $3,
@@ -2780,8 +2797,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const current = await this.findContractById(lane, id, "sale");
     if (!current) return "missing" as const;
     // Tỷ giá VND của hợp đồng: Sale có thể bổ sung/sửa; VND luôn bằng 1 nên không lưu.
-    const vndRates = { ...(current.amounts.vndRates ?? {}), ...(input.vndRates ?? {}) };
-    delete vndRates.VND;
+    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates);
     const amounts = { ...current.amounts, vndRates };
     // Khách được trả bằng bất kỳ loại tiền nào. Khác loại tiền hợp đồng thì cần tỷ giá của lần đó để quy về tiền hợp đồng
     // (dòng cũ giữ nguyên số tiền và loại tiền thì không bắt nhập lại).
@@ -2834,8 +2850,7 @@ export class PostgresCrmRepository implements CrmRepository {
     if (input.directCosts && current.quoteId) {
       throw new AppError(400, "VALIDATION", "Giá gốc của hợp đồng từ báo giá được lấy theo báo giá");
     }
-    const vndRates = { ...(current.amounts.vndRates ?? {}), ...input.vndRates };
-    delete vndRates.VND;
+    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates);
     const amounts = {
       product: [{ currency: input.currency, amount: input.productValue }],
       shipping: [{ currency: input.currency, amount: input.shippingCost }],

@@ -27,7 +27,7 @@ export function ratesFrom(drafts: VndRateDrafts): Record<string, number> {
   }));
 }
 
-/** Điền sẵn tỷ giá tham khảo hôm nay cho các loại tiền còn trống. Người dùng sửa lại được. */
+/** Điền sẵn tỷ giá chung của Admin cho các loại tiền còn trống. */
 export function useAutofillVndRates(
   codes: string[],
   values: VndRateDrafts,
@@ -70,7 +70,7 @@ export function ContractVndRates({
     <section className="space-y-3 rounded-xl border p-4">
       <h3 className="font-medium">Tỷ giá quy đổi VND của hợp đồng</h3>
       <p className="text-xs text-muted-foreground">
-        {hint ?? "Dùng để quy tổng giá trị và số đã thu về VND. Lấy sẵn theo báo giá hoặc tỷ giá tham khảo hôm nay, sửa được nếu tỷ giá thực tế khác."}
+        {hint ?? "Dùng để quy tổng giá trị và số đã thu về VND. Lấy theo báo giá hoặc tỷ giá chung do Admin cấu hình, nhân viên không sửa."}
       </p>
       <div className="grid gap-2 sm:grid-cols-3">
         {codes.map((code) => (
@@ -79,6 +79,7 @@ export function ContractVndRates({
               id={`contract-vnd-${code}`}
               inputMode="decimal"
               disabled={disabled}
+              readOnly
               value={values[code] ?? ""}
               onChange={(event) => onChange(code, formatMoneyInput(event.target.value, 4))}
             />

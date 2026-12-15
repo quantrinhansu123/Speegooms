@@ -37,7 +37,7 @@ export function QuotePaymentEditor({ payment, bank, currency, model, disabled, f
           </NativeSelect>
         </Field>
         {payment.currency !== payment.quoteCurrency && <Field label={`Tỷ giá: 1 ${payment.quoteCurrency} = bao nhiêu ${payment.currency}?`} htmlFor={fieldId("payment-rate")} required>
-          <MoneyInput id={fieldId("payment-rate")} fractionDigits={6} value={payment.exchangeRate} disabled={disabled} onValueChange={(exchangeRate) => onPayment({ ...payment, exchangeRate })} />
+          <MoneyInput id={fieldId("payment-rate")} fractionDigits={6} value={payment.exchangeRate} disabled readOnly onValueChange={() => undefined} />
         </Field>}
         <Field label="Tài khoản nhận thanh toán" htmlFor={fieldId("payment-account")}>
           <NativeSelect id={fieldId("payment-account")} value={bank.custom ? "custom" : "default"} disabled={disabled} onChange={(event) => onBank(event.target.value === "default" ? { ...defaultQuoteBank } : { custom: true, title: "", bankName: "", accountName: "", accountNumber: "", routingNumber: "", swiftCode: "" })}>

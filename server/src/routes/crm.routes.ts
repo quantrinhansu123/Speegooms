@@ -7,6 +7,7 @@ import { requireAnyPermission, requirePermission } from "../middlewares/authoriz
 import { validate } from "../middlewares/validate";
 import type { AppContainer } from "../container";
 import { crmActor } from "../lib/crm-actor";
+import { AppError } from "../lib/errors";
 import { protectQuoteOriginalPrices } from "../middlewares/quote-original-price";
 
 export function crmRoutes(container: AppContainer) {
@@ -19,7 +20,13 @@ export function crmRoutes(container: AppContainer) {
   router.get("/potentials/:id/history", requirePermission("potential.read"), asyncHandler(crm.potentialHistory));
   router.get("/exchange-rate", requireAnyPermission(["quote.read", "quote.rfq"]), asyncHandler(async (req, res) => {
     const currency = typeof req.query.currency === "string" ? req.query.currency.toUpperCase() : "";
-    res.json(await exchangeRate(currency));
+    // Tỷ giá chung do Admin cấu hình; chỉ khi chạy không có database mới dùng nguồn tham khảo.
+    if (!container.exchangeRates) { res.json(await exchangeRate(currency)); return; }
+    if (!/^[A-Z]{3}$/.test(currency)) throw new AppError(400, "VALIDATION", "Mã tiền tệ không hợp lệ");
+    if (currency === "VND") { res.json({ currency, rate: 1, updatedAt: null }); return; }
+    const row = (await container.exchangeRates.list()).find((item) => item.currency === currency);
+    if (!row) throw new AppError(404, "NOT_FOUND", `Admin chưa cấu hình tỷ giá ${currency}`);
+    res.json({ currency, rate: row.rate, updatedAt: row.updatedAt });
   }));
   router.get("/messages", requirePermission("message.read"), asyncHandler(crm.listMessages));
   router.post("/messages", requirePermission("message.write"), validate({ body: createMessageSchema }), asyncHandler(crm.createMessage));

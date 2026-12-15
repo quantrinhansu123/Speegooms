@@ -1,5 +1,25 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+
+let sharedRates: Record<string, number> | undefined;
+let sharedRatesAt = 0;
+let sharedRatesLoading: Promise<void> | undefined;
+
+/** Tỷ giá chung Admin cấu hình (số VND cho 1 ngoại tệ). Rỗng khi chưa tải được hoặc chưa cấu hình. */
+export function useGlobalRates(): Record<string, number> {
+  const [rates, setRates] = useState<Record<string, number>>(sharedRates ?? {});
+  useEffect(() => {
+    let active = true;
+    // Làm mới sau 1 phút để Admin vừa đổi tỷ giá thì hộp báo giá mở sau đó dùng tỷ giá mới.
+    if (!sharedRates || Date.now() - sharedRatesAt > 60_000) sharedRatesLoading ??= api<{ rates: { currency: string; rate: number | null }[] }>("/api/exchange-rates")
+      .then((body) => { sharedRates = Object.fromEntries(body.rates.filter((row) => row.rate).map((row) => [row.currency, row.rate as number])); sharedRatesAt = Date.now(); })
+      .catch(() => undefined)
+      .finally(() => { sharedRatesLoading = undefined; });
+    void (sharedRatesLoading ?? Promise.resolve()).then(() => { if (active && sharedRates) setRates(sharedRates); });
+    return () => { active = false; };
+  }, []);
+  return rates;
+}
 
 /** Số VND cho 1 đơn vị loại tiền theo tỷ giá tham khảo hôm nay (VND = 1). Null khi không lấy được: người dùng tự nhập. */
 export async function fetchVndPerUnit(code: string): Promise<number | null> {
