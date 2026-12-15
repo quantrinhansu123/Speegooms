@@ -40,7 +40,7 @@ type PayrollRecord = {
 };
 
 type EmployeeOption = { code: string; name: string; department: string; position: string };
-const employeeLabel = (employee: EmployeeOption) => `${employee.name} · ${employee.code}`;
+const employeeLabel = (employee: EmployeeOption) => `${employee.code} · ${employee.name}`;
 
 const departmentFilter = departmentOptions.map((option) => [option.value, option.label] as const);
 const departmentName = (value: string) => (departmentLabels as Record<string, string>)[value] ?? value;
@@ -110,7 +110,10 @@ function CreatePayrollDialog({ onClose, onCreated }: { onClose: () => void; onCr
           <DialogDescription>Một dòng lương của một nhân sự trong một kỳ. Thực nhận = lương cơ bản + phụ cấp − khấu trừ bảo hiểm.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nhân viên" htmlFor="pr-employee" required className="sm:col-span-2">
+          <Field label="Kỳ lương" htmlFor="pr-period" required>
+            <Input id="pr-period" type="month" value={period} onChange={(event) => setPeriod(event.target.value)} />
+          </Field>
+          <Field label="Mã nhân sự" htmlFor="pr-code" required>
             <Combobox.Root items={employees} value={employee} inputValue={employeeInput} disabled={loadingEmployees || saving || employees.length === 0}
               itemToStringLabel={employeeLabel} isItemEqualToValue={(a, b) => a.code === b.code}
               filter={(item, query) => matchesQuery(query, item.name, item.code)}
@@ -123,8 +126,8 @@ function CreatePayrollDialog({ onClose, onCreated }: { onClose: () => void; onCr
                 }
               }}>
               <Combobox.InputGroup className="relative">
-                <Combobox.Input id="pr-employee" aria-required="true" render={<Input className="pr-16" />}
-                  placeholder={loadingEmployees ? "Đang tải nhân viên…" : employeeError ? "Không tải được danh sách nhân viên" : employees.length === 0 ? "Chưa có nhân viên" : "Tìm tên hoặc mã nhân viên…"} />
+                <Combobox.Input id="pr-code" aria-required="true" render={<Input className="pr-16" />}
+                  placeholder={loadingEmployees ? "Đang tải nhân viên…" : employeeError ? "Không tải được danh sách nhân viên" : employees.length === 0 ? "Chưa có nhân viên" : "Tìm mã hoặc tên…"} />
                 <div className="absolute inset-y-0 right-1 flex items-center">
                   <Combobox.Clear aria-label="Bỏ chọn nhân viên" className="rounded p-1.5 hover:bg-muted"><X className="size-4" aria-hidden /></Combobox.Clear>
                   <Combobox.Trigger aria-label="Mở danh sách nhân viên" className="rounded p-1.5 hover:bg-muted"><ChevronDown className="size-4" aria-hidden /></Combobox.Trigger>
@@ -132,7 +135,7 @@ function CreatePayrollDialog({ onClose, onCreated }: { onClose: () => void; onCr
               </Combobox.InputGroup>
               <Combobox.Portal>
                 <Combobox.Positioner sideOffset={4} className="z-[60]">
-                  <Combobox.Popup className="w-[var(--anchor-width)] rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md">
+                  <Combobox.Popup className="w-[max(var(--anchor-width),20rem)] rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md">
                     <Combobox.Empty className="px-3 py-2 text-muted-foreground">Không có nhân viên phù hợp.</Combobox.Empty>
                     <Combobox.List className="max-h-60 overflow-y-auto overscroll-contain">
                       {(item: EmployeeOption) => <Combobox.Item key={item.code} value={item} className="cursor-default break-words rounded px-3 py-2 outline-none data-highlighted:bg-muted data-selected:font-semibold">
@@ -143,12 +146,6 @@ function CreatePayrollDialog({ onClose, onCreated }: { onClose: () => void; onCr
                 </Combobox.Positioner>
               </Combobox.Portal>
             </Combobox.Root>
-          </Field>
-          <Field label="Kỳ lương" htmlFor="pr-period" required>
-            <Input id="pr-period" type="month" value={period} onChange={(event) => setPeriod(event.target.value)} />
-          </Field>
-          <Field label="Mã nhân sự" htmlFor="pr-code" required>
-            <Input id="pr-code" value={employee?.code ?? ""} readOnly />
           </Field>
           <Field label="Họ tên" htmlFor="pr-name" required>
             <Input id="pr-name" value={employee?.name ?? ""} readOnly />
