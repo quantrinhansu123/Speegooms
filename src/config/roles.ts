@@ -1,5 +1,5 @@
 import { navigation } from "@/config/navigation";
-import { expandExtraRole, type ExtraRole, canManageFreightRates, canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
+import { type ExtraRole, canManageFreightRates, canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
 import type { NavGroup } from "@/types/navigation";
 import type { Department, Role } from "@/types/role";
 
@@ -120,11 +120,30 @@ export const roleConfig: Record<Role, RoleConfig> = {
 const TRACKING_HREF = /^\/theo-doi-bao-gia\/(vn|global)(\/|$)/;
 
 /** Vai trò chính hoặc người dùng có thêm vai trò kiêm nhiệm: được truy cập nếu bất kỳ vai trò nào được phép. */
-export type RoleSubject = Role | { role: Role; extraRoles?: readonly ExtraRole[] };
-const rolesOf = (subject: RoleSubject): Role[] => typeof subject === "string" ? [subject] : [subject.role, ...(subject.extraRoles ?? []).map(expandExtraRole)];
+export type RoleSubject = Role | { role: Role; department?: string; extraRoles?: readonly ExtraRole[] };
+
+/**
+ * Quyền Mỹ chỉ mở đúng phần Mỹ, không kéo theo Sale Global / Kế toán đầy đủ.
+ * Vai trò chính sale-global / ke-toan mà phòng ban chứa "Mỹ" (cách chọn "Sale Mỹ" / "Kế toán Mỹ" trong form tài khoản) cũng chỉ là quyền Mỹ.
+ */
+type Grant = Role | "sale-my" | "ke-toan-my";
+const usModules: Record<"sale-my" | "ke-toan-my", string[]> = {
+  "sale-my": ["/dashboard", "/sale-my", "/theo-doi-bao-gia/global", "/de-xuat"],
+  "ke-toan-my": ["/dashboard", "/ke-toan-my", "/de-xuat"],
+};
+const inUs = (department?: string) => /mỹ/i.test((department ?? "").normalize("NFC"));
+
+function grantsOf(subject: RoleSubject): Grant[] {
+  if (typeof subject === "string") return [subject];
+  const us = inUs(subject.department);
+  const primary: Grant = us && subject.role === "sale-global" ? "sale-my" : us && subject.role === "ke-toan" ? "ke-toan-my" : subject.role;
+  return [primary, ...(subject.extraRoles ?? [])];
+}
 
 export function canAccess(subject: RoleSubject, href: string): boolean {
-  return rolesOf(subject).some((role) => canAccessRole(role, href));
+  return grantsOf(subject).some((grant) => grant === "sale-my" || grant === "ke-toan-my"
+    ? usModules[grant].some((m) => href === m || href.startsWith(`${m}/`))
+    : canAccessRole(grant, href));
 }
 
 function canAccessRole(role: Role, href: string): boolean {
@@ -147,7 +166,7 @@ function canAccessRole(role: Role, href: string): boolean {
 /** Menu sidebar đã lọc theo vai trò (cả mục con); bỏ mục/nhóm rỗng. */
 export function navigationForRole(role: RoleSubject): NavGroup[] {
   return navigation
-    .filter((g) => rolesOf(role).includes("admin") || !g.items.some((item) => item.href === "/reports"))
+    .filter((g) => grantsOf(role).includes("admin") || !g.items.some((item) => item.href === "/reports"))
     .map((g) => ({
       ...g,
       items: g.items

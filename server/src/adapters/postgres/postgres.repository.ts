@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Role, UpdateUserInput } from "@speego/shared";
+import type { Role, UpdateUserInput, UserAssignments } from "@speego/shared";
 import type pg from "pg";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import { hashSessionId, isSessionId } from "../../lib/session-id";
@@ -64,9 +64,41 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
     return result.rows[0] ? toUserRecord(result.rows[0]) : null;
   }
 
-  async delete(id: string): Promise<boolean> {
-    const result = await this.query(`delete from nguoi_dung where ma_nguoi_dung=$1 returning ma_nguoi_dung`, [id]);
-    return result.rows.length > 0;
+  async assignments(id: string): Promise<UserAssignments> {
+    const result = await this.query<{ potentials: number; quotes: number; data_lanh: number }>(
+      `select
+         (select count(*) from crm.khach_hang_tiem_nang_viet_nam where nguoi_xu_ly_id = $1 and xoa_luc is null)::int
+         + (select count(*) from crm.khach_hang_tiem_nang_global where nguoi_xu_ly_id = $1 and xoa_luc is null)::int as potentials,
+         (select count(*) from crm.chia_don where nguoi_nhan_id = $1)::int as quotes,
+         (select count(*) from crm.data_lanh where sale_care_id = $1 or intern_id = $1)::int as data_lanh`,
+      [id],
+    );
+    const row = result.rows[0]!;
+    return { potentials: row.potentials, quotes: row.quotes, dataLanh: row.data_lanh, total: row.potentials + row.quotes + row.data_lanh };
+  }
+
+  async delete(id: string, transferTo?: string): Promise<boolean> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("begin");
+      if (transferTo) {
+        for (const sql of [
+          `update crm.khach_hang_tiem_nang_viet_nam set nguoi_xu_ly_id = $2 where nguoi_xu_ly_id = $1`,
+          `update crm.khach_hang_tiem_nang_global set nguoi_xu_ly_id = $2 where nguoi_xu_ly_id = $1`,
+          `update crm.chia_don set nguoi_nhan_id = $2 where nguoi_nhan_id = $1`,
+          `update crm.data_lanh set sale_care_id = $2 where sale_care_id = $1`,
+          `update crm.data_lanh set intern_id = $2 where intern_id = $1`,
+        ]) await client.query(sql, [id, transferTo]);
+      }
+      const result = await client.query(`delete from nguoi_dung where ma_nguoi_dung=$1 returning ma_nguoi_dung`, [id]);
+      await client.query("commit");
+      return result.rows.length > 0;
+    } catch (cause) {
+      await client.query("rollback").catch(() => undefined);
+      throw cause;
+    } finally {
+      client.release();
+    }
   }
 
   async changePassword(id: string, currentHash: string, nextHash: string): Promise<boolean> {

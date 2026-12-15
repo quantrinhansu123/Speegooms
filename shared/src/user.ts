@@ -27,6 +27,9 @@ export function expandExtraRole(role: ExtraRole): Role {
   return role === "sale-my" ? "sale-global" : role === "ke-toan-my" ? "ke-toan" : role;
 }
 
+/** Các đơn một tài khoản đang phụ trách; phải chuyển cho người khác trước khi xóa tài khoản. */
+export type UserAssignments = { potentials: number; quotes: number; dataLanh: number; total: number };
+
 export const publicUserSchema = z.object({
   id: z.string().min(1).max(64),
   name: z.string().min(1).max(120),

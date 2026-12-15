@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Role, UpdateUserInput } from "@speego/shared";
+import type { Role, UpdateUserInput, UserAssignments } from "@speego/shared";
 import { AppError } from "../../lib/errors";
 import { hashSessionId, isSessionId } from "../../lib/session-id";
 import type { UserRecord } from "../../models/user.model";
@@ -24,6 +24,10 @@ export class MemoryUserRepository implements UserRepository, UserDirectory {
     const next = { ...found, ...input };
     await this.upsert(next);
     return { ...next };
+  }
+
+  async assignments(): Promise<UserAssignments> {
+    return { potentials: 0, quotes: 0, dataLanh: 0, total: 0 };
   }
 
   async delete(id: string): Promise<boolean> {

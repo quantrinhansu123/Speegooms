@@ -22,8 +22,13 @@ export class UserAdminController {
 
   delete = async (req: Request, res: Response) => {
     if (!req.user) throw new AppError(401, "UNAUTHENTICATED", "Chưa đăng nhập");
-    await this.admin.delete(req.user.id, one(req.params.id));
+    const transferTo = typeof req.query.transferTo === "string" && req.query.transferTo ? one(req.query.transferTo) : undefined;
+    await this.admin.delete(req.user.id, one(req.params.id), transferTo);
     res.status(204).end();
+  };
+
+  assignments = async (req: Request, res: Response) => {
+    res.status(200).json({ assignments: await this.admin.assignments(one(req.params.id)) });
   };
 
   list = async (_req: Request, res: Response) => {

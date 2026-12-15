@@ -2,9 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { createUserSchema, updateUserSchema, type PublicUser, type ExtraRole, extraRoleLabels } from "@speego/shared";
+import { createUserSchema, updateUserSchema, type PublicUser, type ExtraRole, type UserAssignments, extraRoleLabels } from "@speego/shared";
 import { useSession } from "@/features/auth/session-provider";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -22,6 +21,8 @@ export function AccountManagement() {
   const [saved, setSaved] = useState<string>();
   const [editing, setEditing] = useState<PublicUser | "new">();
   const [deleting, setDeleting] = useState<PublicUser>();
+  const [owned, setOwned] = useState<UserAssignments>();
+  const [transferTo, setTransferTo] = useState("");
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
@@ -33,13 +34,29 @@ export function AccountManagement() {
     return () => controller.abort();
   }, []);
 
+  /** Mở hộp xóa: kiểm tra các đơn tài khoản đang phụ trách trước, còn đơn thì bắt buộc chọn người nhận. */
+  async function startDelete(account: PublicUser) {
+    setDeleting(account);
+    setOwned(undefined);
+    setTransferTo("");
+    setError(undefined);
+    try {
+      const body = await api<{ assignments: UserAssignments }>(`/api/users/${account.id}/assignments`);
+      setOwned(body.assignments);
+    } catch (err) {
+      setDeleting(undefined);
+      setError(err instanceof ApiError ? err.message : "Không kiểm tra được các đơn của tài khoản");
+    }
+  }
+
   async function remove(account: PublicUser) {
     if (pending) return;
     setPending(true);
     setError(undefined);
     setSaved(undefined);
     try {
-      await api(`/api/users/${account.id}`, { method: "DELETE" });
+      await api(`/api/users/${account.id}${transferTo ? `?transferTo=${encodeURIComponent(transferTo)}` : ""}`, { method: "DELETE" });
+      setDeleting(undefined);
       setUsers((rows) => rows.filter((row) => row.id !== account.id));
       setSaved(`Đã xóa tài khoản ${account.name}`);
     } catch (err) {
@@ -67,7 +84,7 @@ export function AccountManagement() {
           <td className="py-3 pr-3"><p>{account.department}</p><p className="text-xs text-muted-foreground">{account.title}</p></td>
           <td className="py-3"><div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={pending} aria-label={`Sửa tài khoản ${account.name}`} onClick={() => setEditing(account)}>Sửa</Button>
-            <Button variant="destructive" size="sm" disabled={pending || account.id === me.id} aria-label={`Xóa tài khoản ${account.name}`} onClick={() => setDeleting(account)}>Xóa</Button>
+            <Button variant="destructive" size="sm" disabled={pending || account.id === me.id} aria-label={`Xóa tài khoản ${account.name}`} onClick={() => void startDelete(account)}>Xóa</Button>
           </div></td>
         </tr>)}</tbody>
       </table>
@@ -88,9 +105,31 @@ export function AccountManagement() {
         }} />}
       </DialogContent>
     </Dialog>
-    <ConfirmDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open) setDeleting(undefined); }} destructive title={`Xóa tài khoản ${deleting?.name ?? ""}?`}
-      description="Tài khoản sẽ mất quyền đăng nhập. Đề xuất do tài khoản tạo, góp ý đề xuất, thông báo và cấu hình chia đơn/data lạnh của tài khoản cũng bị xóa. Không thể hoàn tác."
-      confirmLabel="Xóa tài khoản" onConfirm={() => { if (deleting) void remove(deleting); }} />
+    <Dialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open && !pending) setDeleting(undefined); }}>
+      <DialogContent showCloseButton={!pending} className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Xóa tài khoản {deleting?.name ?? ""}?</DialogTitle>
+          <DialogDescription>Tài khoản sẽ mất quyền đăng nhập. Đề xuất do tài khoản tạo, góp ý đề xuất, thông báo và cấu hình chia đơn/data lạnh của tài khoản cũng bị xóa theo.</DialogDescription>
+        </DialogHeader>
+        {!owned ? <p role="status" className="text-sm text-muted-foreground">Đang kiểm tra các đơn tài khoản này đang phụ trách…</p> : owned.total > 0 ? (
+          <div className="space-y-3">
+            <InlineAlert>Tài khoản đang phụ trách <strong>{owned.total}</strong> đơn: {owned.potentials} khách tiềm năng, {owned.quotes} báo giá được chia, {owned.dataLanh} data khách hàng. Phải chuyển sang người khác thì mới xóa được.</InlineAlert>
+            <Field label="Chuyển tất cả đơn sang" htmlFor="transfer-to" required>
+              <NativeSelect id="transfer-to" value={transferTo} disabled={pending} onChange={(event) => setTransferTo(event.target.value)}>
+                <option value="">Chọn người nhận</option>
+                {users.filter((row) => row.id !== deleting?.id).map((row) => <option key={row.id} value={row.id}>{row.name} · {roleConfig[row.role].label}</option>)}
+              </NativeSelect>
+            </Field>
+          </div>
+        ) : <p className="text-sm">Tài khoản này không phụ trách đơn nào.</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" disabled={pending} onClick={() => setDeleting(undefined)}>Hủy</Button>
+          <Button type="button" variant="destructive" disabled={pending || !owned || (owned.total > 0 && !transferTo)} onClick={() => { if (deleting) void remove(deleting); }}>
+            {pending ? "Đang xóa…" : owned && owned.total > 0 ? "Chuyển đơn và xóa tài khoản" : "Xóa tài khoản"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </SectionCard>;
 }
 

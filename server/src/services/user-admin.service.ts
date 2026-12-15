@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createUserSchema, updateUserSchema, type PublicUser, type Role } from "@speego/shared";
+import { createUserSchema, updateUserSchema, type PublicUser, type Role, type UserAssignments } from "@speego/shared";
 import { AppError } from "../lib/errors";
 import { toPublicUser } from "../models/user.model";
 import type { UserDirectory, UserRepository } from "../repositories/user.repository";
@@ -35,9 +35,18 @@ export class UserAdminService {
     return toPublicUser(updated);
   }
 
-  async delete(actorId: string, targetId: string): Promise<void> {
+  assignments(targetId: string): Promise<UserAssignments> {
+    return this.users.assignments(targetId);
+  }
+
+  async delete(actorId: string, targetId: string, transferTo?: string): Promise<void> {
     if (actorId === targetId) throw new AppError(403, "FORBIDDEN", "Không xóa tài khoản của chính mình");
-    if (!await this.users.delete(targetId)) throw new AppError(404, "NOT_FOUND", "Không tìm thấy tài khoản");
+    const owned = await this.users.assignments(targetId);
+    if (owned.total > 0) {
+      if (!transferTo) throw new AppError(409, "ASSIGNMENTS_REQUIRE_TRANSFER", `Tài khoản còn ${owned.total} đơn đang phụ trách. Chuyển cho người khác trước khi xóa.`);
+      if (transferTo === targetId || !await this.users.findById(transferTo)) throw new AppError(422, "VALIDATION_ERROR", "Người nhận đơn không hợp lệ");
+    }
+    if (!await this.users.delete(targetId, owned.total > 0 ? transferTo : undefined)) throw new AppError(404, "NOT_FOUND", "Không tìm thấy tài khoản");
     await this.sessions.revokeForUser(targetId);
   }
 

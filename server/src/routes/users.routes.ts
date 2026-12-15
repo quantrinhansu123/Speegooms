@@ -12,6 +12,7 @@ export function userRoutes(container: AppContainer) {
   router.use(requirePermission("user.role.assign"));
   router.post("/", validate({ body: createUserSchema }), asyncHandler(admin.create));
   router.patch("/:id", validate({ body: updateUserSchema }), asyncHandler(admin.update));
+  router.get("/:id/assignments", asyncHandler(admin.assignments));
   router.delete("/:id", asyncHandler(admin.delete));
   router.get("/", asyncHandler(admin.list));
   router.patch("/:id/role", validate({ body: updateRoleSchema }), asyncHandler(admin.updateRole));
