@@ -19,8 +19,8 @@ test("rates already stored on the quote stay when unchanged (old quotes are not 
   assert.equal(out.notes.freight.vndRate, 3900);
 });
 
-test("without a global rate only already stored rates survive", () => {
+test("without a global rate the staff-entered rate is kept", () => {
   const out = normalizeQuoteRates(quote(25000, 123), quote(25000, null), {}) as { orders: { rate: number }[]; notes: { freight: { vndRate: number | null } } };
   assert.equal(out.orders[0].rate, 25000);
-  assert.equal(out.notes.freight.vndRate, null);
+  assert.equal(out.notes.freight.vndRate, 123);
 });

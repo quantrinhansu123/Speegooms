@@ -19,7 +19,6 @@ import { resetCrm } from "@/features/crm/store";
 import { resetFulfillment } from "@/features/fulfillment/store";
 import { resetOps } from "@/features/operations/store";
 import { DataLanhRecipients } from "./data-lanh-recipients";
-import { ExchangeRateSettings } from "./exchange-rate-settings";
 import { KpiSettings } from "./kpi-settings";
 import { TargetsEditor } from "@/features/targets/targets-view";
 import { MarketingKpiSettingsView } from "./marketing-kpi-settings";
@@ -56,7 +55,6 @@ export function SettingsView() {
 
   return <>
     <PageHeader title="Cài đặt" description="Thông tin tài khoản, cấu hình KPI theo phòng ban và phạm vi truy cập theo vai trò." />
-    {user.role === "admin" && <div className="mb-6"><ExchangeRateSettings /></div>}
     {canManageKpis(user.role) && <div className="mb-6"><KpiSettings /></div>}
     {canManageFreightRates(user.role) && <div className="mb-6"><FreightRateSettingsView /></div>}
     {manageableTargetDepartments(user.role).length > 0 && canManageKpis(user.role) && (

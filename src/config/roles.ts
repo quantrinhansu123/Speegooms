@@ -153,6 +153,7 @@ function canAccessRole(role: Role, href: string): boolean {
   if (href === "/tai-khoan") return true;
   if (href === "/bao-cao-sale") return canViewSalesReport(role) || role === "ke-toan";
   if (href === "/giao-muc-tieu") return manageableTargetDepartments(role).length > 0;
+  if (href === "/ty-gia") return role === "admin";
   if (href === "/cai-dat" || href.startsWith("/cai-dat/")) return canManageKpis(role) || canManageFreightRates(role);
   if (["/reports", "/demo-guide", "/coa", "/khach-hang-dieu-phoi"].some((path) => href === path || href.startsWith(`${path}/`))) return role === "admin";
   if (TRACKING_HREF.test(href)) {

@@ -39,7 +39,7 @@ export function ExchangeRateSettings() {
   }
 
   return (
-    <SectionCard title="Cấu hình tỷ giá" description="Tỷ giá chung cho cả hệ thống (số VND cho 1 đơn vị ngoại tệ), chỉ Admin sửa. Nhân viên chỉ chọn loại tiền, hệ thống tự điền tỷ giá này. Cập nhật khi tỷ giá thay đổi.">
+    <SectionCard title="Cấu hình tỷ giá" description="Admin nhập hằng ngày tỷ giá (số VND cho 1 đơn vị ngoại tệ); tỷ giá này dùng chung cho cả hệ thống đến khi Admin cập nhật lại. Loại tiền nào chưa nhập thì nhân viên được nhập tạm.">
       {message && <InlineAlert tone={message.tone} className="mb-4">{message.text}</InlineAlert>}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

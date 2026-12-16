@@ -1290,13 +1290,14 @@ function PriceColumnPicker({
 /** Ô quy đổi VND cho báo giá ngoại tệ: chỉ để tổng hợp báo cáo theo VND, không in ra phiếu. */
 function VndRateInput({ id, currency, rate, disabled, onRate }: { id?: string; currency: string; rate: number | null | undefined; disabled?: boolean; onRate: (rate: number | null) => void }) {
   const inputId = id ?? `vnd-rate-${currency}`;
+  const locked = Boolean(useGlobalRates()[currency]);
   return (
     <label htmlFor={inputId} className="flex flex-wrap items-center gap-2 text-sm">
       <span className="font-medium">Quy đổi VND: 1 {currency} = <span className="text-destructive">*</span></span>
-      <MoneyInput id={inputId} className={cn("h-9 w-36", rate == null && "border-warning")} fractionDigits={4} value={rate ?? null} disabled={disabled} readOnly
+      <MoneyInput id={inputId} className={cn("h-9 w-36", rate == null && "border-warning")} fractionDigits={4} value={rate ?? null} disabled={disabled} readOnly={locked}
         required aria-label={`Tỷ giá quy đổi VND cho 1 ${currency}`} onValueChange={(value) => onRate(value != null && value > 0 ? value : null)} />
       <span className="text-muted-foreground">VND</span>
-      {rate == null && <span className="text-xs text-warning">Admin chưa cấu hình tỷ giá {currency}</span>}
+      {rate == null && !locked && <span className="text-xs text-warning">Admin chưa cấu hình tỷ giá {currency}, nhập tạm tỷ giá</span>}
     </label>
   );
 }

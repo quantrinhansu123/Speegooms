@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { Field } from "@/components/shared/form-fields";
 import { Input } from "@/components/ui/input";
-import { fetchVndPerUnit } from "@/lib/exchange-rate";
+import { fetchVndPerUnit, useGlobalRates } from "@/lib/exchange-rate";
 import { formatMoneyGrouped, formatMoneyInput, parseMoneyInput } from "@/lib/format";
 
 /** Tỷ giá VND đang nhập theo từng loại tiền (mã tiền → chữ trong ô). */
@@ -65,12 +65,13 @@ export function ContractVndRates({
   disabled?: boolean;
   hint?: string;
 }) {
+  const globalRates = useGlobalRates();
   if (codes.length === 0) return null;
   return (
     <section className="space-y-3 rounded-xl border p-4">
       <h3 className="font-medium">Tỷ giá quy đổi VND của hợp đồng</h3>
       <p className="text-xs text-muted-foreground">
-        {hint ?? "Dùng để quy tổng giá trị và số đã thu về VND. Lấy theo báo giá hoặc tỷ giá chung do Admin cấu hình, nhân viên không sửa."}
+        {hint ?? "Dùng để quy tổng giá trị và số đã thu về VND. Lấy theo báo giá hoặc tỷ giá chung do Admin cấu hình, Admin chưa cấu hình loại tiền nào thì nhân viên nhập tạm."}
       </p>
       <div className="grid gap-2 sm:grid-cols-3">
         {codes.map((code) => (
@@ -79,7 +80,7 @@ export function ContractVndRates({
               id={`contract-vnd-${code}`}
               inputMode="decimal"
               disabled={disabled}
-              readOnly
+              readOnly={Boolean(globalRates[code])}
               value={values[code] ?? ""}
               onChange={(event) => onChange(code, formatMoneyInput(event.target.value, 4))}
             />

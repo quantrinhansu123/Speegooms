@@ -2541,7 +2541,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const merged: Record<string, number> = { ...(stored ?? {}) };
     for (const [code, rate] of Object.entries(incoming ?? {})) {
       if (stored?.[code] === rate) continue;
-      const next = global[code] ?? stored?.[code];
+      const next = global[code] ?? rate; // chưa có tỷ giá chung: nhận số nhân viên nhập
       if (next != null) merged[code] = next;
       else delete merged[code];
     }

@@ -41,7 +41,7 @@ export function normalizeQuoteRates<T extends Pick<UpdateQuoteInput, "orders" | 
     if (code === "VND") return incoming ?? null;
     const global = rates[code];
     if (incoming != null && (incoming === global || stored.get(code)?.has(incoming))) return incoming;
-    return global ?? null;
+    return global ?? incoming ?? null; // Admin chưa nhập tỷ giá chung: giữ số nhân viên nhập
   };
   const main = patch.orders[0]?.currency || "VND";
   const orders = patch.orders.map((order) => ({

@@ -29,6 +29,7 @@ export const implementedRoutes: readonly string[] = [
   "/bao-cao-sale",
   "/giao-muc-tieu",
   "/cai-dat",
+  "/ty-gia",
   "/tai-khoan",
   "/reports",
   "/demo-guide",

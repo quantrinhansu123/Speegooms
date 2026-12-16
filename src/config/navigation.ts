@@ -18,6 +18,7 @@ import {
   BookOpen,
   Stamp,
   Target,
+  Coins,
 } from "lucide-react";
 import { hrmPages } from "@/config/hrm-pages";
 import type { NavGroup } from "@/types/navigation";
@@ -193,6 +194,7 @@ export const navigation: NavGroup[] = [
     label: "Hệ thống",
     items: [
       { title: "Cài đặt", href: "/cai-dat", icon: Settings2 },
+      { title: "Tỷ giá", href: "/ty-gia", icon: Coins },
     ],
   },
   {
