@@ -12,6 +12,9 @@ import { emptyDraft, leadConvertFieldIds, marketPresets, messFieldIds, MessFormD
 import { zodFieldErrors } from "@/lib/zod-errors";
 import type { MessageRecord } from "./types";
 
+/** Trưởng nhóm Sale (Võ Thị Kim Quyên): người nhận mặc định khi bấm "Bàn giao cho Sale". */
+const LEAD_HANDOVER_ID = "u-sale03";
+
 const marketOptions = marketPresets.map((market) => [market, market] as const);
 
 /**
@@ -48,7 +51,7 @@ export function LeadCreate({
     setDraft({ ...emptyDraft, receivedOn: todayInput(), saleName: user.name, brand: "SELF_SOURCED" });
   };
 
-  const save = async () => {
+  const save = async (handoverTo = "") => {
     if (!draft) return;
     /** Gom mọi lỗi (Zod + kiểm tra riêng) theo từng ô để báo đỏ cùng lúc, không dừng ở lỗi đầu tiên. */
     const errors: Record<string, string> = {};
@@ -108,7 +111,7 @@ export function LeadCreate({
     setDraft(null);
     setPending(false);
     // Mess đã lưu: nếu bước chuyển lỗi, mess vẫn nằm ở trang Mess để Sale bấm Chuyển lại.
-    await convert.convertWith(created, shippingMode, logisticsClass, "", details);
+    await convert.convertWith(created, shippingMode, logisticsClass, "", details, created.order, handoverTo);
     onDone();
   };
 
@@ -124,6 +127,7 @@ export function LeadCreate({
         fieldErrors={fieldErrors}
         pending={pending}
         onSave={() => void save()}
+        extraAction={<Button variant="secondary" disabled={pending} onClick={() => void save(LEAD_HANDOVER_ID)}>Bàn giao cho Sale</Button>}
         onClose={() => { if (!pending) setDraft(null); }}
         marketOptions={marketOptions}
         goodsOptions={[]}

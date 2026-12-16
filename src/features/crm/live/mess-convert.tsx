@@ -108,10 +108,11 @@ export function useMessConvert({
   };
 
   /** Trả về true khi mess đã chuyển thành khách tiềm năng. */
-  const convertWith = (row: MessageRecord, mode: Mode, logisticsClass: ShipClass, errorPrefix = "", details = detailsFrom(row), order: QuoteOrder | null = row.order): Promise<boolean> => {
+  const convertWith = (row: MessageRecord, mode: Mode, logisticsClass: ShipClass, errorPrefix = "", details = detailsFrom(row), order: QuoteOrder | null = row.order, handoverTo = ""): Promise<boolean> => {
+    const assignee = handoverTo || handlerId;
     const parsed = convertMessageSchema.safeParse({
       ...details, images: [],
-      handlerId: handlerId || undefined,
+      handlerId: assignee || undefined,
       // Nguồn lấy theo mess; chỉ gửi khi mess chưa có nguồn.
       brand: details.brand || undefined,
       // Đơn Sourcing không nhập Số lượng ở bước chuyển (số lượng nằm trên từng dòng hàng).
@@ -139,7 +140,7 @@ export function useMessConvert({
       body: JSON.stringify(parsed.data),
     })
       .then((converted) => {
-        if (handlerId && handlerId !== user.id) {
+        if (assignee && assignee !== user.id) {
           setConverting(null);
           setNotice("Đã chuyển thành khách tiềm năng và bàn giao cho Sale nhận tiếp tục xử lý.");
           load();

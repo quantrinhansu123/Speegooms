@@ -177,6 +177,7 @@ export function MessFormDialog({
   formError,
   pending,
   onSave,
+  extraAction,
   onClose,
   marketOptions,
   goodsOptions,
@@ -191,6 +192,8 @@ export function MessFormDialog({
   formError?: string;
   pending: boolean;
   onSave: () => void;
+  /** Nút thêm cạnh Hủy/Tạo (vd. "Bàn giao cho Sale"). */
+  extraAction?: React.ReactNode;
   onClose: () => void;
   marketOptions: ReadonlyArray<readonly [string, string]>;
   goodsOptions: string[];
@@ -364,6 +367,7 @@ export function MessFormDialog({
           )}
           <DialogFooter>
             <Button variant="outline" onClick={onClose}>Hủy</Button>
+            {extraAction}
             <Button disabled={pending} onClick={onSave}>{pending ? "Đang lưu…" : submitLabel}</Button>
           </DialogFooter>
         </DialogContent>
