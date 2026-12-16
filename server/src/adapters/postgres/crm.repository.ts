@@ -1265,10 +1265,9 @@ function applyAccounting(base: ContractRecord, source: Record<string, unknown> |
 
 function projectContract(row: ContractRow, view: ContractView): ContractRecord {
   const live = toContract(row);
-  if (!row.quote_id) {
-    const costs = directContractCostsSchema.safeParse(jsonObject(row.amounts_body)?.directCosts);
-    if (costs.success) live.directCosts = costs.data;
-  }
+  // Giá gốc Vận hành nhập tay: hợp đồng có báo giá cũng được ghi đè, nên luôn trả lại phần đã lưu.
+  const costs = directContractCostsSchema.safeParse(jsonObject(row.amounts_body)?.directCosts);
+  if (costs.success) live.directCosts = costs.data;
   const sentToOps = jsonObject(row.sent_ops_body);
   const sentToAccounting = jsonObject(row.sent_accounting_body);
   // Trạng thái/số tiền/ảnh kế toán luôn lấy bản live để Sale/VH thấy đủ điều kiện đi hàng, giục TT...
@@ -1277,6 +1276,7 @@ function projectContract(row: ContractRow, view: ContractView): ContractRecord {
     const projected = applyCommercial(live, sentToOps);
     return {
       ...projected,
+      signedOn: live.signedOn,
       // Tiền/bill và trạng thái kế toán lấy bản live để cột giục TT / đủ điều kiện khớp thực tế.
       paidAmount: live.paidAmount,
       payments: live.payments,
@@ -1295,6 +1295,7 @@ function projectContract(row: ContractRow, view: ContractView): ContractRecord {
   const received = sentToAccounting ? applyOpsDetails(applyCommercial(live, sentToAccounting), sentToAccounting) : live;
   return {
     ...received,
+    signedOn: live.signedOn,
     payments: live.payments,
     paidAmount: live.paidAmount,
     balance: live.balance,

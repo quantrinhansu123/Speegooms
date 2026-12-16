@@ -11,7 +11,10 @@ export function crmPath(path: string, lane: CrmLane): string {
 
 export function useCrmLane(fixed?: CrmLane) {
   const user = useSession();
-  const roleLane = user.role === "sale-vn" ? "vn" : (user.role === "sale-global" || user.role === "sale-global-lead") ? "global" : null;
+  const roles = [user.role, ...(user.extraRoles ?? [])];
+  const vn = roles.includes("sale-vn");
+  const global = roles.includes("sale-global") || roles.includes("sale-global-lead");
+  const roleLane = vn && !global ? "vn" : global && !vn ? "global" : null;
   const locked = fixed ?? roleLane;
   const [picked, setPicked] = useState<CrmLane>(locked ?? "vn");
   const storageKey = `speego:crm-lane:${user.id}`;

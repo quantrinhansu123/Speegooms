@@ -1,4 +1,4 @@
-import type { CrmLane, PublicUser, QuoteDesk, Role } from "@speego/shared";
+import { expandExtraRole, type CrmLane, type PublicUser, type QuoteDesk, type Role } from "@speego/shared";
 import type { Request, Response } from "express";
 import { readPagination } from "../lib/pagination";
 import { can, type Permission } from "../config/permissions";
@@ -48,10 +48,18 @@ function assertImport(req: Request, kind: keyof typeof importPermissions) {
   if (!role || !can(role, importPermissions[kind])) throw new AppError(403, "FORBIDDEN", "Bạn không có quyền thực hiện");
 }
 
+/** Tuyến Sale bị giới hạn theo vai trò chính + vai trò kiêm nhiệm; kiêm cả hai tuyến thì không bị giới hạn. */
+function lockedLane(req: Request): CrmLane | null {
+  if (!req.user) return null;
+  const roles = [req.user.role, ...(req.user.extraRoles ?? []).map(expandExtraRole)];
+  const vn = roles.includes("sale-vn");
+  const global = roles.includes("sale-global") || roles.includes("sale-global-lead");
+  return vn && !global ? "vn" : global && !vn ? "global" : null;
+}
+
 function importLanes(req: Request): CrmLane[] {
-  const role = req.user?.role;
-  if (role === "sale-vn") return ["vn"];
-  if (role === "sale-global" || role === "sale-global-lead") return ["global"];
+  const locked = lockedLane(req);
+  if (locked) return [locked];
   const raw = req.query.lane;
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (value === "vn" || value === "global") return [value];
@@ -64,9 +72,9 @@ function laneOf(req: Request): CrmLane {
   if (value !== "vn" && value !== "global") {
     throw new AppError(400, "VALIDATION_ERROR", "Chọn tuyến Việt Nam hoặc Global");
   }
-  const role = req.user?.role;
-  if (role === "sale-vn" && value !== "vn") throw new AppError(403, "FORBIDDEN", "Sale Việt Nam chỉ thao tác tuyến Việt Nam");
-  if ((role === "sale-global" || role === "sale-global-lead") && value !== "global") throw new AppError(403, "FORBIDDEN", "Sale Global chỉ thao tác tuyến Global");
+  const locked = lockedLane(req);
+  if (locked === "vn" && value !== "vn") throw new AppError(403, "FORBIDDEN", "Sale Việt Nam chỉ thao tác tuyến Việt Nam");
+  if (locked === "global" && value !== "global") throw new AppError(403, "FORBIDDEN", "Sale Global chỉ thao tác tuyến Global");
   return value;
 }
 

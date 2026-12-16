@@ -158,7 +158,7 @@ test("sent contracts keep the commercial and shipping snapshot together with cur
     assert.equal(contract.saleName, snapshot.saleName);
     assert.equal(contract.shipTo, snapshot.shipTo);
     assert.equal(contract.quantity, snapshot.quantity);
-    assert.equal(contract.signedOn, snapshot.signedOn);
+    assert.equal(contract.signedOn, raw.signed_on); // ngày ký luôn theo bản live
     assert.equal(contract.tracking, snapshot.tracking);
     assert.equal(contract.note1, snapshot.note1);
     assert.equal(contract.paidAmount, 300);
