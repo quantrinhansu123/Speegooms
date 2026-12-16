@@ -16,6 +16,7 @@ import { ApiError, api } from "@/lib/api";
 import { usePolling } from "@/lib/use-polling";
 import { formatDate } from "@/lib/format";
 import type { Role } from "@/types/role";
+import { hasAnyRole } from "@/config/roles";
 import { useExcelImport } from "./excel-import";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
 import { MultiCombobox } from "@/components/shared/multi-combobox";
@@ -35,8 +36,8 @@ const convertRoles: Role[] = ["admin", "sale-vn", "sale-global", "sale-global-le
 export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane(fixedLane);
-  const canWrite = writeRoles.includes(user.role);
-  const canConvert = convertRoles.includes(user.role);
+  const canWrite = hasAnyRole(user, writeRoles);
+  const canConvert = hasAnyRole(user, convertRoles);
   const loadVersion = useRef(0);
   const loadedListPath = useRef<string | null>(null);
   const [listLoading, setListLoading] = useState(true);

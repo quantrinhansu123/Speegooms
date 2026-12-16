@@ -177,3 +177,8 @@ export function navigationForRole(role: RoleSubject): NavGroup[] {
     }))
     .filter((g) => g.items.length > 0);
 }
+
+/** Người dùng có vai trò chính hoặc vai trò kiêm nhiệm nằm trong danh sách. */
+export function hasAnyRole(user: { role: Role; extraRoles?: readonly string[] }, roles: readonly Role[]): boolean {
+  return roles.includes(user.role) || (user.extraRoles ?? []).some((role) => (roles as readonly string[]).includes(role));
+}

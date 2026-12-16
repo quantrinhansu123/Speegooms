@@ -20,6 +20,7 @@ import { useNotificationRefresh } from "@/features/notifications/notifications-c
 import { FOCUS_ROW_CLASS, useFocusRow } from "@/features/notifications/use-focus-row";
 import { CrmHandoverField } from "./crm-handover-field";
 import type { Role } from "@/types/role";
+import { hasAnyRole } from "@/config/roles";
 import { useExcelImport } from "./excel-import";
 import { LeadCreate } from "./lead-create";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
@@ -140,7 +141,7 @@ function draftFrom(row: PotentialRecord): Draft {
 export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane(fixedLane);
-  const canWrite = writeRoles.includes(user.role);
+  const canWrite = hasAnyRole(user, writeRoles);
   const loadVersion = useRef(0);
   const loadedListPath = useRef<string | null>(null);
   const [listLoading, setListLoading] = useState(true);
