@@ -35,12 +35,11 @@ jobs:
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
-          # ponytail: ssh-keyscan là TOFU; ghim host key vào secret nếu cần chặt hơn
-          # thử lại vì đường mạng từ GitHub tới VPS thỉnh thoảng rớt
-          for i in 1 2 3 4 5; do ssh-keyscan -T 10 -H "$HOST" >> ~/.ssh/known_hosts && [ -s ~/.ssh/known_hosts ] && break; sleep 10; done
-          SSH="ssh -i ~/.ssh/id -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 $USER_@$HOST"
+          # Ghim host key (công khai) thay vì ssh-keyscan: keyscan mở nhiều kết nối liên tiếp và đường tới VPS hay chặn IP runner sau đó
+          echo "$HOST ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDw3w8OENd3rh8xIan0rPYA1IhRNviDfvjEfUKsoDmTg" > ~/.ssh/known_hosts
+          SSH="ssh -i ~/.ssh/id -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 $USER_@$HOST"
           # tải code và khởi động lại đều chạy lại được nên thử lại khi mạng rớt
-          retry() { for i in 1 2 3 4 5; do "$@" && return 0; echo "thử lại lần $i"; sleep 15; done; return 1; }
+          retry() { for i in 1 2 3 4 5 6; do "$@" && return 0; echo "thử lại lần $i"; sleep 30; done; return 1; }
           upload() { git archive HEAD | $SSH 'cd /opt/speego && tar x --warning=no-timestamp'; }
           retry upload
           retry $SSH 'cd /opt/speego && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build && docker image prune -f'
