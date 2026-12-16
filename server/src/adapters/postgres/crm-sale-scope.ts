@@ -1,3 +1,4 @@
+import { expandExtraRole } from "@speego/shared";
 import { crmActor } from "../../lib/crm-actor";
 
 type QuoteTables = { potential: string; sourcing: string; logistics: string };
@@ -17,9 +18,16 @@ export const crmTables = {
   },
 } as const;
 
+/** Vai trò chính xem được dữ liệu toàn tuyến: kiêm thêm Sale cũng không bị thu hẹp. */
+const broadRoles = new Set<string>(["admin", "ban-gd", "van-hanh", "sourcing", "logistics", "sale-global-lead"]);
+
 export function saleOwnerId(): string | undefined {
   const actor = crmActor.getStore();
-  return actor?.role === "sale-vn" || actor?.role === "sale-global" ? actor.id : undefined;
+  if (!actor) return undefined;
+  if (actor.role === "sale-vn" || actor.role === "sale-global") return actor.id;
+  // Vai trò chính không xem toàn bộ (vd. Marketing) mà kiêm Sale thì chỉ xem dữ liệu của mình.
+  if (broadRoles.has(actor.role)) return undefined;
+  return (actor.extraRoles ?? []).map(expandExtraRole).some((role) => role === "sale-vn" || role === "sale-global") ? actor.id : undefined;
 }
 
 export function leadOwnerSql(alias: string): string {
