@@ -66,13 +66,14 @@ function importLanes(req: Request): CrmLane[] {
   return ["vn", "global"];
 }
 
-function laneOf(req: Request): CrmLane {
+/** `anyLane`: bỏ giới hạn tuyến của Sale (dùng khi tạo mess: tạo cho tuyến nào cũng được). */
+function laneOf(req: Request, anyLane = false): CrmLane {
   const raw = req.query.lane;
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (value !== "vn" && value !== "global") {
     throw new AppError(400, "VALIDATION_ERROR", "Chọn tuyến Việt Nam hoặc Global");
   }
-  const locked = lockedLane(req);
+  const locked = anyLane ? null : lockedLane(req);
   if (locked === "vn" && value !== "vn") throw new AppError(403, "FORBIDDEN", "Sale Việt Nam chỉ thao tác tuyến Việt Nam");
   if (locked === "global" && value !== "global") throw new AppError(403, "FORBIDDEN", "Sale Global chỉ thao tác tuyến Global");
   return value;
@@ -121,7 +122,7 @@ export class CrmController {
   };
 
   createMessage = async (req: Request, res: Response) => {
-    res.status(201).json({ message: await this.crm.createMessage(laneOf(req), req.body, roleOf(req), actorOf(req).id) });
+    res.status(201).json({ message: await this.crm.createMessage(laneOf(req, true), req.body, roleOf(req), actorOf(req).id) });
   };
 
   updateMessageProcessing = async (req: Request, res: Response) => {
