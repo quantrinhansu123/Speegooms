@@ -181,6 +181,7 @@ function FreightCostEditor({
   const usesKg = freight.basis === "kg" || freight.basis === "both";
   const usesCbm = freight.basis === "cbm" || freight.basis === "both";
   const freightCurrency = freight.currency || resolvedFreightCurrency(notes, order?.currency || "VND");
+  const freightRateLocked = Boolean(useGlobalRates()[freightCurrency]);
   const write = (next: QuoteNotes["freight"]) => {
     const shown = next.totalManual ? next.total : quoteFreightTotal(next, chargeableKg, chargeableCbm) ?? next.total;
     setNotes({
@@ -205,9 +206,9 @@ function FreightCostEditor({
         <Field label="Loại tiền cước" htmlFor={fieldId("freight-currency")}>
           <FeeCurrencySelect id={fieldId("freight-currency")} value={freight.currency || resolvedFreightCurrency(notes, order?.currency || "VND")} disabled={!canEdit} onChange={(currency) => setNotes(withFreightCurrency(notes, order, currency))} />
         </Field>
-        {freightCurrency !== "VND" && <Field label={`Quy đổi VND: 1 ${freightCurrency} = ? VND`} htmlFor={fieldId("freight-vnd-rate")} required hint="Tỷ giá chung do Admin cấu hình, hệ thống tự điền. Không in ra phiếu">
-          <MoneyInput id={fieldId("freight-vnd-rate")} className={cn(freight.vndRate == null && "border-warning")} fractionDigits={4} value={freight.vndRate ?? null} disabled={!canEdit} readOnly
-            required aria-label={`Tỷ giá quy đổi VND cho 1 ${freightCurrency}`} onValueChange={(vndRate) => setNotes({ ...notes, freight: { ...freight, vndRate: vndRate != null && vndRate > 0 ? vndRate : null } })} />
+        {freightCurrency !== "VND" && <Field label={`Quy đổi VND: 1 ${freightCurrency} = ? VND`} htmlFor={fieldId("freight-vnd-rate")} hint="Tự điền theo tỷ giá chung của Admin; chưa có thì nhập tạm. Không in ra phiếu">
+          <MoneyInput id={fieldId("freight-vnd-rate")} className={cn(freight.vndRate == null && "border-warning")} fractionDigits={4} value={freight.vndRate ?? null} disabled={!canEdit} readOnly={freightRateLocked}
+            aria-label={`Tỷ giá quy đổi VND cho 1 ${freightCurrency}`} onValueChange={(vndRate) => setNotes({ ...notes, freight: { ...freight, vndRate: vndRate != null && vndRate > 0 ? vndRate : null } })} />
         </Field>}
         {usesKg && <Field label="Giá cước / kg" htmlFor={fieldId("freight-rate")}>
           <MoneyInput id={fieldId("freight-rate")} fractionDigits={3} value={freight.rate} disabled={!canEdit} onValueChange={(rate) => write({ ...freight, rate })} aria-label="Giá cước / kg" />
@@ -1293,9 +1294,9 @@ function VndRateInput({ id, currency, rate, disabled, onRate }: { id?: string; c
   const locked = Boolean(useGlobalRates()[currency]);
   return (
     <label htmlFor={inputId} className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="font-medium">Quy đổi VND: 1 {currency} = <span className="text-destructive">*</span></span>
+      <span className="font-medium">Quy đổi VND: 1 {currency} =</span>
       <MoneyInput id={inputId} className={cn("h-9 w-36", rate == null && "border-warning")} fractionDigits={4} value={rate ?? null} disabled={disabled} readOnly={locked}
-        required aria-label={`Tỷ giá quy đổi VND cho 1 ${currency}`} onValueChange={(value) => onRate(value != null && value > 0 ? value : null)} />
+        aria-label={`Tỷ giá quy đổi VND cho 1 ${currency}`} onValueChange={(value) => onRate(value != null && value > 0 ? value : null)} />
       <span className="text-muted-foreground">VND</span>
       {rate == null && !locked && <span className="text-xs text-warning">Admin chưa cấu hình tỷ giá {currency}, nhập tạm tỷ giá</span>}
     </label>
