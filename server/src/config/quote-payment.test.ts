@@ -29,49 +29,19 @@ test("negative logistics fee (discount) reduces the total instead of invalidatin
   assert.equal(total.amount, 100 + 20 - 5.5 - 1000);
 });
 
-test("VND conversion is required for foreign-currency drafts on both desks", () => {
+test("missing VND conversion rate never blocks a foreign-currency draft", () => {
   const input = draft();
   for (const desk of ["sourcing", "logistics"] as const) {
-    assert.match(quoteVndRateError(input, desk)!, /AUD/);
+    assert.equal(quoteVndRateError(input, desk), null);
     input.orders[0].rate = 16000;
-    if (desk === "logistics") {
-      assert.match(quoteVndRateError(input, desk)!, /AUD/);
-      input.notes.freight.vndRate = 16000;
-    }
+    input.notes.freight.vndRate = 16000;
     assert.equal(quoteVndRateError(input, desk), null);
     input.orders[0].rate = null;
     input.notes.freight.vndRate = null;
   }
-  // A previous sent snapshot cannot supply a missing rate in the new draft.
-  const withSnapshot = { ...input, sentQuote: { order: { ...input.orders[0], rate: 16000 }, notes: input.notes } };
-  assert.match(quoteVndRateError(withSnapshot, "sourcing")!, /AUD/);
-  assert.match(quoteVndRateError(withSnapshot, "logistics")!, /AUD/);
-  input.orders[0].currency = "VND";
-  assert.equal(quoteVndRateError(input, "sourcing"), null);
-  input.notes.freight.currency = "VND";
-  input.notes.logisticsFees = [];
-  assert.equal(quoteVndRateError(input, "logistics"), null);
-  input.notes.freight.currency = "USD";
-  assert.match(quoteVndRateError(input, "logistics")!, /USD/);
-  input.notes.freight.total = null;
-  assert.match(quoteVndRateError(input, "logistics")!, /USD/);
-  for (const rate of [0, -1, Infinity, NaN]) {
-    input.notes.freight.vndRate = rate;
-    assert.match(quoteVndRateError(input, "logistics")!, /USD/);
-  }
-  input.notes.freight.vndRate = 25000;
-  assert.equal(quoteVndRateError(input, "logistics"), null);
-  input.notes.fcl = { to: "", pol: "", pod: "", etd: "", weight: "", volume: "", commodity: "", stuffingDate: "", charges: [], notes: "" };
-  const fcl = { ...input, shippingMode: "SEA" as const, logisticsClass: "FCL" };
-  input.notes.freight.vndRate = null;
-  assert.match(quoteVndRateError(fcl, "logistics")!, /AUD/);
-  input.notes.freight.vndRate = 16000;
-  assert.equal(quoteVndRateError(fcl, "logistics"), null);
-  input.orders.push({ ...input.orders[0], currency: "USD", selected: false });
-  assert.match(quoteVndRateError(input, "sourcing")!, /USD/);
 });
 
-test("API rejects saving and sending without VND rates but permits Sale content edits", async () => {
+test("API saves and sends foreign-currency quotes without VND rates", async () => {
   for (const desk of ["sourcing", "logistics"] as const) {
     const input = draft();
     input.notes.validityDays = 7;
@@ -83,16 +53,9 @@ test("API rejects saving and sending without VND rates but permits Sale content 
       updateQuote: async () => { saves++; return current; },
       sendQuote: async () => { sends++; return current; },
     } as unknown as CrmRepository);
-    await assert.rejects(service.updateQuote("vn", desk, "quote", input, { contentOnly: false, role: "admin" }), /tỷ giá quy đổi VND/);
-    await assert.rejects(service.sendQuote("vn", desk, "quote", input, { role: "admin" } as PublicUser), /tỷ giá quy đổi VND/);
-    assert.equal(saves, 0);
-    assert.equal(sends, 0);
-    await service.updateQuote("vn", desk, "quote", input, { contentOnly: true, role: "sale-vn" });
-    input.orders[0].rate = 16000;
-    input.notes.freight.vndRate = 16000;
     await service.updateQuote("vn", desk, "quote", input, { contentOnly: false, role: "admin" });
     await service.sendQuote("vn", desk, "quote", input, { role: "admin" } as PublicUser);
-    assert.equal(saves, 2);
+    assert.equal(saves, 1);
     assert.equal(sends, 1);
   }
 });

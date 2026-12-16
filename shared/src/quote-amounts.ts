@@ -149,12 +149,8 @@ export function quoteVndRateError(sheet: Omit<QuoteAmountSource, "sentQuote">, d
       if (!fee || fee.rate == null || fee.weightKg == null || quoteMoneyValue(fee.value) == null) return "Nhập đủ đơn giá, cân nặng và tổng tiền cước cho mặt hàng " + stt;
     }
   }
-  const amounts = desk === "sourcing"
-    ? sheet.orders.map(order => ({ currency: order.currency, rate: order.rate }))
-    : [{ currency: logisticsCurrency, rate: sheet.notes.freight.vndRate },
-      ...sheet.notes.logisticsFees.filter(fee => sheet.notes.freight.basis === "item" && fee.value.trim()).map(fee => ({ currency: fee.currency || logisticsCurrency, rate: fee.vndRate !== undefined ? fee.vndRate : (fee.currency || logisticsCurrency) === logisticsCurrency ? sheet.notes.freight.vndRate : null }))];
-  const missing = amounts.find(({ currency, rate }) => currency !== "VND" && (rate == null || !Number.isFinite(rate) || rate <= 0));
-  return missing ? `Nhập tỷ giá quy đổi VND lớn hơn 0 cho 1 ${missing.currency}` : null;
+  // Thiếu tỷ giá quy đổi VND không chặn lưu/gửi: tổng VND chỉ hiện khi đã có tỷ giá.
+  return null;
 }
 
 /** Ô trên báo giá còn trống khiến chưa quy được số tiền này về VND. */

@@ -29,7 +29,7 @@ test("per-item freight converts each currency and ignores the previous aggregate
 test("missing rates, costs, or item rows cannot produce misleading financials", () => {
   const sheet = draft();
   sheet.notes.logisticsFees[1].vndRate = null;
-  assert.match(quoteVndRateError(sheet, "logistics")!, /CNY/);
+  assert.equal(quoteVndRateError(sheet, "logistics"), null); // thiếu tỷ giá không chặn lưu
   assert.equal(quoteVndAmount(sheet, "logistics").vnd, null);
   sheet.notes.logisticsFees[1].vndRate = 3500;
   sheet.notes.logisticsFees[1].originalPrice = null;
