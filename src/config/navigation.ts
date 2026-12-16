@@ -185,13 +185,13 @@ export const navigation: NavGroup[] = [
         icon: UserCog,
         children: hrmPages.map(({ title, slug }) => ({ title, href: `/hcns/${slug}` })),
       },
-      { title: "Đào tạo", href: "/dao-tao", icon: GraduationCap, children: [
-        { title: "Chương trình đào tạo", href: "/dao-tao/chuong-trinh" },
-        { title: "Tài liệu đào tạo", href: "/dao-tao/tai-lieu" },
-      ] },
       { title: "Pháp chế", href: "/phap-che", icon: FileCheck2, children: [
         { title: "Hồ sơ cần rà soát", href: "/phap-che" },
         { title: "Yêu cầu ý kiến pháp lý", href: "/phap-che/yeu-cau" },
+      ] },
+      { title: "Đào tạo", href: "/dao-tao", icon: GraduationCap, children: [
+        { title: "Chương trình đào tạo", href: "/dao-tao/chuong-trinh" },
+        { title: "Tài liệu đào tạo", href: "/dao-tao/tai-lieu" },
       ] },
     ],
   },
