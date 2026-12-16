@@ -38,8 +38,11 @@ jobs:
           # ponytail: ssh-keyscan là TOFU; ghim host key vào secret nếu cần chặt hơn
           # thử lại vì đường mạng từ GitHub tới VPS thỉnh thoảng rớt
           for i in 1 2 3 4 5; do ssh-keyscan -T 10 -H "$HOST" >> ~/.ssh/known_hosts && [ -s ~/.ssh/known_hosts ] && break; sleep 10; done
-          SSH="ssh -i ~/.ssh/id $USER_@$HOST"
-          git archive HEAD | $SSH 'cd /opt/speego && tar x --warning=no-timestamp'
-          $SSH 'cd /opt/speego && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build && docker image prune -f'
+          SSH="ssh -i ~/.ssh/id -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 $USER_@$HOST"
+          # tải code và khởi động lại đều chạy lại được nên thử lại khi mạng rớt
+          retry() { for i in 1 2 3 4 5; do "$@" && return 0; echo "thử lại lần $i"; sleep 15; done; return 1; }
+          upload() { git archive HEAD | $SSH 'cd /opt/speego && tar x --warning=no-timestamp'; }
+          retry upload
+          retry $SSH 'cd /opt/speego && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build && docker image prune -f'
           # kiểm tra trong VPS (Cloudflare có thể chặn curl từ IP của GitHub)
           $SSH 'for i in $(seq 1 30); do docker exec speego-api-1 node -e "fetch(\"http://127.0.0.1:4000/api/health\").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && exit 0; sleep 5; done; docker compose -f /opt/speego/docker-compose.yml -f /opt/speego/docker-compose.prod.yml logs --tail 50 api; exit 1'
