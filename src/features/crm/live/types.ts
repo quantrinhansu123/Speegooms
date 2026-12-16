@@ -70,7 +70,19 @@ export interface PotentialRecord extends CrmHandler {
   createdAt: string;
 }
 
-export const brandOptions = [
+/** Nguồn khi tạo khách tiềm năng mới (không từ Mess). */
+export const leadCreateBrandOptions = [
+  ["FACEBOOK_PERSONAL", "Facebook cá nhân", "bg-[#dbeafe] text-[#1e40af]"],
+  ["FANPAGE_ORGANIC", "Fanpage Organic", "bg-[#e0e7ff] text-[#3730a3]"],
+  ["TIKTOK", "TikTok", "bg-[#f1f5f9] text-[#0f172a]"],
+  ["INSTAGRAM", "Instagram", "bg-[#fce7f3] text-[#9d174d]"],
+  ["FACEBOOK_GROUP", "Facebook Group", "bg-[#cffafe] text-[#155e75]"],
+  ["SELF_SOURCED", "Tự tìm kiếm", "bg-[#f1f5f9] text-[#334155]"],
+  ["OTHER", "Khác", "bg-[#f1f5f9] text-[#475569]"],
+] as const;
+
+/** Nguồn của Mess (không gồm các kênh của khách tiềm năng mới). */
+export const messBrandOptions = [
   ["SPEEGO_NAIL", "SPEEGO NAIL", "bg-[#fde2e4] text-[#9f1239]"],
   ["SPEEGO_US", "SPEEGO US", "bg-[#fef3c7] text-[#92400e]"],
   ["SPEEGO_CA", "SPEEGO CA", "bg-[#dbeafe] text-[#1e3a8a]"],
@@ -82,8 +94,8 @@ export const brandOptions = [
   ["SELF_SOURCED", "Tự tìm", "bg-[#f1f5f9] text-[#334155]"],
 ] as const;
 
-/** Tạo thẳng khách tiềm năng (không từ Mess) luôn là khách tự tìm. */
-export const leadCreateBrandOptions = brandOptions.filter(([value]) => value === "SELF_SOURCED");
+/** Mọi nguồn để hiển thị nhãn và sửa khách tiềm năng. */
+export const brandOptions = [...messBrandOptions, ...leadCreateBrandOptions.filter(([value]) => value !== "SELF_SOURCED")] as const;
 
 export const demandOptions = [
   ["SHIPPING", "Vận chuyển"],

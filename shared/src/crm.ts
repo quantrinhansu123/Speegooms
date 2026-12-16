@@ -53,6 +53,12 @@ export const leadBrandSchema = z.enum([
   "SOURCING",
   "LOGISTICS",
   "SELF_SOURCED",
+  "FACEBOOK_PERSONAL",
+  "FANPAGE_ORGANIC",
+  "TIKTOK",
+  "INSTAGRAM",
+  "FACEBOOK_GROUP",
+  "OTHER",
 ]);
 export const messageDemandSchema = z.enum(["SHIPPING", "SOURCING"]);
 export const messageClassificationSchema = z.enum(["HOT", "WARM", "COLD", "DEAD"]);

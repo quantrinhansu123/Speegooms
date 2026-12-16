@@ -1,0 +1,7 @@
+-- Nguồn khi tạo khách tiềm năng: các kênh marketing (Tự tìm kiếm dùng lại SELF_SOURCED, Khác dùng OTHER).
+ALTER TYPE crm.lead_brand ADD VALUE IF NOT EXISTS 'FACEBOOK_PERSONAL';
+ALTER TYPE crm.lead_brand ADD VALUE IF NOT EXISTS 'FANPAGE_ORGANIC';
+ALTER TYPE crm.lead_brand ADD VALUE IF NOT EXISTS 'TIKTOK';
+ALTER TYPE crm.lead_brand ADD VALUE IF NOT EXISTS 'INSTAGRAM';
+ALTER TYPE crm.lead_brand ADD VALUE IF NOT EXISTS 'FACEBOOK_GROUP';
+ALTER TYPE crm.lead_brand ADD VALUE IF NOT EXISTS 'OTHER';

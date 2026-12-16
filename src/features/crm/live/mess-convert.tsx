@@ -14,7 +14,7 @@ import { orderSummary } from "./order-summary";
 import { PhoneInput } from "./phone-input";
 import { crmPath } from "./lane";
 import { MessOrderDialog, QuoteEditor, quoteFieldsFromPotential } from "./quote-editor";
-import { brandOptions, careChannelOptions, customerTypeOptions, type MessageRecord, type QuoteRecord } from "./types";
+import { messBrandOptions as brandOptions, careChannelOptions, customerTypeOptions, type MessageRecord, type QuoteRecord } from "./types";
 import { zodFieldErrors } from "@/lib/zod-errors";
 import { useSession } from "@/features/auth/session-provider";
 import { CrmHandoverField } from "./crm-handover-field";
