@@ -128,8 +128,8 @@ export type RoleSubject = Role | { role: Role; department?: string; extraRoles?:
  */
 type Grant = Role | "sale-my" | "ke-toan-my";
 const usModules: Record<"sale-my" | "ke-toan-my", string[]> = {
-  "sale-my": ["/dashboard", "/sale-my", "/theo-doi-bao-gia/global", "/de-xuat"],
-  "ke-toan-my": ["/dashboard", "/ke-toan-my", "/de-xuat"],
+  "sale-my": ["/dashboard", "/dao-tao", "/sale-my", "/theo-doi-bao-gia/global", "/de-xuat"],
+  "ke-toan-my": ["/dashboard", "/dao-tao", "/ke-toan-my", "/de-xuat"],
 };
 const inUs = (department?: string) => /mỹ/i.test((department ?? "").normalize("NFC"));
 
@@ -150,7 +150,7 @@ function canAccessRole(role: Role, href: string): boolean {
   if (href === "/sale-my" || href.startsWith("/sale-my/")) {
     return canAccessRole(role, `/sale-global${href.slice("/sale-my".length)}`);
   }
-  if (href === "/tai-khoan") return true;
+  if (href === "/tai-khoan" || href === "/dao-tao" || href.startsWith("/dao-tao/")) return true;
   if (href === "/bao-cao-sale") return canViewSalesReport(role) || role === "ke-toan";
   if (href === "/giao-muc-tieu") return manageableTargetDepartments(role).length > 0;
   if (href === "/ty-gia") return role === "admin";

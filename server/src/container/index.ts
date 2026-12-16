@@ -9,6 +9,7 @@ import { KpiController } from "../controllers/kpi.controller";
 import { PostgresKpiRepository } from "../adapters/postgres/kpi.repository";
 import { PostgresSalesReportRepository } from "../adapters/postgres/sales-report.repository";
 import { SalesReportController } from "../controllers/sales-report.controller";
+import { PostgresTrainingRepository } from "../adapters/postgres/training.repository";
 import { PostgresExchangeRatesRepository } from "../adapters/postgres/exchange-rates.repository";
 import { PostgresTargetsRepository } from "../adapters/postgres/targets.repository";
 import { TargetsController } from "../controllers/targets.controller";
@@ -61,6 +62,7 @@ export interface AppContainer {
   targetsController: TargetsController;
   env: Env;
   exchangeRates: PostgresExchangeRatesRepository | null;
+  training: PostgresTrainingRepository | null;
   authController: AuthController;
   healthController: HealthController;
   securityController: SecurityController;
@@ -88,6 +90,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
   const kpis = pool ? new PostgresKpiRepository(pool) : null;
   const targets = pool ? new PostgresTargetsRepository(pool) : null;
   const exchangeRates = pool ? new PostgresExchangeRatesRepository(pool) : null;
+  const training = pool ? new PostgresTrainingRepository(pool) : null;
   const cloudinary = cloudinaryConfigFromParts({
     cloudName: env.CLOUDINARY_CLOUD_NAME,
     apiKey: env.CLOUDINARY_API_KEY,
@@ -110,6 +113,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     targetsController: new TargetsController(targets),
     env,
     exchangeRates,
+    training,
     wpAccounts,
     customerFeedback: new CustomerFeedbackService(pool ? new CustomerFeedbackRepository(pool) : null, crmService, notificationService),
     authController: new AuthController(auth, cookies),

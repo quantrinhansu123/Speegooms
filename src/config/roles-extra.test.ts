@@ -19,7 +19,7 @@ test("Mỹ-only accounts see only the Mỹ sections", () => {
   for (const href of ["/sale-my", "/sale-my/mess", "/ke-toan-my", "/ke-toan-my/chuyen-tien", "/dashboard", "/de-xuat"]) assert.equal(canAccess(hoLong, href), true, href);
   for (const href of ["/sale-global", "/ke-toan", "/van-hanh/sourcing-bao-gia", "/marketing/phan-hoi", "/bao-cao-sale", "/crm", "/khieu-nai"]) assert.equal(canAccess(hoLong, href), false, href);
   const titles = navigationForRole(hoLong).flatMap((group) => group.items.map((item) => item.title));
-  assert.deepEqual(titles.sort(), ["Kế toán Mỹ", "Sale Mỹ", "Đề xuất"].sort());
+  assert.deepEqual(titles.sort(), ["Kế toán Mỹ", "Sale Mỹ", "Đề xuất", "Đào tạo"].sort());
   // Kế toán thường (phòng ban không phải Mỹ) vẫn đủ quyền.
   assert.equal(canAccess({ role: "ke-toan", department: "Kế toán" }, "/ke-toan"), true);
 });
