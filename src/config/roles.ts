@@ -150,7 +150,9 @@ function canAccessRole(role: Role, href: string): boolean {
   if (href === "/sale-my" || href.startsWith("/sale-my/")) {
     return canAccessRole(role, `/sale-global${href.slice("/sale-my".length)}`);
   }
-  if (href === "/tai-khoan" || href === "/dao-tao" || href.startsWith("/dao-tao/")) return true;
+  if (href === "/tai-khoan") return true;
+  if (href === "/dao-tao" || href.startsWith("/dao-tao/")) return true;
+  if (href === "/wp-accounts" || href.startsWith("/wp-accounts/")) return role === "admin";
   if (href === "/bao-cao-sale") return canViewSalesReport(role) || role === "ke-toan";
   if (href === "/giao-muc-tieu") return manageableTargetDepartments(role).length > 0;
   if (href === "/ty-gia") return role === "admin";

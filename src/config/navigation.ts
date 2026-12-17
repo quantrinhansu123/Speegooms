@@ -20,6 +20,7 @@ import {
   Target,
   Coins,
   GraduationCap,
+  KeyRound,
 } from "lucide-react";
 import { hrmPages } from "@/config/hrm-pages";
 import type { NavGroup } from "@/types/navigation";
@@ -200,6 +201,7 @@ export const navigation: NavGroup[] = [
     items: [
       { title: "Cài đặt", href: "/cai-dat", icon: Settings2 },
       { title: "Tỷ giá", href: "/ty-gia", icon: Coins },
+      { title: "Tài khoản WP", href: "/wp-accounts", icon: KeyRound },
     ],
   },
   {

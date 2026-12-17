@@ -29,6 +29,7 @@ function formatWhen(iso: string): string {
 /** Gắn `id` / `lane` vào href để mở đúng hợp đồng (kể cả thông báo cũ chỉ lưu list path). */
 export function resolveHref(item: AppNotification, role: Role): string {
   if (!item.href) return item.href;
+  if (item.refType === "wp-account") return item.href;
   if (!item.refId) return item.href;
   try {
     const url = new URL(item.href, "http://local");

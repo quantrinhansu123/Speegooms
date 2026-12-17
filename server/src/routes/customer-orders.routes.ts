@@ -10,6 +10,32 @@ import type { AppContainer } from "../container";
 export function customerOrdersRoutes(container: AppContainer) {
   const router = Router();
   router.use(rateLimit({ windowMs:60_000, limit:120, standardHeaders:true, legacyHeaders:false }));
+
+  router.post("/password-reset-request", asyncHandler(async (req, res) => {
+    const secret = container.env.CUSTOMER_ORDERS_API_SECRET;
+    if (!secret) throw new AppError(503, "UNAVAILABLE", "Dá»‹ch vá»¥ yÃªu cáº§u Ä‘áº·t láº¡i máº­t kháº©u chÆ°a Ä‘Æ°á»£c cáº¥u hÃ¬nh");
+    const input = z.object({ phone: z.string().regex(/^\d{8,15}$/), operation: z.literal("password_reset_request") }).strict().safeParse(req.body);
+    if (!input.success) throw new AppError(400, "VALIDATION_ERROR", "YÃªu cáº§u khÃ´ng há»£p lá»‡");
+
+    const timestamp = req.get("x-speego-timestamp") ?? "";
+    const signature = req.get("x-speego-signature") ?? "";
+    const seconds = Number(timestamp);
+    if (req.get("x-speego-version") !== "2" || !/^\d{10}$/.test(timestamp) || !Number.isSafeInteger(seconds)
+      || Math.abs(Math.floor(Date.now() / 1000) - seconds) > 60 || !/^[a-f0-9]{64}$/i.test(signature)) {
+      throw new AppError(401, "UNAUTHENTICATED", "YÃªu cáº§u khÃ´ng há»£p lá»‡");
+    }
+    const signed = `${timestamp}.${JSON.stringify([input.data.phone, input.data.operation, "", "", ""])}`;
+    const expected = createHmac("sha256", secret).update(signed).digest();
+    const received = Buffer.from(signature, "hex");
+    if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+      throw new AppError(401, "UNAUTHENTICATED", "YÃªu cáº§u khÃ´ng há»£p lá»‡");
+    }
+
+    await container.wpAccounts.notifyPasswordResetRequest(input.data.phone);
+    res.setHeader("Cache-Control", "no-store, private");
+    res.status(202).json({ accepted: true });
+  }));
+
   router.post("/", asyncHandler(async (req, res) => {
     const secret = container.env.CUSTOMER_ORDERS_API_SECRET;
     if (!secret) throw new AppError(503, "UNAVAILABLE", "Tra cứu đơn hàng khách chưa được cấu hình");

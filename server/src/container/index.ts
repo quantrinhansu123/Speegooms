@@ -102,7 +102,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
   const assignment = pool ? new PostgresAssignmentRepository(pool) : null;
   const notifications = pool ? new PostgresNotificationRepository(pool) : null;
   const notificationService = new NotificationService(notifications);
-  const wpAccounts = new WpAccountService(pool ? new WpAccountRepository(pool) : null, env);
+  const wpAccounts = new WpAccountService(pool ? new WpAccountRepository(pool) : null, env, notificationService);
   const crmService = new CrmService(crm, notificationService,
     crm && pool ? new CrmImportService(crm, new PostgresCrmImportStore(pool)) : null, assignment, wpAccounts, exchangeRates);
   return {

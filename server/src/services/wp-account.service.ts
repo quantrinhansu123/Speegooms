@@ -4,9 +4,69 @@ import type { Env } from "../config/env";
 import { AppError } from "../lib/errors";
 import { logger } from "../lib/logger";
 import type { WpAccountRepository } from "../repositories/wp-account.repository";
+import type { NotificationService } from "./notification.service";
 
 export class WpAccountService {
-  constructor(private readonly repo: WpAccountRepository | null, private readonly env: Env) {}
+  constructor(
+    private readonly repo: WpAccountRepository | null,
+    private readonly env: Env,
+    private readonly notifications?: NotificationService,
+  ) {}
+
+  async notifyPasswordResetRequest(phone: string): Promise<void> {
+    if (!this.notifications) throw new AppError(503, "UNAVAILABLE", "ThÃ´ng bÃ¡o cáº§n káº¿t ná»‘i Postgres");
+    await this.notifications.notifyRoles({
+      roles: ["admin"],
+      draft: {
+        type: "wp.password_reset.request",
+        title: "YÃªu cáº§u Ä‘áº·t láº¡i máº­t kháº©u WP",
+        body: `KhÃ¡ch hÃ ng sá»‘ Ä‘iá»‡n thoáº¡i ${phone} yÃªu cáº§u Ä‘áº·t láº¡i máº­t kháº©u tÃ i khoáº£n WP.`,
+        href: "/wp-accounts",
+        refType: "wp-account",
+        refId: createHash("sha256").update(phone).digest("hex"),
+        skipIfUnread: true,
+      },
+    });
+  }
+
+  async resetCustomerPassword(phoneInput: string, password: string): Promise<{ phone: string }> {
+    if (!this.configured()) throw new AppError(503, "UNAVAILABLE", "ChÆ°a cáº¥u hÃ¬nh káº¿t ná»‘i Speegocorp");
+    const digits = phoneInput.replace(/\D/g, "");
+    const phone = digits.startsWith("84") && digits.length >= 10 && digits.length <= 11 ? `0${digits.slice(2)}` : digits;
+    if (!/^\d{8,15}$/.test(phone)) throw new AppError(400, "VALIDATION_ERROR", "Sá»‘ Ä‘iá»‡n thoáº¡i khÃ´ng há»£p lá»‡");
+    if (password.length < 8 || password.length > 128) throw new AppError(400, "VALIDATION_ERROR", "Máº­t kháº©u pháº£i cÃ³ tá»« 8 Ä‘áº¿n 128 kÃ½ tá»±");
+
+    const url = new URL(this.env.WP_ACCOUNT_PROVISION_URL!);
+    if (!url.pathname.endsWith("/wp-json/speego/v1/internal/customer-account")) {
+      throw new AppError(503, "UNAVAILABLE", "URL cáº¥p tÃ i khoáº£n WP khÃ´ng há»£p lá»‡");
+    }
+    url.pathname = `${url.pathname.slice(0, -"customer-account".length)}customer-accounts/manage`;
+    url.search = "";
+    // Base64url keeps the signed JSON body ASCII-only so PHP and Node serialize it identically.
+    const body = JSON.stringify({ operation: "set-password", phone, passwordBase64: Buffer.from(password, "utf8").toString("base64url") });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = randomUUID();
+    const signature = createHmac("sha256", this.env.WP_ACCOUNT_PROVISION_SECRET!)
+      .update(`${timestamp}.${nonce}.${createHash("sha256").update(body).digest("hex")}`)
+      .digest("hex");
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+        headers: { "Content-Type": "application/json", "X-Speego-Timestamp": timestamp, "X-Speego-Nonce": nonce, "X-Speego-Signature": signature },
+        body,
+      });
+    } catch {
+      throw new AppError(503, "UNAVAILABLE", "ChÆ°a káº¿t ná»‘i Ä‘Æ°á»£c WP. Vui lÃ²ng thá»­ láº¡i.");
+    }
+    if (response.status === 404) throw new AppError(404, "NOT_FOUND", "KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n khÃ¡ch hÃ ng WP cÃ³ sá»‘ Ä‘iá»‡n thoáº¡i nÃ y");
+    if (response.status === 409) throw new AppError(409, "CONFLICT", "KhÃ´ng thá»ƒ Ä‘á»•i máº­t kháº©u: sá»‘ Ä‘iá»‡n thoáº¡i bá»‹ trÃ¹ng hoáº·c khÃ´ng thuá»™c tÃ i khoáº£n khÃ¡ch hÃ ng WP");
+    if (!response.ok) throw new AppError(503, "UNAVAILABLE", `WP khÃ´ng Ä‘á»•i Ä‘Æ°á»£c máº­t kháº©u (HTTP ${response.status})`);
+    return { phone };
+  }
 
   private configured() {
     if (!this.env.WP_ACCOUNT_PROVISION_URL || !this.env.WP_ACCOUNT_PROVISION_SECRET) return false;
