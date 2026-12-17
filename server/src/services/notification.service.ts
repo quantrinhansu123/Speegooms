@@ -148,11 +148,12 @@ export class NotificationService {
     });
   }
 
-  async notifyCrmHandover(actor: Pick<PublicUser, "id" | "name">, lane: CrmLane, id: string, name: string, handlerId: string): Promise<void> {
+  async notifyCrmHandover(actor: Pick<PublicUser, "id" | "name"> & { role?: string }, lane: CrmLane, id: string, name: string, handlerId: string): Promise<void> {
     if (!this.notifications || handlerId === actor.id) return;
+    const fromMarketing = actor.role === "marketing";
     await this.notifications.createMany([handlerId], {
-      type: "crm.handover", title: "Bàn giao khách tiềm năng",
-      body: `${actor.name} bàn giao khách ${name} để bạn tiếp tục xử lý.`,
+      type: "crm.handover", title: fromMarketing ? "Marketing chuyển khách cho Sale" : "Bàn giao khách tiềm năng",
+      body: fromMarketing ? `Marketing ${actor.name} vừa chuyển khách ${name} cho bạn, vào Khách tiềm năng để xử lý.` : `${actor.name} bàn giao khách ${name} để bạn tiếp tục xử lý.`,
       href: recordHref(lane === "vn" ? "/sale-viet-nam/tiem-nang" : "/sale-global/tiem-nang", id, lane),
       refType: "potential", refId: id, actorId: actor.id,
     });
