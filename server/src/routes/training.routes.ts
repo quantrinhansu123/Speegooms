@@ -13,7 +13,8 @@ const kindOf = (value: unknown) => {
 };
 
 const fileSchema = z.object({
-  url: z.string().url().startsWith("https://"),
+  publicId: z.string().trim().min(1).max(500),
+  resourceType: z.enum(["image", "raw"]),
   fileName: z.string().trim().min(1).max(255),
   size: z.number().int().nonnegative(),
   mimeType: z.string().max(120),

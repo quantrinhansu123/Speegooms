@@ -90,7 +90,6 @@ export async function createContainer(env: Env): Promise<AppContainer> {
   const kpis = pool ? new PostgresKpiRepository(pool) : null;
   const targets = pool ? new PostgresTargetsRepository(pool) : null;
   const exchangeRates = pool ? new PostgresExchangeRatesRepository(pool) : null;
-  const training = pool ? new PostgresTrainingRepository(pool) : null;
   const cloudinary = cloudinaryConfigFromParts({
     cloudName: env.CLOUDINARY_CLOUD_NAME,
     apiKey: env.CLOUDINARY_API_KEY,
@@ -98,6 +97,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     uploadFolder: env.CLOUDINARY_UPLOAD_FOLDER,
   });
   if (cloudinary) ensureCloudinary(cloudinary);
+  const training = pool ? new PostgresTrainingRepository(pool, cloudinary) : null;
   const crm = pool ? new PostgresCrmRepository(pool, cloudinary) : null;
   const assignment = pool ? new PostgresAssignmentRepository(pool) : null;
   const notifications = pool ? new PostgresNotificationRepository(pool) : null;

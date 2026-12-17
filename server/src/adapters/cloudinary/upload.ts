@@ -127,6 +127,7 @@ const DOCUMENT_MIME_EXTENSIONS: Record<string, readonly string[]> = {
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["xlsx"],
   "application/vnd.ms-powerpoint": ["ppt"],
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": ["pptx"],
+  "application/vnd.rar": ["rar"], "application/zip": ["zip"],
 };
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
@@ -138,7 +139,17 @@ function matchesFileSignature(buffer: Buffer, mimeType: string): boolean {
   if (["application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"].includes(mimeType)) {
     return buffer.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
   }
+  if (mimeType === "application/vnd.rar") return buffer.subarray(0, 6).equals(Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07]));
   return buffer.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+}
+
+/** Link xem/tải có thời hạn (6 giờ) cho tệp riêng tư trên Cloudinary. */
+export function privateDocumentUrl(config: CloudinaryConfig | undefined, publicId: string, name: string, resourceType: "image" | "raw"): string {
+  if (!config) throw new AppError(503, "UPLOAD_UNAVAILABLE", "Cloudinary chưa được cấu hình để cấp quyền xem tài liệu");
+  ensureCloudinary(config);
+  return cloudinary.utils.private_download_url(publicId, name.split(".").pop()?.toLowerCase() ?? "pdf", {
+    resource_type: resourceType, type: "private", expires_at: Math.floor(Date.now() / 1000) + 6 * 60 * 60, attachment: false,
+  });
 }
 
 export async function uploadContractDocument(config: CloudinaryConfig | undefined, buffer: Buffer, fileName: string): Promise<CloudinaryDocumentUploadResult> {

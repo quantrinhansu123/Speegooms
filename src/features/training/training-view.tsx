@@ -17,10 +17,10 @@ type Item = {
   id: string; title: string; description: string; url: string | null; fileName: string | null;
   size: number | null; mimeType: string | null; createdBy: string; createdAt: string;
 };
-type Uploaded = { url: string; size: number; mimeType: string; name: string };
+type Uploaded = { publicId: string; resourceType: "image" | "raw"; size: number; mimeType: string; name: string };
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const ACCEPTED = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp";
+const ACCEPTED = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.rar,.zip,.jpg,.jpeg,.png,.webp";
 const copy = {
   programs: { title: "Chương trình đào tạo", description: "Các chương trình đào tạo của công ty.", empty: "Chưa có chương trình đào tạo.", add: "Thêm chương trình" },
   documents: { title: "Tài liệu đào tạo", description: "Tài liệu đào tạo (PDF, Word, Excel, PowerPoint...) của công ty.", empty: "Chưa có tài liệu đào tạo.", add: "Thêm tài liệu" },
@@ -98,12 +98,12 @@ function TrainingForm({ kind, item, onClose, onSaved }: { kind: string; item: It
     setPending(true);
     setError(undefined);
     try {
-      let attachment: { url: string; fileName: string; size: number; mimeType: string } | null | undefined;
+      let attachment: { publicId: string; resourceType: "image" | "raw"; fileName: string; size: number; mimeType: string } | null | undefined;
       if (file) {
         const uploaded = await api<Uploaded>("/api/uploads/document", {
           method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) }, body: file,
         });
-        attachment = { url: uploaded.url, fileName: uploaded.name, size: uploaded.size, mimeType: uploaded.mimeType };
+        attachment = { publicId: uploaded.publicId, resourceType: uploaded.resourceType, fileName: uploaded.name, size: uploaded.size, mimeType: uploaded.mimeType };
       } else if (dropFile) attachment = null;
       const body = JSON.stringify({ title, description, ...(attachment !== undefined ? { file: attachment } : {}) });
       await api(item ? `/api/training/${kind}/${item.id}` : `/api/training/${kind}`, { method: item ? "PUT" : "POST", body });
@@ -122,7 +122,7 @@ function TrainingForm({ kind, item, onClose, onSaved }: { kind: string; item: It
         <div className="space-y-3">
           <Field label="Tiêu đề" htmlFor="training-title" required><Input id="training-title" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></Field>
           <Field label="Mô tả" htmlFor="training-desc"><Textarea id="training-desc" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
-          <Field label="Tệp đính kèm (PDF, Word, Excel, PowerPoint, ảnh · tối đa 10 MB)" htmlFor="training-file">
+          <Field label="Tệp đính kèm (PDF, Word, Excel, PowerPoint, RAR, ZIP, ảnh · tối đa 10 MB)" htmlFor="training-file">
             {item?.url && !dropFile && !file && <p className="mb-2 flex items-center justify-between gap-2 text-sm">
               <span className="truncate">Hiện có: {item.fileName}</span>
               <Button type="button" size="sm" variant="outline" onClick={() => setDropFile(true)}>Gỡ tệp</Button>
