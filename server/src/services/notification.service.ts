@@ -155,7 +155,7 @@ export class NotificationService {
       type: "crm.handover", title: fromMarketing ? "Marketing chuyển khách cho Sale" : "Bàn giao khách tiềm năng",
       body: fromMarketing ? `Marketing ${actor.name} vừa chuyển khách ${name} cho bạn, vào Khách tiềm năng để xử lý.` : `${actor.name} bàn giao khách ${name} để bạn tiếp tục xử lý.`,
       href: recordHref(lane === "vn" ? "/sale-viet-nam/tiem-nang" : "/sale-global/tiem-nang", id, lane),
-      refType: "potential", refId: id, actorId: actor.id,
+      refType: "potential", refId: id, actorId: actor.id, lane,
     });
   }
 
