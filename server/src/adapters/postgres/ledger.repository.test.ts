@@ -166,6 +166,23 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     assert.equal(usCashflow.income, 500000);
     assert.equal(usCashflow.accounts[0].entries[0].originalAmount, 20);
     assert.equal(usCashflow.accounts[0].entries[0].currency, "USD");
+
+    const offsetExpense = await repository.createLedger(createLedgerEntrySchema.parse({
+      ...internalInput, category: "CHI_DOI_TRU", transactionDate: "2099-11-02", amount: 150,
+    }));
+    const offsetIncome = await repository.createLedger(createLedgerEntrySchema.parse({
+      ...internalInput, kind: "THU", category: "THU_DOI_TRU", transactionDate: "2099-11-02", amount: 200,
+    }));
+    const [cashflowWithOffsets] = await repository.cashflow("day", "2099-11-02", "2099-11-02");
+    assert.equal(cashflowWithOffsets.income, 500200);
+    assert.equal(cashflowWithOffsets.expense, 150);
+    const offsetAccount = cashflowWithOffsets.accounts.find(row => row.fromAccount === base.counterparty && row.toAccount === account);
+    assert.equal(offsetAccount?.income, 200);
+    assert.equal(offsetAccount?.expense, 150);
+    assert.deepEqual(
+      offsetAccount?.entries.map(({ id, category }) => [id, category]).sort(),
+      [[offsetExpense.id, "CHI_DOI_TRU"], [offsetIncome.id, "THU_DOI_TRU"]].sort(),
+    );
   } finally {
     await client.query("rollback");
     await client.end();

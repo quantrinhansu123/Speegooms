@@ -2,7 +2,7 @@ import { directContractCostsSchema, isBankLedgerCategory, isUsInternalLedgerCate
 import type pg from "pg";
 import type { CashflowPeriod, CashflowRow, ContractFinanceRow, ExpectedDatesInput, LedgerReportGroup, LedgerReportRow, ListPage, PageRequest } from "@speego/shared";
 import { queryPage } from "../../lib/pagination";
-import { ledgerDateColumn, ledgerOffsetCondition, ledgerScopeCondition, ledgerSearch, type LedgerListSearch, type LedgerScope } from "../../search/ke-toan-list-search";
+import { ledgerDateColumn, ledgerScopeCondition, ledgerSearch, type LedgerListSearch, type LedgerScope } from "../../search/ke-toan-list-search";
 import type { CreateLedgerEntryInput, CreateStatementInput } from "@speego/shared";
 import { AppError, InfrastructureError } from "../../lib/errors";
 import type { LedgerOrderOption, LedgerRecord, StatementRecord } from "../../repositories/ke-toan.repository";
@@ -208,8 +208,8 @@ export class PostgresLedgerRepository {
               'originalAmount', l.so_tien, 'currency', l.tien_te
             ) order by coalesce(l.ngay_giao_dich, l.ngay), l.id) as entries
           from ke_toan.so_thu_chi l
-          where not (${ledgerOffsetCondition})
-            and ($1::date is null or coalesce(l.ngay_giao_dich, l.ngay) >= $1::date) and ($2::date is null or coalesce(l.ngay_giao_dich, l.ngay) <= $2::date)
+          where ($1::date is null or coalesce(l.ngay_giao_dich, l.ngay) >= $1::date)
+            and ($2::date is null or coalesce(l.ngay_giao_dich, l.ngay) <= $2::date)
           group by 1, 2, 3
         )
         select p::text as period, sum(income) as income, sum(expense) as expense,
