@@ -2535,7 +2535,7 @@ export class PostgresCrmRepository implements CrmRepository {
    * Tỷ giá VND của hợp đồng theo tỷ giá chung của Admin: số khác tỷ giá đang lưu (nhập tay) bị thay bằng tỷ giá chung.
    * Chưa có tỷ giá chung cho loại tiền đó thì giữ số đã lưu. VND luôn bằng 1 nên không lưu.
    */
-  private async contractRates(stored: Record<string, number> | undefined, incoming: Record<string, number> | undefined): Promise<Record<string, number>> {
+  private async contractRates(stored: Record<string, number> | undefined, incoming: Record<string, number> | undefined, needed: readonly (string | null | undefined)[] = []): Promise<Record<string, number>> {
     const global = Object.fromEntries((await this.query<{ code: string; rate: number }>(
       `select trim(tien_te) as code, vnd_moi_don_vi::float8 as rate from app.ty_gia_chung`)).rows.map((row) => [row.code, row.rate]));
     const merged: Record<string, number> = { ...(stored ?? {}) };
@@ -2544,6 +2544,10 @@ export class PostgresCrmRepository implements CrmRepository {
       const next = global[code] ?? rate; // chưa có tỷ giá chung: nhận số nhân viên nhập
       if (next != null) merged[code] = next;
       else delete merged[code];
+    }
+    // Loại tiền của hợp đồng mà chưa có tỷ giá thì điền tỷ giá chung của Admin, để hợp đồng luôn quy được ra VND.
+    for (const code of needed) {
+      if (code && code !== "VND" && merged[code] == null && global[code] != null) merged[code] = global[code];
     }
     delete merged.VND;
     return merged;
@@ -2554,7 +2558,7 @@ export class PostgresCrmRepository implements CrmRepository {
       const amounts = {
         product: [{ currency: input.currency, amount: input.productValue }],
         shipping: [{ currency: input.currency, amount: input.shippingCost }],
-        vndRates: await this.contractRates(undefined, input.vndRates),
+        vndRates: await this.contractRates(undefined, input.vndRates, [input.currency, input.directCosts?.goods != null ? input.directCosts.currency : null, input.directCosts?.shipping != null ? input.directCosts.shippingCurrency ?? input.directCosts.currency : null]),
         directCosts: input.directCosts,
       };
       const inserted = await this.query<{ id: string }>(
@@ -2754,7 +2758,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const confirmations = input.confirmations.map((line) => ({ ...line, currency: line.currency ?? current.currency }));
     const confirmedAmount = sumByCurrency([paymentsInMain(confirmations, current.amounts, current.currency)])
       .find((line) => line.currency === current.currency)?.amount ?? 0;
-    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates);
+    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates, [current.currency]);
     const updated = await this.query(
       `update crm.hop_dong set
          so_tien_xac_nhan = $3,
@@ -2790,7 +2794,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const current = await this.findContractById(lane, id, "sale");
     if (!current) return "missing" as const;
     // Tỷ giá VND của hợp đồng: Sale có thể bổ sung/sửa; VND luôn bằng 1 nên không lưu.
-    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates);
+    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates, [current.currency]);
     const amounts = { ...current.amounts, vndRates };
     // Khách được trả bằng bất kỳ loại tiền nào. Khác loại tiền hợp đồng thì cần tỷ giá của lần đó để quy về tiền hợp đồng
     // (dòng cũ giữ nguyên số tiền và loại tiền thì không bắt nhập lại).
@@ -2852,7 +2856,7 @@ export class PostgresCrmRepository implements CrmRepository {
       if (!costsOnly.rowCount) return "missing" as const;
       return (await this.findContractById(lane, id, "sale")) ?? "missing";
     }
-    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates);
+    const vndRates = await this.contractRates(current.amounts.vndRates, input.vndRates, [input.currency, input.directCosts?.goods != null ? input.directCosts.currency : null, input.directCosts?.shipping != null ? input.directCosts.shippingCurrency ?? input.directCosts.currency : null]);
     const amounts = {
       product: [{ currency: input.currency, amount: input.productValue }],
       shipping: [{ currency: input.currency, amount: input.shippingCost }],
