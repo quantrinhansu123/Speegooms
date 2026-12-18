@@ -87,6 +87,7 @@ export const messBrandOptions = [
   ["SPEEGO_US", "SPEEGO US", "bg-[#fef3c7] text-[#92400e]"],
   ["SPEEGO_CA", "SPEEGO CA", "bg-[#dbeafe] text-[#1e3a8a]"],
   ["SPEEGO_AU", "SPEEGO ÚC", "bg-[#ede9fe] text-[#5b21b6]"],
+  ["SPEEGO_EU", "SPEEGO EU", "bg-[#e0f2fe] text-[#0c4a6e]"],
   ["SPEEGO_BUSINESS", "SPEEGO BUSINESS", "bg-[#f3e8ff] text-[#6b21a8]"],
   ["SPEEGO_RETAIL", "SPEEGO RETAIL", "bg-[#dcfce7] text-[#166534]"],
   ["SOURCING", "SOURCING", "bg-[#e0f2fe] text-[#075985]"],

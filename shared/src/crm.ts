@@ -48,6 +48,7 @@ export const leadBrandSchema = z.enum([
   "SPEEGO_US",
   "SPEEGO_CA",
   "SPEEGO_AU",
+  "SPEEGO_EU",
   "SPEEGO_BUSINESS",
   "SPEEGO_RETAIL",
   "SOURCING",
