@@ -2868,7 +2868,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const ownership = contractSaleScope(quoteTables[lane], values);
     const updated = await this.query(
       `update crm.hop_dong h set ten_khach_hang = $3, van_chuyen_den = $4, san_pham = $5, so_luong = $6,
-         gia_tri_san_pham = $7, chi_phi_van_chuyen = $8, tong_gia_tri = $9, ngay_ky = $10::date,
+         gia_tri_san_pham = $7, chi_phi_van_chuyen = $8, tong_gia_tri = $9, ngay_ky = coalesce($10::date, h.ngay_ky),
          loai_tien = $11, loai_tien_van_chuyen = $11, nganh_hang = $12,
          khoan_tien = coalesce(h.khoan_tien, '{}'::jsonb) || $13::jsonb
        where id = $1::uuid and tuyen = $2${ownership}`,
