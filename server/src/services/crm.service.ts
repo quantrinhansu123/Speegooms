@@ -591,7 +591,9 @@ export class CrmService {
 
   async createDirectContract(lane: CrmLane, input: CreateDirectContractInput, actor: PublicUser): Promise<ContractRecord> {
     if (!can(actor.role, "contract.create")) throw new AppError(403, "FORBIDDEN", "Bạn không có quyền tạo hợp đồng");
-    if ((actor.role === "sale-vn" && lane !== "vn") || ((actor.role === "sale-global" || actor.role === "sale-global-lead") && lane !== "global")) {
+    const roles = [actor.role, ...(actor.extraRoles ?? [])];
+    const allowedLane = lane === "vn" ? roles.includes("sale-vn") : roles.includes("sale-global") || roles.includes("sale-global-lead");
+    if (actor.role !== "admin" && !allowedLane) {
       throw new AppError(403, "FORBIDDEN", "Chỉ tạo hợp đồng trên tuyến của bạn");
     }
     const parsed = createDirectContractSchema.parse({ ...input, saleName: actor.name });

@@ -46,6 +46,7 @@ test("direct contract derives its total, validates payments and needs no quote",
 
 test("contract routes enforce the Sale creation and Operations update permissions", async () => {
   let currentRole: Role | null = "sale-vn";
+  let extraRoles: Role[] = [];
   const saved: { lane: CrmLane; input: CreateDirectContractInput }[] = [];
   const notified: string[] = [];
   const service = new CrmService({
@@ -66,7 +67,7 @@ test("contract routes enforce the Sale creation and Operations update permission
     crmController: new CrmController(service),
     authenticate: (req, res, next) => {
       if (!currentRole) { res.status(401).json({ error: { message: "Chưa đăng nhập" } }); return; }
-      req.user = actor(currentRole);
+      req.user = { ...actor(currentRole), extraRoles };
       next();
     },
   } as AppContainer));
@@ -101,6 +102,11 @@ test("contract routes enforce the Sale creation and Operations update permission
     currentRole = "sale-global";
     assert.equal((await post("vn")).status, 403);
     assert.equal(saved.length, 6);
+    extraRoles = ["sale-vn"];
+    assert.equal((await post("vn")).status, 201);
+    assert.equal(saved.at(-1)?.lane, "vn");
+    assert.equal((await post("global")).status, 201);
+    extraRoles = [];
 
     const patchOps = (goods: number) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/contracts-test/contracts/00000000-0000-4000-8000-000000000001/ops?lane=global`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
