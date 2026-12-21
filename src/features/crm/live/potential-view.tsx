@@ -5,7 +5,7 @@ import { ServerPagination, useServerPagination } from "@/components/shared/serve
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText, Pencil, Trash2 } from "lucide-react";
-import { canEditQuoteDesk, canHandleCrm, industryCategoryOptions, updatePotentialSchema, type CrmLane, type UpdatePotentialInput, type UpdateQuoteInput } from "@speego/shared";
+import { allowsSaleAction, canEditQuoteDesk, canHandleCrm, industryCategoryOptions, updatePotentialSchema, type CrmLane, type UpdatePotentialInput, type UpdateQuoteInput } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
@@ -159,7 +159,10 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
   const [orderError, setOrderError] = useState<string>();
   const canPrice = canEditQuoteDesk(user.role, "logistics");
   const highlightId = useFocusRow(rows, lane, canPick, setLane, POTENTIAL_FOCUS);
-  const canEditSelected = canWrite && Boolean(editing && canHandleCrm(user, editing));
+  const canCreate = allowsSaleAction(user, lane, "lead.create", canWrite);
+  const canEditLead = (row: PotentialRecord) => allowsSaleAction(user, lane, "lead.edit", canWrite && canHandleCrm(user, row), row);
+  const canRequestQuote = (row: PotentialRecord) => allowsSaleAction(user, lane, "quote.create", canWrite && canHandleCrm(user, row), row);
+  const canEditSelected = Boolean(editing && canEditLead(editing));
   const filters = useAppliedSearch({ q: "", from: "", to: "", source: "", potential: "", customerKind: "", customerType: "" });
   const paging = useServerPagination(lane + JSON.stringify(filters.applied), "potential");
   const { query: pageQuery, receive: receivePage } = paging;
@@ -253,7 +256,7 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
     setError(undefined);
     setNotice(undefined);
     setOrderError(undefined);
-    const request = canWrite
+    const request = canRequestQuote(row)
       ? api<{ quote: QuoteRecord; desk: "sourcing" | "logistics"; created: boolean }>(crmPath(`/api/crm/potentials/${row.id}/quotes`, lane), { method: "POST" })
       : api<{ quote: QuoteRecord }>(crmPath(`/api/crm/potentials/${row.id}/logistics-quote`, lane));
     void request
@@ -368,7 +371,7 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
           <>
             {canPick ? <LaneSwitch lane={lane} onChange={setLane} /> : null}
             {excel.buttons}
-            {canWrite && <LeadCreate lane={lane} error={error} setError={setError} setNotice={setNotice} onDone={load} />}
+            {canCreate && <LeadCreate lane={lane} error={error} setError={setError} setNotice={setNotice} onDone={load} />}
           </>
         }
       />
@@ -454,13 +457,13 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
                 <td className="px-3 py-3">
                   <RowMenu
                     label={`Thao tác ${row.leadCode}`}
-                    items={canWrite && canHandleCrm(user, row) ? [
-                      { key: "quote", label: "Báo giá", icon: <FileText />, onClick: () => requestQuote(row) },
-                      { key: "edit", label: "Sửa", icon: <Pencil />, onClick: () => open(row) },
-                      { key: "delete", label: "Xóa", icon: <Trash2 />, destructive: true, onClick: () => setRemoving(row) },
-                    ] : canPrice && row.customerKind === "LOGISTICS" ? [
-                      { key: "prices", label: "Nhập giá", icon: <FileText />, onClick: () => openOrderQuote(row) },
-                    ] : [{ key: "view", label: "Xem và lịch sử xử lý", icon: <FileText />, onClick: () => open(row) }]}
+                    items={[
+                      ...(canRequestQuote(row) ? [{ key: "quote", label: "Báo giá", icon: <FileText />, onClick: () => requestQuote(row) }] : []),
+                      canEditLead(row) ? { key: "edit", label: "Sửa", icon: <Pencil />, onClick: () => open(row) }
+                        : { key: "view", label: "Xem và lịch sử xử lý", icon: <FileText />, onClick: () => open(row) },
+                      ...(canWrite && canHandleCrm(user, row) ? [{ key: "delete", label: "Xóa", icon: <Trash2 />, destructive: true, onClick: () => setRemoving(row) }] : []),
+                      ...(canPrice && row.customerKind === "LOGISTICS" ? [{ key: "prices", label: "Nhập giá", icon: <FileText />, onClick: () => openOrderQuote(row) }] : []),
+                    ]}
                   />
                 </td>
               </tr>

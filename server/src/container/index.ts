@@ -17,6 +17,7 @@ import type { RequestHandler } from "express";
 import type { Env } from "../config/env";
 import { cloudinaryConfigFromParts, ensureCloudinary } from "../adapters/cloudinary/upload";
 import { getPostgresPool } from "../adapters/postgres/pool";
+import { PostgresSalesPermissionsRepository } from "../adapters/postgres/sales-permissions.repository";
 import { PostgresCrmRepository } from "../adapters/postgres/crm.repository";
 import { PostgresCrmImportStore } from "../adapters/postgres/crm-import.store";
 import { PostgresAssignmentRepository } from "../adapters/postgres/chia-don.repository";
@@ -66,6 +67,7 @@ export interface AppContainer {
   authController: AuthController;
   healthController: HealthController;
   securityController: SecurityController;
+  salesPermissions: PostgresSalesPermissionsRepository | null;
   userAdminController: UserAdminController;
   crmController: CrmController;
   dataLanhController: DataLanhController;
@@ -119,6 +121,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     authController: new AuthController(auth, cookies),
     healthController: new HealthController(new HealthService(repositories.users)),
     securityController: new SecurityController(csrf.issue),
+    salesPermissions: pool ? new PostgresSalesPermissionsRepository(pool) : null,
     userAdminController: new UserAdminController(new UserAdminService(repositories.users, passwords, repositories.sessions)),
     crmController: new CrmController(crmService),
     assignmentController: new AssignmentController(assignment, notificationService),

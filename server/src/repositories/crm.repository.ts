@@ -34,6 +34,7 @@ export type { CrmLane, QuoteDesk };
 export type ContractView = "sale" | "ops" | "accounting";
 
 export interface MessageRecord extends CrmHandler {
+  saleOwnerId?: string | null;
   id: string;
   messCode: string;
   processingStatus: import("@speego/shared").MessageProcessingStatus;
@@ -63,6 +64,7 @@ export interface MessageRecord extends CrmHandler {
 }
 
 export interface PotentialRecord extends CrmHandler {
+  saleOwnerId?: string | null;
   id: string;
   leadCode: string;
   messId: string | null;
@@ -104,6 +106,7 @@ export interface PotentialRecord extends CrmHandler {
 }
 
 export interface QuoteRecord extends CrmHandler {
+  saleOwnerId?: string | null;
   contacts?: CrmContacts;
   id: string;
   code: string;
@@ -207,6 +210,7 @@ export interface ContractConfirmationLine {
 }
 
 export interface ContractRecord {
+  saleOwnerId?: string | null;
   contacts?: CrmContacts;
   id: string;
   code: string;
@@ -317,6 +321,7 @@ export interface CrmRepository {
   listSales(lane: CrmLane): Promise<{ id: string; name: string }[]>;
   potentialHistory(lane: CrmLane, id: string, allowedKinds?: readonly string[] | null): Promise<import("@speego/shared").CrmActivity[]>;
   listMessages(lane: CrmLane, search: MessageListSearch): Promise<MessageRecord[]>;
+  createDirectPotential(lane: CrmLane, message: CreateMessageInput, conversion: ConvertMessageInput, creatorId: string): Promise<PotentialRecord>;
   createMessage(lane: CrmLane, input: CreateMessageInput, creatorId?: string): Promise<MessageRecord>;
   /** Người tạo mess: id, null nếu chưa rõ, "missing" nếu không có mess. */
   messageCreator(lane: CrmLane, id: string): Promise<string | null | "missing">;

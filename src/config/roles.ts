@@ -1,5 +1,5 @@
 import { navigation } from "@/config/navigation";
-import { type ExtraRole, canManageFreightRates, canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
+import { type ExtraRole, type SalesGrant, salesGrantFor, salesPermissionSections, canManageFreightRates, canManageKpis, canViewSalesReport, manageableTargetDepartments } from "@speego/shared";
 import type { NavGroup } from "@/types/navigation";
 import type { Department, Role } from "@/types/role";
 
@@ -126,7 +126,7 @@ export const roleConfig: Record<Role, RoleConfig> = {
 const TRACKING_HREF = /^\/theo-doi-bao-gia\/(vn|global)(\/|$)/;
 
 /** Vai trò chính hoặc người dùng có thêm vai trò kiêm nhiệm: được truy cập nếu bất kỳ vai trò nào được phép. */
-export type RoleSubject = Role | { role: Role; department?: string; extraRoles?: readonly ExtraRole[] };
+export type RoleSubject = Role | { role: Role; department?: string; extraRoles?: readonly ExtraRole[]; salesGrants?: readonly SalesGrant[] };
 
 /**
  * Quyền Mỹ chỉ mở đúng phần Mỹ, không kéo theo Sale Global / Kế toán đầy đủ.
@@ -147,6 +147,12 @@ function grantsOf(subject: RoleSubject): Grant[] {
 }
 
 export function canAccess(subject: RoleSubject, href: string): boolean {
+  if (typeof subject !== "string") {
+    const segments = href.split("/");
+    const lane = segments[1] === "sale-viet-nam" ? "vn" : segments[1] === "sale-global" ? "global" : undefined;
+    const section = salesPermissionSections.find(({ path }) => path === segments[2]);
+    if (lane && section && salesGrantFor(subject, lane, section.actions[0][0])) return true;
+  }
   return grantsOf(subject).some((grant) => grant === "sale-my" || grant === "ke-toan-my"
     ? usModules[grant].some((m) => href === m || href.startsWith(`${m}/`))
     : canAccessRole(grant, href));

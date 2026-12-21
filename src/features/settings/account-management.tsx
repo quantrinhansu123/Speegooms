@@ -9,6 +9,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SalesPermissionsDialog } from "./sales-permissions-dialog";
 import { roleConfig } from "@/config/roles";
 import { ApiError, api } from "@/lib/api";
 
@@ -20,6 +21,7 @@ export function AccountManagement() {
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const [editing, setEditing] = useState<PublicUser | "new">();
+  const [salesAccount, setSalesAccount] = useState<PublicUser>();
   const [deleting, setDeleting] = useState<PublicUser>();
   const [owned, setOwned] = useState<UserAssignments>();
   const [transferTo, setTransferTo] = useState("");
@@ -84,12 +86,17 @@ export function AccountManagement() {
           <td className="py-3 pr-3"><p>{account.department}</p><p className="text-xs text-muted-foreground">{account.title}</p></td>
           <td className="py-3"><div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={pending} aria-label={`Sửa tài khoản ${account.name}`} onClick={() => setEditing(account)}>Sửa</Button>
+            {account.role !== "admin" && account.id !== me.id && <Button variant="outline" size="sm" disabled={pending} onClick={() => setSalesAccount(account)}>Phân quyền</Button>}
             <Button variant="destructive" size="sm" disabled={pending || account.id === me.id} aria-label={`Xóa tài khoản ${account.name}`} onClick={() => void startDelete(account)}>Xóa</Button>
           </div></td>
         </tr>)}</tbody>
       </table>
       {!users.length && !error && <p className="py-4 text-muted-foreground">Chưa có tài khoản.</p>}
     </div>}
+    {salesAccount && <SalesPermissionsDialog key={salesAccount.id} account={salesAccount} close={() => setSalesAccount(undefined)} onSaved={() => {
+      setSaved("Đã lưu quyền Sale cho " + salesAccount.name);
+      setSalesAccount(undefined);
+    }} />}
     <Dialog open={editing !== undefined} onOpenChange={(open) => { if (!open && !pending) setEditing(undefined); }}>
       <DialogContent showCloseButton={!pending} className="sm:max-w-lg">
         <DialogHeader>

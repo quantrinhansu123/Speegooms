@@ -195,6 +195,7 @@ export {
 export { QUOTE_VALIDITY_WARN_DAYS, formatQuoteDay, quoteValidity, type QuoteValidity } from "./quote-validity";
 export { listSearchSchema, paginationSchema, type ListSearch, type PageRequest, type PageInfo, type ListPage } from "./search";
 export { proposalListSchema, type ProposalListSearch, type ProposalStatsRow } from "./de-xuat";
+export { allowsSaleAction, editSalesGrantsSchema, salesGrantsSchema, salesGrantFor, salesPermissionSections, salesPermissionLabels, type SalesGrant, type SalesPermission, type SalesLane, type SalesGrantHistory } from "./sales-permissions";
 export { publicUserSchema, roleSchema, extraRoleSchema, extraRoleLabels, expandExtraRole, hasSalesTeamRole, type PublicUser, type Role, type ExtraRole, type UserAssignments } from "./user";
 
 export { isCombinedSourcing, quoteAccessKind, type QuoteWorkflow } from "./quote-workflow";

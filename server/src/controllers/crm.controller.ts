@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { readPagination } from "../lib/pagination";
 import { can, type Permission } from "../config/permissions";
 import { isImportKind } from "../services/crm-import-sheets";
+import { crmActor } from "../lib/crm-actor";
 import { AppError } from "../lib/errors";
 import { contractAgentCost, mergedContractCost } from "../services/contract-cost";
 import type { ContractDocumentGroup, ContractView } from "../repositories/crm.repository";
@@ -73,7 +74,8 @@ function laneOf(req: Request, anyLane = false): CrmLane {
   if (value !== "vn" && value !== "global") {
     throw new AppError(400, "VALIDATION_ERROR", "Chọn tuyến Việt Nam hoặc Global");
   }
-  const locked = anyLane ? null : lockedLane(req);
+  const grantedLane = crmActor.getStore()?.salesAccess?.lane;
+  const locked = anyLane || grantedLane === value ? null : lockedLane(req);
   if (locked === "vn" && value !== "vn") throw new AppError(403, "FORBIDDEN", "Sale Việt Nam chỉ thao tác tuyến Việt Nam");
   if (locked === "global" && value !== "global") throw new AppError(403, "FORBIDDEN", "Sale Global chỉ thao tác tuyến Global");
   return value;
@@ -142,9 +144,22 @@ export class CrmController {
     res.status(200).json(await this.crm.convertMessage(laneOf(req), one(req.params.id), req.body, actorOf(req)));
   };
 
+  createDirectPotential = async (req: Request, res: Response) => {
+    const potential = await this.crm.createDirectPotential(laneOf(req), req.body.message, req.body.conversion, actorOf(req));
+    res.status(201).json({ potential });
+  };
+
   listPotentials = async (req: Request, res: Response) => {
     const result = await this.crm.pagePotentials(laneOf(req), readPotentialSearch(req), readPagination(req), roleOf(req));
     res.status(200).json({ potentials: result.rows, pagination: result.pagination });
+  };
+
+  quotePotentialOptions = async (req: Request, res: Response) => {
+    const result = await this.crm.pagePotentials(laneOf(req), readPotentialSearch(req), readPagination(req), roleOf(req));
+    const potentials = result.rows.map(({ id, leadCode, fullName, companyName, phone, email, address, productInterest, customerKind, quoteWorkflow, contracted }) =>
+      ({ id, leadCode, fullName, companyName, phone, email, address, productInterest, customerKind, quoteWorkflow, contracted }),
+    );
+    res.json({ potentials, pagination: result.pagination });
   };
 
   updatePotential = async (req: Request, res: Response) => {
@@ -209,10 +224,11 @@ export class CrmController {
 
   updateQuote = async (req: Request, res: Response) => {
     const role = roleOf(req);
+    const manualContent = crmActor.getStore()?.salesAccess?.action === "quote.edit";
     const orderContent = req.query.orderContent === "1" && can(role, "quote.request");
-    const contentOnly = orderContent || (can(role, "quote.content") && !can(role, "quote.ops"));
+    const contentOnly = manualContent || orderContent || (can(role, "quote.content") && !can(role, "quote.ops"));
     res.status(200).json({
-      quote: await this.crm.updateQuote(laneOf(req), deskOf(req), one(req.params.id), req.body, { contentOnly, role }),
+      quote: await this.crm.updateQuote(laneOf(req), deskOf(req), one(req.params.id), req.body, { contentOnly, role, manualContent }),
     });
   };
 
@@ -263,7 +279,9 @@ export class CrmController {
   };
 
   createDirectContract = async (req: Request, res: Response) => {
-    res.status(201).json({ contract: await this.crm.createDirectContract(laneOf(req), req.body, actorOf(req)) });
+    const { directCosts, ...commercial } = req.body;
+    const input = crmActor.getStore()?.salesAccess ? commercial : { ...commercial, directCosts };
+    res.status(201).json({ contract: await this.crm.createDirectContract(laneOf(req), input, actorOf(req)) });
   };
 
   createContract = async (req: Request, res: Response) => {
@@ -279,7 +297,9 @@ export class CrmController {
   };
 
   updateDirectContract = async (req: Request, res: Response) => {
-    res.status(200).json({ contract: await this.crm.updateDirectContract(laneOf(req), one(req.params.id), req.body, actorOf(req)) });
+    const { directCosts, ...commercial } = req.body;
+    const input = crmActor.getStore()?.salesAccess ? commercial : { ...commercial, directCosts };
+    res.status(200).json({ contract: await this.crm.updateDirectContract(laneOf(req), one(req.params.id), input, actorOf(req)) });
   };
 
   updateCommercialContract = async (req: Request, res: Response) => {
@@ -348,6 +368,7 @@ function contractRoleView(role: ExtraRole | undefined): ContractView | undefined
 function hasContractView(req: Request, view: ContractView): boolean {
   const user = req.user;
   if (!user) return false;
+  if (view === "sale" && crmActor.getStore()?.salesAccess?.action === "contract.view") return true;
   return [user.role, ...(user.extraRoles ?? [])].some((role) => role === "admin" || contractRoleView(role) === view);
 }
 

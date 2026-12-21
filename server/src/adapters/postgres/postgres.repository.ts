@@ -14,6 +14,7 @@ type UserRow = {
   role: string;
   department: string;
   title: string;
+  sales_grants: unknown;
   extra_roles: string[] | null;
   password_hash: string;
 };
@@ -23,7 +24,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
 
   async findByEmail(email: string): Promise<UserRecord | null> {
     const result = await this.query<UserRow>(
-      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
+      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles, quyen_sale as sales_grants,
               phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash
        from nguoi_dung
        where thu_dien_tu = $1`,
@@ -35,7 +36,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
 
   async findById(id: string): Promise<UserRecord | null> {
     const result = await this.query<UserRow>(
-      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
+      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles, quyen_sale as sales_grants,
               phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash
        from nguoi_dung
        where ma_nguoi_dung = $1`,
@@ -57,7 +58,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
     const result = await this.query<UserRow>(
       `update nguoi_dung set thu_dien_tu=$2, ho_ten=$3, vai_tro=$4, phong_ban=$5, chuc_danh=$6, vai_tro_phu=$7
        where ma_nguoi_dung=$1
-       returning ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
+       returning ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles, quyen_sale as sales_grants,
                  phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash`,
       [id, input.email, input.name, input.role, input.department, input.title, (input.extraRoles ?? []).filter((role) => role !== input.role)],
     );
@@ -130,7 +131,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
 
   async list(): Promise<UserRecord[]> {
     const result = await this.query<UserRow>(
-      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
+      `select ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles, quyen_sale as sales_grants,
               phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash
        from nguoi_dung
        order by ho_ten`,
@@ -143,7 +144,7 @@ export class PostgresUserRepository implements UserRepository, UserDirectory {
     const result = await this.query<UserRow>(
       `update nguoi_dung set vai_tro = $2
        where ma_nguoi_dung = $1
-       returning ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles,
+       returning ma_nguoi_dung as id, thu_dien_tu as email, ho_ten as name, vai_tro as role, vai_tro_phu as extra_roles, quyen_sale as sales_grants,
                  phong_ban as department, chuc_danh as title, mat_khau_bam as password_hash`,
       [id, role],
     );

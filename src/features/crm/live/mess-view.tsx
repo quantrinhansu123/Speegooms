@@ -5,7 +5,7 @@ import { ServerPagination, useServerPagination } from "@/components/shared/serve
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2, UserPlus } from "lucide-react";
-import { canHandleCrm, cumulativeProcessingCounts, messageProcessingOptions, createMessageSchema, industryCategoryOptions, updateMessageSchema, type CrmLane } from "@speego/shared";
+import { allowsSaleAction, canHandleCrm, cumulativeProcessingCounts, messageProcessingOptions, createMessageSchema, industryCategoryOptions, updateMessageSchema, type CrmLane } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
@@ -37,6 +37,8 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane(fixedLane);
   const canWrite = hasAnyRole(user, writeRoles);
+  const canCreate = allowsSaleAction(user, lane, "mess.create", canWrite);
+  const canEdit = (row: MessageRecord) => allowsSaleAction(user, lane, "mess.edit", canWrite && canHandleCrm(user, row), row);
   const canConvert = hasAnyRole(user, convertRoles);
   const loadVersion = useRef(0);
   const loadedListPath = useRef<string | null>(null);
@@ -194,7 +196,7 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
           <>
             {canPick && <LaneSwitch lane={lane} onChange={setLane} />}
             {excel.buttons}
-            {canWrite && <Button onClick={openCreate}><Plus /> Tạo mess</Button>}
+            {canCreate && <Button onClick={openCreate}><Plus /> Tạo mess</Button>}
           </>
         }
       />
@@ -264,7 +266,7 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
                 <td className="px-3 py-3">{row.market || "—"}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brandOptions.find(([value]) => value === row.brand)?.[1] ?? "—"}</td>
                 <td className="min-w-64 px-3 py-3">
-                  <NativeSelect aria-label={`Trạng thái xử lý · ${row.messCode}`} value={row.processingStatus} disabled={!canWrite || !canHandleCrm(user, row) || statusSaving} onChange={(event) => void setProcessingStatus(row, event.target.value)}>
+                  <NativeSelect aria-label={`Trạng thái xử lý · ${row.messCode}`} value={row.processingStatus} disabled={!canEdit(row) || statusSaving} onChange={(event) => void setProcessingStatus(row, event.target.value)}>
                     {messageProcessingOptions.map(([status, label]) => <option key={status} value={status}>{label}</option>)}
                   </NativeSelect>
                 </td>
@@ -303,7 +305,7 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
                     <RowMenu
                       label={`Thao tác ${row.messCode}`}
                       items={[
-                        ...(canWrite && canHandleCrm(user, row)
+                        ...(canEdit(row)
                           ? [
                               { key: "edit", label: "Sửa", icon: <Pencil />, onClick: () => {
                                 setEditingId(row.id);
@@ -312,9 +314,9 @@ export function MessView({ lane: fixedLane }: { lane?: CrmLane }) {
                                 const next = draftFrom(row);
                                 setDraft({ ...next, saleName: next.saleName.trim() || user.name });
                               } },
-                              { key: "delete", label: "Xóa", icon: <Trash2 />, destructive: true, onClick: () => setRemoving(row) },
                             ]
                           : []),
+                        ...(canWrite && canHandleCrm(user, row) ? [{ key: "delete", label: "Xóa", icon: <Trash2 />, destructive: true, onClick: () => setRemoving(row) }] : []),
                       ]}
                     />
                   </div>

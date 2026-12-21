@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { salesGrantsSchema } from "./sales-permissions";
 
 /** Khớp src/types/role.ts của frontend. */
 export const roleSchema = z.enum([
@@ -39,6 +40,7 @@ export const publicUserSchema = z.object({
   department: z.string().min(1).max(120),
   title: z.string().min(1).max(120),
   /** Nhóm quyền kiêm nhiệm: quyền = hợp quyền vai trò chính và các vai trò này. */
+  salesGrants: salesGrantsSchema.optional(),
   extraRoles: z.array(extraRoleSchema).max(extraRoleSchema.options.length).optional(),
 });
 

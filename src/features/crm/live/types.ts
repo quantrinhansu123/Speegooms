@@ -2,6 +2,7 @@ import type { CrmContacts, CrmHandler, IndustryCategory, QuoteWorkflow } from "@
 import type { QuoteBank, QuoteDesk, QuoteNotes, QuoteOrder, SentQuote } from "@speego/shared";
 
 export interface MessageRecord extends CrmHandler {
+  saleOwnerId?: string | null;
   id: string;
   messCode: string;
   processingStatus: import("@speego/shared").MessageProcessingStatus;
@@ -31,6 +32,7 @@ export interface MessageRecord extends CrmHandler {
 }
 
 export interface PotentialRecord extends CrmHandler {
+  saleOwnerId?: string | null;
   id: string;
   leadCode: string;
   messId: string | null;
@@ -138,6 +140,7 @@ export interface RfqQuoteRecord extends QuoteRecord {
 }
 
 export interface QuoteRecord extends CrmHandler {
+  saleOwnerId?: string | null;
   contacts?: CrmContacts;
   id: string;
   code: string;

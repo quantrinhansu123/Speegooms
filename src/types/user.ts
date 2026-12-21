@@ -1,4 +1,4 @@
-import type { ExtraRole } from "@speego/shared";
+import type { ExtraRole, SalesGrant } from "@speego/shared";
 import type { Role } from "./role";
 
 export interface CurrentUser {
@@ -9,5 +9,6 @@ export interface CurrentUser {
   /** Tên phòng hiển thị */
   department: string;
   title: string;
+  salesGrants?: SalesGrant[];
   extraRoles?: ExtraRole[];
 }

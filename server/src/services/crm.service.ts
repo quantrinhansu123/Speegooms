@@ -147,11 +147,14 @@ export class CrmService {
   }
 
   pageMessages(lane: CrmLane, search: MessageListSearch, page: PageRequest, actor: MessageActor) {
-    return this.ready().pageMessages(lane, actor.role !== "admin" && !hasSalesTeamRole(actor, lane) ? { ...search, creatorId: actor.id } : search, page);
+    const access = crmActor.getStore()?.salesAccess;
+    const team = access?.lane === lane ? access.scope === "team" : actor.role === "admin" || hasSalesTeamRole(actor, lane);
+    return this.ready().pageMessages(lane, !team ? { ...search, creatorId: actor.id } : search, page);
   }
 
   pagePotentials(lane: CrmLane, search: PotentialListSearch, page: PageRequest, role: Role) {
-    const allowedKinds = visibleCustomerKinds(role);
+    const action = crmActor.getStore()?.salesAccess?.action;
+    const allowedKinds = action === "lead.view" || action === "quote.create" ? null : visibleCustomerKinds(role);
     if (allowedKinds?.length === 0) return Promise.resolve(emptyPage<PotentialRecord>(page));
     return this.ready().pagePotentials(lane, { ...search, allowedKinds }, page);
   }
@@ -184,20 +187,26 @@ export class CrmService {
 
   /** Người không phải Admin chạm mess của người khác thì coi như không thấy (404, không lộ sự tồn tại). */
   private async assertMessageAccess(lane: CrmLane, id: string, actor?: MessageActor): Promise<void> {
-    if (!actor || actor.role === "admin") return;
+    if (!actor || actor.role === "admin" || crmActor.getStore()?.salesAccess?.scope === "team") return;
     const creator = await this.ready().messageCreator(lane, id);
     if (creator !== "missing" && creator !== actor.id) throw new AppError(404, "NOT_FOUND", "Không tìm thấy mess");
   }
 
   /** Chỉ vai trò được chuyển mess mới ghi nháp thông tin đơn hàng; vai trò khác bị bỏ qua, không ghi đè nháp cũ. */
   private withOrderDraft<T extends { order?: unknown }>(input: T, role: Role | undefined): T {
-    if (input.order === undefined || (role && can(role, "message.convert"))) return input;
+    if (input.order === undefined || (crmActor.getStore()?.salesAccess?.action !== "mess.edit" && role && can(role, "message.convert"))) return input;
     const { order: _ignored, ...rest } = input;
     return rest as T;
   }
 
   createMessage(lane: CrmLane, input: CreateMessageInput, role?: Role, creatorId?: string): Promise<MessageRecord> {
     return this.ready().createMessage(lane, this.withOrderDraft(input, role), creatorId);
+  }
+
+  async createDirectPotential(lane: CrmLane, message: CreateMessageInput, conversion: ConvertMessageInput, actor: PublicUser) {
+    const result = await this.ready().createDirectPotential(lane, { ...message, saleName: actor.name }, conversion, actor.id);
+    if (conversion.handlerId) await this.notifications?.notifyCrmHandover(actor, lane, result.id, result.fullName ?? result.leadCode, conversion.handlerId).catch(() => undefined);
+    return result;
   }
 
   async updateMessageProcessing(lane: CrmLane, id: string, status: MessageRecord["processingStatus"], actor?: MessageActor): Promise<MessageRecord> {
@@ -237,7 +246,7 @@ export class CrmService {
   }
 
   listSales(lane: CrmLane) { return this.ready().listSales(lane); }
-  potentialHistory(lane: CrmLane, id: string, role: Role) { return this.ready().potentialHistory(lane, id, visibleCustomerKinds(role)); }
+  potentialHistory(lane: CrmLane, id: string, role: Role) { return this.ready().potentialHistory(lane, id, crmActor.getStore()?.salesAccess?.action === "lead.view" ? null : visibleCustomerKinds(role)); }
 
   async updatePotential(lane: CrmLane, id: string, input: UpdatePotentialInput, actor?: PublicUser): Promise<PotentialRecord> {
     const row = await this.ready().updatePotential(lane, id, input);
@@ -397,7 +406,7 @@ export class CrmService {
     desk: QuoteDesk,
     id: string,
     input: UpdateQuoteInput,
-    options: { contentOnly: boolean; role: Role },
+    options: { contentOnly: boolean; role: Role; manualContent?: boolean },
   ): Promise<QuoteRecord> {
     if (options.contentOnly) await this.assertQuoteAssignment(lane, id);
     else await this.assertQuoteEdit(lane, desk, id, options.role);
@@ -408,8 +417,8 @@ export class CrmService {
     const rawPatch = desk === "logistics"
       ? applyLogisticsDeskSave(current, input, content, deskPatch, {
         contentOnly: options.contentOnly,
-        canOps: can(options.role, "quote.ops"),
-        canRequest: can(options.role, "quote.request"),
+        canOps: !options.manualContent && can(options.role, "quote.ops"),
+        canRequest: options.manualContent || can(options.role, "quote.request"),
       })
       : deskPatch;
     const patch = await this.globalRated(rawPatch, current);
@@ -590,10 +599,12 @@ export class CrmService {
   }
 
   async createDirectContract(lane: CrmLane, input: CreateDirectContractInput, actor: PublicUser): Promise<ContractRecord> {
-    if (!can(actor.role, "contract.create")) throw new AppError(403, "FORBIDDEN", "Bạn không có quyền tạo hợp đồng");
+    const access = crmActor.getStore()?.salesAccess;
+    const granted = access?.lane === lane && access.action === "contract.create";
+    if (!granted && !can(actor.role, "contract.create")) throw new AppError(403, "FORBIDDEN", "Bạn không có quyền tạo hợp đồng");
     const roles = [actor.role, ...(actor.extraRoles ?? [])];
     const allowedLane = lane === "vn" ? roles.includes("sale-vn") || roles.includes("sale-vn-lead") : roles.includes("sale-global") || roles.includes("sale-global-lead");
-    if (actor.role !== "admin" && !allowedLane) {
+    if (!granted && actor.role !== "admin" && !allowedLane) {
       throw new AppError(403, "FORBIDDEN", "Chỉ tạo hợp đồng trên tuyến của bạn");
     }
     const parsed = createDirectContractSchema.parse({ ...input, saleName: actor.name });

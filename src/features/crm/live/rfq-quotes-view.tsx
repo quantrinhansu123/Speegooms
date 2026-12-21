@@ -13,7 +13,7 @@ import { contractQuoteMessage, contractQuoteProblems, isCombinedSourcing, logist
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Eye, FilePlus, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { canHandleCrm, industryCategoryOptions, reassignQuoteSchema, updateQuoteOutcomeSchema, type CrmLane, type UpdatePotentialInput, type UpdateQuoteInput } from "@speego/shared";
+import { allowsSaleAction, salesGrantFor, canHandleCrm, industryCategoryOptions, reassignQuoteSchema, updateQuoteOutcomeSchema, type CrmLane, type UpdatePotentialInput, type UpdateQuoteInput } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
@@ -169,9 +169,10 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const showShippingMethod = fixedLane === "vn";
   const columnCount = 15 + crmContactColumns.length + Number(showShippingMethod);
   const canWrite = hasAnyRole(user, writeRoles);
-  const canContent = hasAnyRole(user, writeRoles);
-  const canCreateContract = hasAnyRole(user, contractRoles);
-  const contentEditMode = canContent ? "content" as const : "none" as const;
+  const canCreateQuote = allowsSaleAction(user, lane, "quote.create", canWrite);
+  const canContent = (row: RfqQuoteRecord) => allowsSaleAction(user, lane, "quote.edit", canWrite && canHandleCrm(user, row), row);
+  const canCreateContract = (row: RfqQuoteRecord) => allowsSaleAction(user, lane, "contract.create", hasAnyRole(user, contractRoles) && canHandleCrm(user, row), row);
+  const canSetOutcome = (row: RfqQuoteRecord) => allowsSaleAction(user, lane, "quote.outcome", canWrite && canHandleCrm(user, row), row);
   const [rows, setRows] = useState<RfqQuoteRecord[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const rowsWithTotals = useMemo(() => rows.map((row) => ({
@@ -205,7 +206,8 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const [returning, setReturning] = useState<RfqQuoteRecord | null>(null);
   const quoteRequest = useRef(0);
   const loadedListPath = useRef<string | null>(null);
-  const potentialData = useListData<PotentialRecord>(crmPath("/api/crm/potentials", lane), "potentials", { q: potentialSearch }, "Không tải được khách hàng tiềm năng", true, Boolean(draft));
+  const potentialPath = !draft?.id && salesGrantFor(user, lane, "quote.create") ? "/api/crm/quote-potential-options" : "/api/crm/potentials";
+  const potentialData = useListData<PotentialRecord>(crmPath(potentialPath, lane), "potentials", { q: potentialSearch }, "Không tải được khách hàng tiềm năng", true, Boolean(draft));
   const potentials = potentialChoice && !potentialData.rows.some(row => row.id === potentialChoice.id) ? [potentialChoice, ...potentialData.rows] : potentialData.rows;
   const filters = useAppliedSearch({ q: "", from: "", to: "", quoteStatus: "", contractStatus: "", customerKind: "", deskFilter: "" });
   const paging = useServerPagination(lane + JSON.stringify(filters.applied), "quote");
@@ -464,7 +466,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
           <>
             {canPick ? <LaneSwitch lane={lane} onChange={setLane} /> : null}
             {excel.buttons}
-            {canWrite ? <Button type="button" onClick={openCreate}><Plus /> Thêm báo giá</Button> : null}
+            {canCreateQuote ? <Button type="button" onClick={openCreate}><Plus /> Thêm báo giá</Button> : null}
           </>
         }
       />
@@ -579,7 +581,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                     <span className="min-w-0 flex-1 truncate" title={row.contractStatus === "DA_TAO" ? undefined : row.nonCloseReason ?? undefined}>
                       {row.contractStatus === "DA_TAO" ? "—" : row.nonCloseReason || "—"}
                     </span>
-                    {canWriteRow && row.contractStatus !== "DA_TAO" && (
+                    {canSetOutcome(row) && row.contractStatus !== "DA_TAO" && (
                       <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={() => openOutcomeEditor(row)} aria-label={`Sửa lý do chưa chốt ${row.code}`}>
                         <Pencil /> Sửa
                       </Button>
@@ -591,7 +593,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                   <RowMenu
                     label={`Thao tác ${row.code}`}
                     items={[
-                      { key: "view", label: canContent && canHandleRow ? "Xem / điền thông tin đơn" : "Xem báo giá", icon: <Eye />, onClick: () => { setError(undefined); setViewing(row); } },
+                      { key: "view", label: canContent(row) ? "Xem / điền thông tin đơn" : "Xem báo giá", icon: <Eye />, onClick: () => { setError(undefined); setViewing(row); } },
                       ...quoteOutputActions.map((action) => {
                         const Icon = quoteOutputIcon[action];
                         return {
@@ -607,7 +609,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                           },
                         };
                       }),
-                      ...(canCreateContract && canHandleRow && row.contractStatus !== "DA_TAO"
+                      ...(canCreateContract(row) && row.contractStatus !== "DA_TAO"
                         ? [{ key: "contract", label: "Chuyển Hợp đồng", icon: <FilePlus />, onClick: () => {
                             const problems = contractQuoteProblems(row);
                             if (problems.length > 0) {
@@ -780,7 +782,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                   );
                 }
                 // Khi điền nội dung dùng bản đơn hàng hiện tại; chỉ xem bản đã gửi khi chỉ đọc.
-                const source = canContent ? quote : viewableQuote(quote);
+                const source = canContent(viewing) ? quote : viewableQuote(quote);
                 const rowForSave: RfqQuoteRecord = desk === "logistics"
                   ? { ...viewing, ...source, id: viewing.id, desk: "logistics" }
                   : viewing;
@@ -792,13 +794,13 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                     heading={`${title} · ${viewing.code}`}
                     quote={{ ...source, id: viewing.id }}
                     templates={[]}
-                    editMode={contentEditMode}
+                    editMode={canContent(viewing) ? "content" : "none"}
                     desk={desk}
                     pending={pending}
                     onClose={() => setViewing(null)}
                     onSave={(input, options) => saveQuoteContent(rowForSave, input, options)}
                     onSaveSale={canWrite ? (input) => saveSaleLead(viewing, input) : undefined}
-                    onReturn={quote.sentQuote ? () => returnQuote(desk === "logistics" ? { ...viewing, desk } : viewing) : undefined}
+                    onReturn={canWrite && canHandleCrm(user, viewing) && quote.sentQuote ? () => returnQuote(desk === "logistics" ? { ...viewing, desk } : viewing) : undefined}
                   />
                 );
               })}
@@ -814,16 +816,16 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
         <QuoteEditor
           key={`${viewing.id}-${viewing.sentQuote?.sentAt ?? viewing.quoteStatus}-${editorVersion}`}
           onReload={reload}
-          quote={canContent ? viewing : viewableQuote(viewing)}
+          quote={canContent(viewing) ? viewing : viewableQuote(viewing)}
           templates={[]}
-          editMode={contentEditMode}
+          editMode={canContent(viewing) ? "content" : "none"}
           desk={viewing.desk}
           pending={pending}
           onClose={() => setViewing(null)}
           onSave={(input, options) => saveQuoteContent(viewing, input, options)}
           onSaveSale={canWrite ? (input) => saveSaleLead(viewing, input) : undefined}
           onHandoffLogistics={canWrite && viewing.customerKind === "LOGISTICS" ? () => handoffLogistics(viewing) : undefined}
-          onReturn={viewing.sentQuote ? () => returnQuote(viewing) : undefined}
+          onReturn={canWrite && canHandleCrm(user, viewing) && viewing.sentQuote ? () => returnQuote(viewing) : undefined}
         />
       )}
 

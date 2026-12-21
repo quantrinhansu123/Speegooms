@@ -5,6 +5,7 @@ import { WpAccountPanel } from "./wp-account-panel";
 import { CustomerFeedbackTab } from "./customer-feedback-tab";
 import { ContractDocumentsPanel } from "./contract-documents-panel";
 import { Eye, FileText, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { allowsSaleAction } from "@speego/shared";
 import type { CrmContacts, DirectContractCosts, PageInfo } from "@speego/shared";
 import { CrmContactCells, CrmContactHeaders, crmContactColumns } from "../components/crm-contact-columns";
 import { ServerPagination, useServerPagination } from "@/components/shared/server-pagination";
@@ -63,6 +64,7 @@ export type ContractConfirmationLine = {
 };
 
 export type ContractRecord = {
+  saleOwnerId?: string | null;
   contacts?: CrmContacts;
   id: string;
   code: string;
@@ -438,7 +440,9 @@ export function ContractsLiveView({
   const canAccounting = hasAnyRole(user, accountingRoles) && (mode === "accounting" || isAdmin);
   const canSale = mode === "sale" && hasAnyRole(user, saleRoles);
   const canResend = canSale || canOps || canAccounting;
-  const canEditContract = (row: ContractRecord) => canSale && (!row.containerOn || row.containerOn >= new Date().toISOString().slice(0, 10));
+  const canCreate = mode === "sale" && allowsSaleAction(user, lane, "contract.create", canSale);
+  const canEditSale = (row: ContractRecord) => mode === "sale" && allowsSaleAction(user, lane, "contract.edit", canSale, row);
+  const canEditContract = (row: ContractRecord) => canEditSale(row) && (!row.containerOn || row.containerOn >= new Date().toISOString().slice(0, 10));
   const loadVersion = useRef(0);
   const loadedListPath = useRef<string | null>(null);
   const [rows, setRows] = useState<ContractRecord[]>([]);
@@ -613,7 +617,7 @@ export function ContractsLiveView({
         actions={
           <>
             {canPick ? <LaneSwitch lane={lane} onChange={setLane} /> : null}
-            {canSale && <Button type="button" onClick={() => setCreating(true)}><Plus />Tạo hợp đồng trực tiếp</Button>}
+            {canCreate && <Button type="button" onClick={() => setCreating(true)}><Plus />Tạo hợp đồng trực tiếp</Button>}
             {excel.buttons}
           </>
         }
@@ -774,8 +778,8 @@ export function ContractsLiveView({
                       }] : []),
                       {
                         key: "open",
-                        label: canSale || canOps || canAccounting ? "Cập nhật" : "Xem",
-                        icon: canSale || canOps || canAccounting ? <Pencil /> : <Eye />,
+                        label: canEditSale(row) || canOps || canAccounting ? "Cập nhật" : "Xem",
+                        icon: canEditSale(row) || canOps || canAccounting ? <Pencil /> : <Eye />,
                         onClick: () => {
                           setNotice(undefined);
                           markSeen(row);
@@ -816,7 +820,7 @@ export function ContractsLiveView({
         </table>
       </TableHScroll>
       <ServerPagination paging={paging} loading={listLoading} />
-      {creating && canSale && <DirectContractCreateDialog
+      {creating && canCreate && <DirectContractCreateDialog
         lane={lane}
         onClose={() => setCreating(false)}
         onCreated={(contract) => {
@@ -827,7 +831,7 @@ export function ContractsLiveView({
           void load();
         }}
       />}
-      {editing && canSale && <DirectContractCreateDialog
+      {editing && canEditSale(editing) && <DirectContractCreateDialog
         lane={editing.lane}
         contract={editing}
         onClose={() => setEditing(null)}
@@ -877,7 +881,7 @@ export function ContractsLiveView({
           key={selected.id}
           contract={selected}
           aggregatePayments={mode === "accounting"}
-          canSale={canSale}
+          canSale={canEditSale(selected)}
           canOps={canOps}
           canAccounting={canAccounting}
           canResend={canResend}

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { convertMessageSchema, createMessageSchema, orderHasContent, type CrmLane } from "@speego/shared";
+import { salesGrantFor, convertMessageSchema, createMessageSchema, orderHasContent, type CrmLane } from "@speego/shared";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/session-provider";
 import { ApiError, api } from "@/lib/api";
@@ -37,6 +37,7 @@ export function LeadCreate({
   onDone: () => void;
 }) {
   const user = useSession();
+  const direct = Boolean(salesGrantFor(user, lane, "lead.create"));
   const [draft, setDraft] = useState<MessDraft | null>(null);
   const [formError, setFormError] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -99,6 +100,22 @@ export function LeadCreate({
     setPending(true);
     setFieldErrors({});
     setFormError(undefined);
+    if (direct) {
+      try {
+        await api(crmPath("/api/crm/direct-potentials", lane), {
+          method: "POST",
+          body: JSON.stringify({ message: parsed.data, conversion: { ...conversion.data, handlerId: handoverTo || undefined } }),
+        });
+        setDraft(null);
+        setNotice(handoverTo ? "Đã tạo và bàn giao khách tiềm năng." : "Đã tạo khách tiềm năng.");
+        onDone();
+      } catch (err) {
+        setFormError(err instanceof ApiError ? err.message : "Không tạo được khách hàng tiềm năng");
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
     let created: MessageRecord;
     try {
       created = (await api<{ message: MessageRecord }>(crmPath("/api/crm/messages", lane), { method: "POST", body: JSON.stringify(parsed.data) })).message;

@@ -8,7 +8,7 @@ export const updateRoleSchema = z.object({
 
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
 
-export const updateUserSchema = publicUserSchema.omit({ id: true }).extend({
+export const updateUserSchema = publicUserSchema.omit({ id: true, salesGrants: true }).extend({
   name: z.string().trim().min(1, "Vui lòng nhập họ tên").max(120),
   email: z.string().trim().toLowerCase().email("Email không đúng định dạng").max(254),
   department: z.string().trim().min(1, "Vui lòng nhập phòng ban").max(120),

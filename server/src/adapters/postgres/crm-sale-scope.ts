@@ -25,6 +25,8 @@ const salesRoles = new Set<string>(["sale-vn", "sale-global", "sale-vn-lead", "s
 export function saleOwnerId(lane: CrmLane): string | undefined {
   const actor = crmActor.getStore();
   if (!actor) return undefined;
+  const access = actor.salesAccess;
+  if (access?.lane === lane) return access.scope === "own" ? actor.id : undefined;
   if (broadRoles.has(actor.role)) return undefined;
   if (lane === "global" && actor.role === "sale-global-lead") return undefined;
   if (actor.teamRead && hasSalesTeamRole(actor, lane)) return undefined;
