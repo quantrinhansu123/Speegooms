@@ -3,8 +3,8 @@
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
-import { marketingTeamRoles } from "@speego/shared";
-import { Field, InlineAlert } from "@/components/shared/form-fields";
+import { marketingTeamRoles, mktServiceOptions } from "@speego/shared";
+import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
 import { ServerPagination } from "@/components/shared/server-pagination";
 import { useListData } from "@/features/accounting/live/list-query";
@@ -19,10 +19,12 @@ type ReportRow = {
   id: string;
   mkt: string;
   team: string;
+  dich_vu: string | null;
   san_pham: string;
   thi_truong: string;
   cpqc: string;
   so_mess: number;
+  gia_mess: string | null;
 };
 
 const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
@@ -37,10 +39,12 @@ function formatCost(value: string) {
 const columns: Column<ReportRow>[] = [
   { key: "mkt", header: "MKT", cell: (row) => row.mkt },
   { key: "team", header: "Team", cell: (row) => row.team },
+  { key: "dich_vu", header: "Dịch vụ", cell: (row) => row.dich_vu ?? "—" },
   { key: "san_pham", header: "Sản phẩm", cell: (row) => row.san_pham },
   { key: "thi_truong", header: "Thị trường", cell: (row) => row.thi_truong },
   { key: "cpqc", header: "CPQC", cell: (row) => numberFormat.format(Number(row.cpqc)) },
   { key: "so_mess", header: "Số mess", cell: (row) => numberFormat.format(row.so_mess) },
+  { key: "gia_mess", header: "Giá mess", cell: (row) => row.gia_mess == null ? "—" : numberFormat.format(Number(row.gia_mess)) },
 ];
 
 export default function Page() {
@@ -90,6 +94,7 @@ export default function Page() {
         body: JSON.stringify({
           mkt: matches[0].id,
           team: form.get("team"),
+          dich_vu: form.get("dich_vu"),
           san_pham: form.get("san_pham"),
           thi_truong: form.get("thi_truong"),
           cpqc,
@@ -134,18 +139,24 @@ export default function Page() {
                   ))}
                 </datalist>
               </Field>
-              {columns.filter(({ key }) => key === "team" || key === "san_pham" || key === "thi_truong").map(({ key, header }) => (
+              <Field label="Team" htmlFor="mkt-report-team" required>
+                <Input id="mkt-report-team" name="team" defaultValue="MKTSpeego" required maxLength={200} disabled={saving} />
+              </Field>
+              <Field label="Dịch vụ" htmlFor="mkt-report-dich-vu" required>
+                <NativeSelect id="mkt-report-dich-vu" name="dich_vu" defaultValue="" required disabled={saving}>
+                  <option value="" disabled>Chọn dịch vụ</option>
+                  {mktServiceOptions.map((service) => <option key={service} value={service}>{service}</option>)}
+                </NativeSelect>
+              </Field>
+              {columns.filter(({ key }) => key === "san_pham" || key === "thi_truong").map(({ key, header }) => (
                 <Field key={key} label={header} htmlFor={`mkt-report-${key}`} required>
-                  <Input id={`mkt-report-${key}`} name={key} defaultValue={key === "team" ? "MKTSpeego" : undefined}
-                    list={key === "team" ? undefined : `mkt-report-options-${key}`}
+                  <Input id={`mkt-report-${key}`} name={key} list={`mkt-report-options-${key}`}
                     required maxLength={200} disabled={saving} />
-                  {key !== "team" && (
-                    <datalist id={`mkt-report-options-${key}`}>
-                      {suggestions.rows.filter(({ field }) => field === key).map(({ value }) => (
-                        <option key={value} value={value} />
-                      ))}
-                    </datalist>
-                  )}
+                  <datalist id={`mkt-report-options-${key}`}>
+                    {suggestions.rows.filter(({ field }) => field === key).map(({ value }) => (
+                      <option key={value} value={value} />
+                    ))}
+                  </datalist>
                 </Field>
               ))}
               <Field label="CPQC" htmlFor="mkt-report-cpqc" required>

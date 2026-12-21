@@ -5,6 +5,7 @@ import { salesReportPeriods, targetQuerySchema, targetRoles } from "@speego/shar
 import { marketingTaskSchema, marketingReportSchema, marketingKpiSettingsSchema, marketingKinds, canonicalPostUrl, marketingTeamRoles, isMarketingLeader, canOrderMarketing, type MarketingKpiSettings, type MarketingMember, type MarketingTask, type MarketingReport } from "@speego/shared";
 import { AppError } from "../lib/errors";
 import { queryPage, readPagination } from "../lib/pagination";
+import { mktServiceOptions } from "@speego/shared";
 
 // JSONB may reorder object keys; compare KPI values independently of serialization order.
 const kpiSignature = (kpis: MarketingTask["kpis"], includeActual: boolean) => JSON.stringify(
@@ -47,8 +48,8 @@ export class MarketingController {
   mktReport = async (req: Request, res: Response) => {
     this.actor(req);
     const result = await queryPage(this.db(),
-      `select r.id::text, coalesce(u.ho_ten, r.mkt) as mkt, r.team, r.san_pham,
-              r.thi_truong, r.cpqc::text, r.so_mess
+      `select r.id::text, coalesce(u.ho_ten, r.mkt) as mkt, r.team, r.dich_vu, r.san_pham,
+              r.thi_truong, r.cpqc::text, r.so_mess, round(r.cpqc / nullif(r.so_mess, 0), 2)::text as gia_mess
        from app.bao_cao_mkt r
        left join public.nguoi_dung u on u.ma_nguoi_dung = r.mkt`,
       [], readPagination(req), { orderBy: "mkt, team, san_pham, thi_truong, id" });
@@ -61,6 +62,7 @@ export class MarketingController {
     const parsed = z.object({
       mkt: text,
       team: text,
+      dich_vu: z.enum(mktServiceOptions),
       san_pham: text,
       thi_truong: text,
       cpqc: z.string().regex(/^\d{1,16}(?:\.\d{1,2})?$/),
@@ -68,14 +70,14 @@ export class MarketingController {
     }).safeParse(req.body);
     if (!parsed.success) throw new AppError(400, "INVALID", "Dữ liệu báo cáo MKT không hợp lệ");
 
-    const { mkt, team, san_pham, thi_truong, cpqc, so_mess } = parsed.data;
+    const { mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess } = parsed.data;
     const result = await this.db().query<{ id: string }>(
-      `insert into app.bao_cao_mkt (mkt, team, san_pham, thi_truong, cpqc, so_mess)
-       select ma_nguoi_dung, $2, $3, $4, $5, $6
+      `insert into app.bao_cao_mkt (mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess)
+       select ma_nguoi_dung, $2, $3, $4, $5, $6, $7
        from public.nguoi_dung
-       where ma_nguoi_dung = $1 and (vai_tro = any($7::text[]) or vai_tro_phu && $7::text[])
+       where ma_nguoi_dung = $1 and (vai_tro = any($8::text[]) or vai_tro_phu && $8::text[])
        returning id`,
-      [mkt, team, san_pham, thi_truong, cpqc, so_mess, this.mktRoles],
+      [mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess, this.mktRoles],
     );
     if (!result.rows[0]) throw new AppError(400, "INVALID", "Nhân sự Marketing đã chọn không hợp lệ");
     res.status(201).json(result.rows[0]);
