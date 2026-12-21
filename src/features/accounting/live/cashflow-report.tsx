@@ -127,9 +127,9 @@ export function CashflowReport() {
     {data.error && <InlineAlert className="mb-3">{data.error}</InlineAlert>}
     <TableHScroll><table className="w-full min-w-[1100px] table-fixed text-sm">
       <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
-        <th scope="col" className="w-[16%] px-2.5 py-2 text-left">Tài khoản đi</th>
-        <th scope="col" className="w-[16%] px-2.5 py-2 text-left">Tài khoản đến</th>
-        <th scope="col" className="w-[21%] px-2.5 py-2 text-left">Nội dung thu chi</th>
+        <th scope="col" className="w-[12%] px-2.5 py-2 text-left">Tài khoản đi</th>
+        <th scope="col" className="w-[12%] px-2.5 py-2 text-left">Tài khoản đến</th>
+        <th scope="col" className="w-[29%] px-2.5 py-2 text-left">Nội dung thu chi</th>
         <th scope="col" className={`w-[10%] ${right}`}>Thu</th>
         <th scope="col" className={`w-[10%] ${right}`}>Chi</th>
         <th scope="col" className={`w-[15%] ${right}`}>Chênh lệch thu − chi</th>
