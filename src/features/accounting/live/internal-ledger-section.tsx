@@ -12,6 +12,7 @@ import { TableHScroll } from "@/features/crm/live/table-h-scroll";
 import { fetchListPages } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
 import { BillThumbnails } from "./bill-picker";
+import { ForeignCurrencyTotal } from "./foreign-currency-total";
 import { LedgerExcelActions } from "./ledger-excel-actions";
 import { EntryDialog, type LedgerEntry } from "./ledger-live-view";
 import { listQuery, useListData } from "./list-query";
@@ -43,9 +44,13 @@ export function InternalLedgerSection({ canWrite, offset = false, bank = false, 
         {canWrite && <Button onClick={() => { setNotice(false); setEditing("new"); }}><Plus aria-hidden /> Nhập {label}</Button>}
       </div>
     </div>
-    <div className="mb-4 grid gap-3 sm:grid-cols-3">
+    <div className={offset ? "mb-4 grid gap-3 sm:grid-cols-3" : "mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5"}>
       {[["Tổng thu", ledger.paging.summary.thu], ["Tổng chi", ledger.paging.summary.chi], ["Còn lại (thu − chi)", Number(ledger.paging.summary.thu ?? 0) - Number(ledger.paging.summary.chi ?? 0)]].map(([label, value]) =>
         <div key={String(label)} className="rounded-lg border p-4"><p className="text-sm text-muted-foreground">{String(label)}</p><p className="text-xl font-semibold">{formatMoney(Number(value ?? 0), "VND")}</p></div>)}
+      {!offset && <>
+        <ForeignCurrencyTotal label="Tổng thu ngoại tệ" amounts={ledger.paging.summary.incomeByCurrency} />
+        <ForeignCurrencyTotal label="Tổng chi ngoại tệ" amounts={ledger.paging.summary.expenseByCurrency} />
+      </>}
     </div>
     {notice && <InlineAlert tone="success" className="mb-4">Đã lưu khoản {label}.</InlineAlert>}
     {(ledger.error || accounts.error) && <InlineAlert className="mb-4">{ledger.error || accounts.error}</InlineAlert>}

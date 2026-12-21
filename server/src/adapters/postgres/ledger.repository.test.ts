@@ -167,6 +167,16 @@ test("Postgres ledger currency roundtrip, reconciliation and locking (rolled bac
     assert.equal(usCashflow.accounts[0].entries[0].originalAmount, 20);
     assert.equal(usCashflow.accounts[0].entries[0].currency, "USD");
 
+    await repository.createLedger({ ...usInput, transactionDate: "2099-11-03", amount: 10.25 });
+    await repository.createLedger({ ...usInput, transactionDate: "2099-11-03", amount: 15, currency: "CNY", exchangeRate: 3500 });
+    const usTotals = await repository.pageLedger({ ...search, internalUs: true }, { page: 1, pageSize: 1 });
+    assert.equal(usTotals.rows.length, 1);
+    assert.equal(usTotals.pagination.total, 3);
+    assert.deepEqual(usTotals.pagination.summary.incomeByCurrency, { USD: 20 });
+    assert.deepEqual(usTotals.pagination.summary.expenseByCurrency, { USD: 10.25, CNY: 15 });
+    const filteredTotals = await repository.pageLedger({ ...search, internalUs: true, to: "2099-11-02" }, page);
+    assert.deepEqual(filteredTotals.pagination.summary.expenseByCurrency, {});
+
     const offsetExpense = await repository.createLedger(createLedgerEntrySchema.parse({
       ...internalInput, category: "CHI_DOI_TRU", transactionDate: "2099-11-02", amount: 150,
     }));

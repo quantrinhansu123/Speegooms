@@ -89,6 +89,9 @@ export class PostgresLedgerRepository {
         'chi', coalesce(sum(amount_vnd::numeric) filter (where kind = 'CHI'), 0),
         'incomeByCurrency', (select coalesce(jsonb_object_agg(currency, amount), '{}'::jsonb) from (
           select currency, sum(amount::numeric) as amount from records where kind = 'THU' group by currency
+        ) c),
+        'expenseByCurrency', (select coalesce(jsonb_object_agg(currency, amount), '{}'::jsonb) from (
+          select currency, sum(amount::numeric) as amount from records where kind = 'CHI' group by currency
         ) c))`,
     });
     return { ...result, rows: result.rows.map(toLedger) };

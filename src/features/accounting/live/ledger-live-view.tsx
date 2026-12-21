@@ -27,6 +27,7 @@ import { departmentLabels, departmentOptions } from "@/config/departments";
 import { ApiError, api, fetchListPages } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { BillPicker, useBillImages } from "./bill-picker";
+import { ForeignCurrencyTotal } from "./foreign-currency-total";
 import { listQuery, useListData } from "./list-query";
 import { LedgerExcelActions } from "./ledger-excel-actions";
 import { LedgerOrderSelect, type LedgerOrder } from "./ledger-order-select";
@@ -233,7 +234,6 @@ export function LedgerLiveView() {
   const candidateStatements = useListData<Statement>("/api/ke-toan/statements", "statements", { candidateFor: reconciling?.id ?? "" }, "Không tải được sao kê phù hợp", true, Boolean(reconciling));
   const counterparties = useListData<string>("/api/ke-toan/ledger-counterparties", "counterparties", {}, "Không tải được danh sách đối tượng");
   const accounts = useListData<string>("/api/ke-toan/receiving-accounts", "accounts", {}, "Không tải được tài khoản nhận");
-  const [incomeCurrency, setIncomeCurrency] = useState("USD");
   const [mode, setMode] = useState<Mode | null>(null);
   const [viewing, setViewing] = useState<LedgerEntry | null>(null);
   const [editing, setEditing] = useState<LedgerEntry | null>(null);
@@ -284,17 +284,11 @@ export function LedgerLiveView() {
         </>}
       </div>} />
     {(error || ledger.error || statements.error || accounts.error) && <InlineAlert className="mb-4">{error || ledger.error || statements.error || accounts.error}</InlineAlert>}
-    <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <div className="rounded-lg border p-4"><p className="text-sm text-muted-foreground">Tổng thu</p><p className="text-xl font-semibold">{formatMoney(thu, "VND")}</p></div>
       <div className="rounded-lg border p-4"><p className="text-sm text-muted-foreground">Tổng chi</p><p className="text-xl font-semibold">{formatMoney(chi, "VND")}</p><p className="text-xs text-muted-foreground">Còn lại (thu − chi): {formatMoney(thu - chi, "VND")}</p></div>
-      <div className="rounded-lg border p-4">
-        <label htmlFor="ledger-income-currency" className="block text-sm text-muted-foreground">Tổng thu ngoại tệ</label>
-        <div className="flex flex-wrap items-start justify-between gap-x-2">
-          <p className="text-xl font-semibold" aria-live="polite">{formatMoney(Number((ledger.paging.summary.incomeByCurrency as Record<string, number> | undefined)?.[incomeCurrency] ?? 0), incomeCurrency)}</p>
-          <NativeSelect id="ledger-income-currency" className="h-7 w-20 px-2" value={incomeCurrency} onChange={event => setIncomeCurrency(event.target.value)}>
-            {quoteCurrencies.filter(code => code !== "VND").map(code => <option key={code} value={code}>{code}</option>)}
-          </NativeSelect></div>
-      </div>
+      <ForeignCurrencyTotal label="Tổng thu ngoại tệ" amounts={ledger.paging.summary.incomeByCurrency} />
+      <ForeignCurrencyTotal label="Tổng chi ngoại tệ" amounts={ledger.paging.summary.expenseByCurrency} />
       <div className="rounded-lg border p-4"><p className="text-sm text-muted-foreground">Sao kê chưa khớp</p><p className="text-xl font-semibold">{unmatchedCount}</p></div>
     </div>
     <ListSearchBar q={filters.draft.q} from={filters.draft.from} to={filters.draft.to}
