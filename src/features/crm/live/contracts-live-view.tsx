@@ -41,6 +41,7 @@ import { ContractDocDialog } from "./contract-doc-dialog";
 import { DirectContractCreateDialog } from "./direct-contract-create-dialog";
 import { useExcelImport } from "./excel-import";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
+import { SaleFilter } from "./sale-filter";
 import { CustomerKindTabs, dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
 import { RowMenu } from "./row-menu";
 import { TableHScroll } from "./table-h-scroll";
@@ -471,7 +472,7 @@ export function ContractsLiveView({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [focusLane, setFocusLane] = useState<CrmLane | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const filters = useAppliedSearch({ q: "", from: "", to: "", opsStatus: "", accountingStatus: "", customerKind: "", payment: "" });
+  const filters = useAppliedSearch({ q: "", from: "", to: "", opsStatus: "", accountingStatus: "", customerKind: "", payment: "", saleId: "" });
   const paging = useServerPagination(lane + JSON.stringify(filters.applied) + mode, "contract");
   const { query: pageQuery, receive: receivePage } = paging;
   const shown = listLoading ? [] : rows;
@@ -530,6 +531,7 @@ export function ContractsLiveView({
         accountingStatus: filters.applied.accountingStatus,
         customerKind: filters.applied.customerKind,
         payment: filters.applied.payment,
+        saleId: filters.applied.saleId,
       });
       const listPath = `${path}${query}${pageQuery}`;
       // Keep the current records visible when refreshing the same list.
@@ -638,6 +640,7 @@ export function ContractsLiveView({
         dateLabel="Từ ngày ký / ngày dữ liệu cũ"
         searchPlaceholder="Tìm mọi trường: mã, khách, sản phẩm, trạng thái, tracking, ghi chú…"
       >
+        <SaleFilter id="contract-sale" lane={lane} value={filters.draft.saleId} onChange={(value) => filters.set("saleId", value)} />
         <FilterSelect id="contract-ops-status" label="Trạng thái vận hành" value={filters.draft.opsStatus} onChange={(value) => filters.set("opsStatus", value)} options={opsStatusFilterOptions} />
         <FilterSelect id="contract-accounting-status" label="Trạng thái kế toán" value={filters.draft.accountingStatus} onChange={(value) => filters.set("accountingStatus", value)} options={accountingStatusOptions} />
         <FilterSelect id="contract-payment-filter" label="Thanh toán" value={filters.draft.payment} onChange={(value) => filters.set("payment", value)} options={[["outstanding", "Khách còn thiếu tiền"]]} />

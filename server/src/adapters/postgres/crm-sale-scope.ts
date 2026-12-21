@@ -69,3 +69,12 @@ export function contractOwnerSql(tables: QuoteTables, alias: string): string {
 export function contractSaleScope(lane: CrmLane, values: unknown[], alias = "h"): string {
   return saleScope(lane, values, (owner) => `${contractOwnerSql(crmTables[lane], alias)} = ${owner}`);
 }
+
+/** Lọc theo nhân viên Sale do Trưởng phòng/Admin chọn (thu hẹp thêm, không mở rộng quyền xem). */
+export function pickedSaleLead(values: unknown[], saleId: string | undefined, alias = "l"): string {
+  return saleId ? ` and ${leadOwnerSql(alias)} = $${values.push(saleId)}` : "";
+}
+
+export function pickedSaleContract(lane: CrmLane, values: unknown[], saleId: string | undefined, alias = "h"): string {
+  return saleId ? ` and ${contractOwnerSql(crmTables[lane], alias)} = $${values.push(saleId)}` : "";
+}

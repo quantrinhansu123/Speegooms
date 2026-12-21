@@ -24,6 +24,7 @@ import { hasAnyRole } from "@/config/roles";
 import { useExcelImport } from "./excel-import";
 import { LeadCreate } from "./lead-create";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
+import { SaleFilter } from "./sale-filter";
 import { CustomerKindTabs, dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
 import { RowMenu } from "./row-menu";
 import { QuoteEditor, quoteFieldsFromPotential } from "./quote-editor";
@@ -163,7 +164,7 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
   const canEditLead = (row: PotentialRecord) => allowsSaleAction(user, lane, "lead.edit", canWrite && canHandleCrm(user, row), row);
   const canRequestQuote = (row: PotentialRecord) => allowsSaleAction(user, lane, "quote.create", canWrite && canHandleCrm(user, row), row);
   const canEditSelected = Boolean(editing && canEditLead(editing));
-  const filters = useAppliedSearch({ q: "", from: "", to: "", source: "", potential: "", customerKind: "", customerType: "" });
+  const filters = useAppliedSearch({ q: "", from: "", to: "", source: "", potential: "", customerKind: "", customerType: "", saleId: "" });
   const paging = useServerPagination(lane + JSON.stringify(filters.applied), "potential");
   const { query: pageQuery, receive: receivePage } = paging;
 
@@ -181,6 +182,7 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
       potential: filters.applied.potential,
       customerKind: filters.applied.customerKind,
       customerType: filters.applied.customerType,
+      saleId: filters.applied.saleId,
     });
     const path = `${crmPath("/api/crm/potentials", lane)}${query}${pageQuery}`;
     // Keep the current records visible when refreshing the same list.
@@ -392,6 +394,7 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
       >
         <FilterSelect id="lead-source" label="Nguồn" value={filters.draft.source} onChange={(value) => filters.set("source", value)} options={sourceOptions} />
         <FilterSelect id="lead-potential" label="Giai đoạn" value={filters.draft.potential} onChange={(value) => filters.set("potential", value)} options={potentialOptions} />
+        <SaleFilter id="lead-sale" lane={lane} value={filters.draft.saleId} onChange={(value) => filters.set("saleId", value)} />
         <FilterSelect id="lead-type" label="Đối tượng" value={filters.draft.customerType} onChange={(value) => filters.set("customerType", value)} options={customerTypeOptions} />
       </ListSearchBar>
       <TableHScroll stickyIdentity>

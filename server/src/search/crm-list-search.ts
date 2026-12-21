@@ -26,6 +26,8 @@ export interface PotentialListSearch extends ListSearch {
   potential: string;
   customerKind: string;
   customerType: string;
+  /** Lọc theo nhân viên Sale phụ trách (mã người dùng). */
+  saleId?: string;
   /** Chỉ dùng nội bộ (trang theo dõi), không đọc từ query string. */
   potentialIds?: readonly string[];
   /** ACL nhóm khách theo role (null = mọi nhóm). Không đọc từ query string. */
@@ -36,6 +38,7 @@ export interface QuoteListSearch extends ListSearch {
   quoteStatus: string;
   contractStatus: string;
   customerKind: string;
+  saleId?: string;
   /** Chỉ dùng nội bộ (trang theo dõi), không đọc từ query string. */
   potentialIds?: readonly string[];
   /** Phạm vi phân công do service đặt; không đọc từ query string. */
@@ -50,6 +53,7 @@ export interface ContractListSearch extends ListSearch {
   accountingStatus: string;
   customerKind?: string;
   payment?: string;
+  saleId?: string;
   /** Chỉ dùng nội bộ (trang theo dõi), không đọc từ query string. */
   quoteIds?: readonly string[];
 }

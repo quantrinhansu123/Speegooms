@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { salesPermissionLabels, salesPermissionSections, type PublicUser, type SalesGrant, type SalesGrantHistory, type SalesLane, type SalesPermission } from "@speego/shared";
+import { hasSalesTeamRole, salesPermissionLabels, salesPermissionSections, type PublicUser, type SalesGrant, type SalesGrantHistory, type SalesLane, type SalesPermission } from "@speego/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InlineAlert, NativeSelect } from "@/components/shared/form-fields";
@@ -17,7 +17,10 @@ export function SalesPermissionsDialog({ account, close, onSaved }: { account: P
   const path = "/api/users/" + encodeURIComponent(account.id) + "/sales-permissions";
   const [data, setData] = useState<PermissionData>();
   const [grants, setGrants] = useState<SalesGrant[]>([]);
-  const [lane, setLane] = useState<SalesLane>("vn");
+  const [lane, setLane] = useState<SalesLane>(() =>
+    hasSalesTeamRole(account, "global") || (!hasSalesTeamRole(account, "vn") && account.role === "sale-global") ? "global" : "vn",
+  );
+  const inheritsTeamView = hasSalesTeamRole(account, lane);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(0);
@@ -77,7 +80,7 @@ export function SalesPermissionsDialog({ account, close, onSaved }: { account: P
       <DialogContent showCloseButton={!pending} className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Phân quyền Sale · {account.name}</DialogTitle>
-          <DialogDescription>Chọn phạm vi theo từng thao tác. Chọn “Theo vai trò” để bỏ quyền đã gắn tay. Quyền Xem mở mục tương ứng trong menu Sale.</DialogDescription>
+          <DialogDescription>Quyền theo vai trò đã có hiệu lực. Chị có thể chọn phạm vi khác cho từng thao tác hoặc chọn “Theo vai trò” để gỡ quyền gắn tay.</DialogDescription>
         </DialogHeader>
         {error && <InlineAlert>{error}</InlineAlert>}
         {(loadFailed || conflict) && <Button variant="outline" onClick={loadLatest}>Tải lại quyền</Button>}
@@ -100,7 +103,7 @@ export function SalesPermissionsDialog({ account, close, onSaved }: { account: P
                       <label key={action} className="grid gap-1 text-sm">
                         {verb}
                         <NativeSelect value={grant?.scope ?? ""} onChange={(event) => update(action, event.target.value)}>
-                          <option value="">Theo vai trò</option>
+                          <option value="">{inheritsTeamView && action.endsWith(".view") ? "Theo vai trò · Xem cả tuyến" : "Theo vai trò"}</option>
                           <option value="own">{standaloneCreate ? "Cho phép" : scopes.own}</option>
                           {(!standaloneCreate || grant?.scope === "team") && <option value="team">{scopes.team}</option>}
                         </NativeSelect>

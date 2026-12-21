@@ -41,6 +41,13 @@ function oneOf(req: Request, key: string, allowed: readonly string[]): string {
   return value;
 }
 
+function saleIdFilter(req: Request): { saleId?: string } {
+  const value = queryText(req, "saleId").trim();
+  if (!value) return {};
+  if (!/^[\w.-]{1,64}$/.test(value)) throw new AppError(400, "VALIDATION_ERROR", "Bộ lọc không hợp lệ");
+  return { saleId: value };
+}
+
 function readListSearch(req: Request): ListSearch {
   const parsed = listSearchSchema.safeParse({
     q: queryText(req, "q"),
@@ -73,6 +80,7 @@ export function readPotentialSearch(req: Request): PotentialListSearch {
     potential: oneOf(req, "potential", potentialStatusSchema.options),
     customerKind: oneOf(req, "customerKind", customerKindSchema.options),
     customerType: oneOf(req, "customerType", customerTypeSchema.options),
+    ...saleIdFilter(req),
   };
 }
 
@@ -83,6 +91,7 @@ export function readQuoteSearch(req: Request): QuoteListSearch {
     contractStatus: oneOf(req, "contractStatus", contractQuoteStatusSchema.options),
     mode: oneOf(req, "mode", ["AIR", "LCL", "FCL"]),
     customerKind: oneOf(req, "customerKind", customerKindSchema.options),
+    ...saleIdFilter(req),
   };
 }
 
@@ -144,5 +153,6 @@ export function readContractSearch(req: Request): ContractListSearch {
     accountingStatus: oneOf(req, "accountingStatus", accountingStatuses),
     customerKind: oneOf(req, "customerKind", ["SOURCING", "LOGISTICS"]),
     ...(payment ? { payment } : {}),
+    ...saleIdFilter(req),
   };
 }

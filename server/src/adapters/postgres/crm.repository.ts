@@ -67,7 +67,7 @@ import { CONTRACT_DATA_LAKE_DATE_SQL, contractSearch, messageSearch, potentialSe
 import { dataLakeSource, dataLakeTimestamp } from "../../lib/datalake-date";
 import { sql, trustedSql } from "../../search/sql-expression";
 import { crmActor } from "../../lib/crm-actor";
-import { contractOwnerSql, contractSaleScope, crmTables as quoteTables, leadOwnerSql, leadSaleScope, quoteSaleScope, saleOwnerId } from "./crm-sale-scope";
+import { contractOwnerSql, contractSaleScope, crmTables as quoteTables, leadOwnerSql, leadSaleScope, pickedSaleContract, pickedSaleLead, quoteSaleScope, saleOwnerId } from "./crm-sale-scope";
 import { preserveQuotePrices } from "../../services/quote-edit-policy";
 import type {
   ContractRecord,
@@ -1473,7 +1473,7 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async pagePotentials(lane: CrmLane, search: PotentialListSearch, page: PageRequest): Promise<ListPage<PotentialRecord>> {
     const compiled = potentialSearch(search).build();
-    const ownership = leadSaleScope(lane, compiled.values);
+    const ownership = leadSaleScope(lane, compiled.values) + pickedSaleLead(compiled.values, search.saleId);
     const result = await queryPage<PotentialRow>({ query: this.query.bind(this) },
       `${potentialSelect(lane)} ${compiled.sql}${ownership}`, compiled.values, page, { orderBy: "created_at desc, id desc" });
     return { ...result, rows: await this.withPotentialStatuses(lane, result.rows.map(toPotential)) };
@@ -1493,7 +1493,7 @@ export class PostgresCrmRepository implements CrmRepository {
         values.push(...compiled.values);
         const kind = desk === "sourcing" ? kindClause(allowedKinds, values.length + 1) : { sql: "", values: [] };
         values.push(...kind.values);
-        const ownership = leadSaleScope(lane, values);
+        const ownership = leadSaleScope(lane, values) + pickedSaleLead(values, search.saleId);
         const condition = shared ? ` and ${COMBINED_HANDED_OFF_SQL}` : desk === "logistics" ? " and l.nhom_khach::text = 'LOGISTICS'" : "";
         const fromSourcing = desk === "sourcing" || shared;
         const source = quoteSelect(fromSourcing ? t.sourcing : t.logistics, t.potential, t.message,
@@ -1537,7 +1537,7 @@ export class PostgresCrmRepository implements CrmRepository {
   async pageContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch, page: PageRequest): Promise<ListPage<ContractRecord>> {
     const compiled = contractSearch(view, search).build(3);
     const values = [lane, sentOnly, ...compiled.values];
-    const ownership = contractSaleScope(lane, values);
+    const ownership = contractSaleScope(lane, values) + pickedSaleContract(lane, values, search.saleId);
     values.push(search.customerKind ?? "");
     const sourceWhere = `where h.tuyen = $1 and ($2::boolean = false or h.gui_ke_toan_luc is not null) ${compiled.sql}${ownership}`;
     let pageWhere = `($${values.length}::text = '' or upper(quote_desk) = $${values.length})`;
@@ -1857,7 +1857,7 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async listPotentials(lane: CrmLane, search: PotentialListSearch): Promise<PotentialRecord[]> {
     const compiled = potentialSearch(search).build();
-    const ownership = leadSaleScope(lane, compiled.values);
+    const ownership = leadSaleScope(lane, compiled.values) + pickedSaleLead(compiled.values, search.saleId);
     const result = await this.query<PotentialRow>(
       `${potentialSelect(lane)} ${compiled.sql}${ownership} order by l.tao_luc desc limit 200`,
       compiled.values,
@@ -2408,7 +2408,7 @@ export class PostgresCrmRepository implements CrmRepository {
   async listContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch): Promise<ContractRecord[]> {
     const compiled = contractSearch(view, search).build(3);
     const values = [lane, sentOnly, ...compiled.values];
-    const ownership = contractSaleScope(lane, values);
+    const ownership = contractSaleScope(lane, values) + pickedSaleContract(lane, values, search.saleId);
     const result = await this.query<ContractRow>(
       `${contractSelect(lane)} where h.tuyen = $1 and ($2::boolean = false or h.gui_ke_toan_luc is not null)
        ${compiled.sql}${ownership}

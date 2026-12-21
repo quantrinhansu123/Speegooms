@@ -33,6 +33,7 @@ import { ContractCreateDialog } from "./contract-create-dialog";
 import { QuoteEditor, quoteFieldsFromPotential } from "./quote-editor";
 import { useExcelImport } from "./excel-import";
 import { crmPath, LaneSwitch, useCrmLane } from "./lane";
+import { SaleFilter } from "./sale-filter";
 import { CustomerKindTabs, dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
 import { QuoteLanguageDialog, quoteOutputActions, quoteOutputIcon, quoteOutputText, type QuoteOutputAction } from "./quote-language-dialog";
 import { quoteOutputRunners } from "./quote-output";
@@ -209,7 +210,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const potentialPath = !draft?.id && salesGrantFor(user, lane, "quote.create") ? "/api/crm/quote-potential-options" : "/api/crm/potentials";
   const potentialData = useListData<PotentialRecord>(crmPath(potentialPath, lane), "potentials", { q: potentialSearch }, "Không tải được khách hàng tiềm năng", true, Boolean(draft));
   const potentials = potentialChoice && !potentialData.rows.some(row => row.id === potentialChoice.id) ? [potentialChoice, ...potentialData.rows] : potentialData.rows;
-  const filters = useAppliedSearch({ q: "", from: "", to: "", quoteStatus: "", contractStatus: "", customerKind: "", deskFilter: "" });
+  const filters = useAppliedSearch({ q: "", from: "", to: "", quoteStatus: "", contractStatus: "", customerKind: "", deskFilter: "", saleId: "" });
   const paging = useServerPagination(lane + JSON.stringify(filters.applied), "quote");
   const { query: pageQuery, receive: receivePage } = paging;
   const highlightId = useFocusRow(rows, lane, canPick, setLane, { refTypes: ["quote"] });
@@ -228,6 +229,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
       contractStatus: filters.applied.contractStatus,
       customerKind: filters.applied.customerKind,
       deskFilter: filters.applied.deskFilter,
+      saleId: filters.applied.saleId,
     });
     const path = `${crmPath("/api/crm/rfq-quotes", lane)}${query}${pageQuery}`;
     // Keep the current records visible when refreshing the same list.
@@ -484,6 +486,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
         onReset={filters.reset} activeCount={filters.activeCount}
         dateLabel="Ngày yêu cầu từ"
       >
+        <SaleFilter id="rfq-sale" lane={lane} value={filters.draft.saleId} onChange={(value) => filters.set("saleId", value)} />
         <FilterSelect id="rfq-desk" label="Bàn" value={filters.draft.deskFilter} onChange={(value) => filters.set("deskFilter", value)} options={Object.entries(deskLabels)} />
         <FilterSelect id="rfq-status" label="Trạng thái" value={filters.draft.quoteStatus} onChange={(value) => filters.set("quoteStatus", value)} options={quoteStatusOptions} />
         <FilterSelect id="rfq-contract" label="Hợp đồng" value={filters.draft.contractStatus} onChange={(value) => filters.set("contractStatus", value)} options={contractStatusOptions} />

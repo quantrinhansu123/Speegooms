@@ -23,8 +23,17 @@ function sourceUrl(row: DocumentRow, cloudinary: NonNullable<ReturnType<typeof c
   if (row.providerId && row.resourceType) return privateDocumentUrl(cloudinary, row.providerId, row.name, row.resourceType);
   if (row.url) {
     const url = new URL(row.url);
-    if (url.origin === "https://res.cloudinary.com" && !url.username && !url.password &&
-        url.pathname.startsWith("/" + cloudinary.cloudName + "/")) return url.href;
+    const prefix = "/" + cloudinary.cloudName + "/";
+    if (url.origin === "https://res.cloudinary.com" && !url.username && !url.password && url.pathname.startsWith(prefix)) {
+      const legacy = /^(image|raw)\/private\/(?:s--[A-Za-z0-9_-]+--\/)?(?:v\d+\/)?(.+)$/.exec(url.pathname.slice(prefix.length));
+      if (legacy) {
+        const resourceType = legacy[1] === "image" ? "image" : "raw";
+        const assetPath = decodeURIComponent(legacy[2]);
+        const publicId = resourceType === "image" ? assetPath.replace(/\.[A-Za-z0-9]+$/, "") : assetPath;
+        return privateDocumentUrl(cloudinary, publicId, row.name, resourceType);
+      }
+      return url.href;
+    }
   }
   throw new Error("Thiếu đường dẫn Cloudinary hợp lệ");
 }
