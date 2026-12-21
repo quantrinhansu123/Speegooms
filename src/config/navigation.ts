@@ -68,6 +68,7 @@ export const navigation: NavGroup[] = [
           { title: "Tổng quan Marketing", href: "/marketing" },
           { title: "Giao việc", href: "/marketing/giao-viec" },
           { title: "Báo cáo thực hiện", href: "/marketing/bao-cao-thuc-hien" },
+          { title: "Báo cáo MKT", href: "/marketing/bao-cao-mkt" },
           { title: "Tổng hợp KPI", href: "/marketing/tong-hop-kpi" },
           { title: "Chiến dịch", href: "/marketing/chien-dich" },
           { title: "Nguồn lead & chuyển đổi", href: "/marketing/hieu-qua-nguon" },
