@@ -1,4 +1,4 @@
-import { expandExtraRole, type CrmLane, type PublicUser, type QuoteDesk, type Role } from "@speego/shared";
+import { expandExtraRole, type CrmLane, type ExtraRole, type PublicUser, type QuoteDesk, type Role } from "@speego/shared";
 import type { Request, Response } from "express";
 import { readPagination } from "../lib/pagination";
 import { can, type Permission } from "../config/permissions";
@@ -339,22 +339,31 @@ export class CrmController {
   };
 }
 
+function contractRoleView(role: ExtraRole | undefined): ContractView | undefined {
+  if (role === "sale-vn" || role === "sale-global" || role === "sale-global-lead") return "sale";
+  if (role === "van-hanh" || role === "sourcing") return "ops";
+  if (role === "ke-toan") return "accounting";
+}
+
+function hasContractView(req: Request, view: ContractView): boolean {
+  const user = req.user;
+  if (!user) return false;
+  return [user.role, ...(user.extraRoles ?? [])].some((role) => role === "admin" || contractRoleView(role) === view);
+}
+
 function contractView(req: Request): ContractView {
   const raw = req.query.view;
   const value = Array.isArray(raw) ? raw[0] : raw;
-  const role = req.user?.role;
-  const allowed = (candidate: ContractView) => {
-    if (candidate === "sale") return role === "admin" || role === "sale-vn" || (role === "sale-global" || role === "sale-global-lead");
-    if (candidate === "ops") return role === "admin" || role === "van-hanh" || role === "sourcing";
-    return role === "admin" || role === "ke-toan";
-  };
   if (value === "sale" || value === "ops" || value === "accounting") {
-    if (!allowed(value)) throw new AppError(403, "FORBIDDEN", "Không xem hợp đồng ở bên này");
+    if (!hasContractView(req, value)) throw new AppError(403, "FORBIDDEN", "Không xem hợp đồng ở bên này");
     return value;
   }
-  if (role === "ke-toan") return "accounting";
-  if (role === "van-hanh" || role === "sourcing") return "ops";
-  if (role === "sale-vn" || (role === "sale-global" || role === "sale-global-lead") || role === "admin") return "sale";
+  const primary = req.user?.role;
+  const defaultView = primary === "admin" ? "sale" : contractRoleView(primary);
+  if (defaultView) return defaultView;
+  for (const view of ["sale", "ops", "accounting"] as const) {
+    if (hasContractView(req, view)) return view;
+  }
   throw new AppError(403, "FORBIDDEN", "Không xem hợp đồng ở bên này");
 }
 
@@ -363,8 +372,8 @@ function resendTarget(req: Request) {
   const value = Array.isArray(raw) ? raw[0] : raw;
   const role = req.user?.role;
   if (value === "ops-review" && role && can(role, "contract.accounting")) return "ops-review";
-  if (value === "ops" && (role === "admin" || role === "sale-vn" || (role === "sale-global" || role === "sale-global-lead"))) return "ops";
-  if (value === "accounting" && (role === "admin" || role === "sale-vn" || (role === "sale-global" || role === "sale-global-lead") || role === "van-hanh" || role === "sourcing")) return "accounting";
-  if (value === "parties" && role === "ke-toan") return "parties";
+  if (value === "ops" && hasContractView(req, "sale")) return "ops";
+  if (value === "accounting" && (hasContractView(req, "sale") || hasContractView(req, "ops"))) return "accounting";
+  if (value === "parties" && (role === "ke-toan" || req.user?.extraRoles?.includes("ke-toan"))) return "parties";
   throw new AppError(403, "FORBIDDEN", "Không gửi lại hợp đồng cho bên này");
 }

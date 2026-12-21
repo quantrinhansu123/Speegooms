@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { hasAnyRole } from "@/config/roles";
 import { useSession } from "@/features/auth/session-provider";
 import {
   clearOpenContractParams,
@@ -433,9 +434,9 @@ export function ContractsLiveView({
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane(fixedLane);
   const isAdmin = user.role === "admin";
-  const canOps = opsRoles.includes(user.role) && (mode === "ops" || isAdmin);
-  const canAccounting = accountingRoles.includes(user.role) && (mode === "accounting" || isAdmin);
-  const canSale = mode === "sale" && saleRoles.includes(user.role);
+  const canOps = hasAnyRole(user, opsRoles) && (mode === "ops" || isAdmin);
+  const canAccounting = hasAnyRole(user, accountingRoles) && (mode === "accounting" || isAdmin);
+  const canSale = mode === "sale" && hasAnyRole(user, saleRoles);
   const canResend = canSale || canOps || canAccounting;
   const canEditContract = (row: ContractRecord) => canSale && (!row.containerOn || row.containerOn >= new Date().toISOString().slice(0, 10));
   const loadVersion = useRef(0);

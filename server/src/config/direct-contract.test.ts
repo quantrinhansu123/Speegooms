@@ -9,6 +9,7 @@ import { PostgresCrmRepository } from "../adapters/postgres/crm.repository";
 import type { AppContainer } from "../container";
 import { CrmController } from "../controllers/crm.controller";
 import { crmActor } from "../lib/crm-actor";
+import { requestRoles } from "../lib/request-roles";
 import { errorHandler } from "../middlewares/error-handler";
 import type { ContractRecord, CrmRepository } from "../repositories/crm.repository";
 import { crmRoutes } from "../routes/crm.routes";
@@ -50,6 +51,7 @@ test("contract routes enforce the Sale creation and Operations update permission
   const saved: { lane: CrmLane; input: CreateDirectContractInput }[] = [];
   const notified: string[] = [];
   const service = new CrmService({
+    pageContracts: async () => ({ rows: [], pagination: { page: 1, pages: 1, total: 0, pageSize: 20, summary: {} } }),
     findQuote: async () => { throw new Error("Direct creation must not read quotes"); },
     createDirectContract: async (lane: CrmLane, input: CreateDirectContractInput) => {
       saved.push({ lane, input });
@@ -68,7 +70,7 @@ test("contract routes enforce the Sale creation and Operations update permission
     authenticate: (req, res, next) => {
       if (!currentRole) { res.status(401).json({ error: { message: "Chưa đăng nhập" } }); return; }
       req.user = { ...actor(currentRole), extraRoles };
-      next();
+      requestRoles.run({ role: currentRole, extraRoles }, next);
     },
   } as AppContainer));
   app.use(errorHandler);
@@ -108,7 +110,22 @@ test("contract routes enforce the Sale creation and Operations update permission
     assert.equal((await post("global")).status, 201);
     extraRoles = [];
 
-    const patchOps = (goods: number) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/contracts-test/contracts/00000000-0000-4000-8000-000000000001/ops?lane=global`, {
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/contracts-test/contracts`;
+    const list = (view: string, lane = "vn") => fetch(`${baseUrl}?lane=${lane}&view=${view}`);
+    currentRole = "van-hanh";
+    assert.equal((await list("sale")).status, 403);
+    extraRoles = ["sale-vn"];
+    assert.equal((await list("sale")).status, 200);
+    assert.equal((await list("ops")).status, 200);
+    assert.equal((await list("accounting")).status, 403);
+    assert.equal((await list("sale", "global")).status, 403);
+    assert.equal((await post("vn")).status, 201);
+    assert.equal(saved.at(-1)?.lane, "vn");
+    assert.equal((await post("global")).status, 403);
+    extraRoles = [];
+    currentRole = "sale-global";
+
+    const patchOps = (goods: number) => fetch(`${baseUrl}/00000000-0000-4000-8000-000000000001/ops?lane=global`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...opsDraft, directCosts: { currency: "USD", goods, shipping: 25.5 } }),
     });
