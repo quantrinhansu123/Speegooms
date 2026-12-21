@@ -90,3 +90,4 @@ export function contentEffect(r: MarketingReport) {
   if (r.views === null || r.interactions === null) return "Thiếu số liệu";
   return r.views >= t[v ? 2 : 0] && r.interactions >= t[v ? 3 : 1] ? "Đạt hiệu quả" : "Chưa đạt";
 }
+export const mktServiceOptions = ["Sourcing", "Logistisc", "Gom cont", "Tuyển dụng", "Khác"] as const;
