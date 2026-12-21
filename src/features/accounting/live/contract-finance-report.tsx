@@ -213,7 +213,13 @@ export function ContractFinanceReport({ by, canWrite }: { by: FinanceGroup; canW
         <Button type="submit" className="h-10">Lọc</Button>
         <Button type="button" variant="ghost" className="h-10" onClick={() => { filters.reset(); setOpen(null); }}>Xóa lọc</Button>
       </form>
-      <FinanceSummary income={all.totalIncome} expense={all.totalExpense} balanceLabel={balanceLabel} unavailable={data.loading || Boolean(data.error)} />
+      <FinanceSummary
+        income={all.totalIncome}
+        expense={all.totalExpense}
+        due={{ income: all.dueIncome, expense: all.dueExpense }}
+        balanceLabel={balanceLabel}
+        unavailable={data.loading || Boolean(data.error)}
+      />
     </div>
     {rangeError && <InlineAlert className="mb-3">{by === "month" ? "Tháng bắt đầu không được sau tháng kết thúc." : rangeError}</InlineAlert>}
     {data.error && <InlineAlert className="mb-3">{data.error}</InlineAlert>}

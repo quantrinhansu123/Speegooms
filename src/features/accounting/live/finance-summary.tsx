@@ -1,10 +1,14 @@
 import { formatMoney } from "@/lib/format";
 
-export function FinanceSummary({ income, expense, unavailable, balanceLabel = "Lợi nhuận" }: {
-  income: number; expense: number; unavailable: boolean; balanceLabel?: string;
+export function FinanceSummary({ income, expense, due, unavailable, balanceLabel = "Lợi nhuận" }: {
+  income: number; expense: number; due?: { income: number; expense: number }; unavailable: boolean; balanceLabel?: string;
 }) {
   return <dl aria-label="Tổng hợp thu chi" aria-live="polite" className="flex flex-wrap gap-2">
     {([
+      ...(due ? [
+        ["Tổng còn phải thu", due.income],
+        ["Tổng còn phải chi", due.expense],
+      ] as const : []),
       ["Tổng thu", income],
       ["Tổng chi", expense],
       [balanceLabel, income - expense],
