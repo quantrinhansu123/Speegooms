@@ -11,6 +11,8 @@ import { dateRangeError, useAppliedSearch } from "@/features/crm/live/list-searc
 import { TableHScroll } from "@/features/crm/live/table-h-scroll";
 import { ApiError, api } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
+import { downloadBlob } from "@/lib/download";
+import { buildFinanceWorkbook } from "./contract-finance-excel";
 import { FinanceSummary } from "./finance-summary";
 import type { LedgerEntry } from "./ledger-live-view";
 import { useListData } from "./list-query";
@@ -188,6 +190,19 @@ export function ContractFinanceReport({ by, canWrite }: { by: FinanceGroup; canW
   const cols = dates ? 11 : 9;
   const firstHead = by === "customer" ? "Tên khách hàng" : by === "month" ? "Tháng" : "Tên nhân viên";
   const rangeError = dateRangeError(filters.draft.from, filters.draft.to);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string>();
+  const exportExcel = async () => {
+    setExporting(true);
+    setExportError(undefined);
+    try {
+      const workbook = await buildFinanceWorkbook(groups, firstHead, dates);
+      const buffer = await workbook.xlsx.writeBuffer();
+      downloadBlob(`bao-cao-thu-chi-${by === "customer" ? "theo-khach-hang" : by === "month" ? "theo-thang" : "theo-nhan-vien-sale"}.xlsx`,
+        new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    } catch { setExportError("Không tạo được file Excel. Vui lòng thử lại."); }
+    finally { setExporting(false); }
+  };
 
   return <>
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -212,6 +227,7 @@ export function ContractFinanceReport({ by, canWrite }: { by: FinanceGroup; canW
         <Field label="Tìm" htmlFor="finance-search"><Input id="finance-search" value={filters.draft.q} onChange={(event) => filters.set("q", event.target.value)} placeholder="Mã hợp đồng, tên khách…" /></Field>
         <Button type="submit" className="h-10">Lọc</Button>
         <Button type="button" variant="ghost" className="h-10" onClick={() => { filters.reset(); setOpen(null); }}>Xóa lọc</Button>
+        <Button type="button" variant="outline" className="h-10" disabled={exporting || data.loading || groups.length === 0} onClick={() => void exportExcel()}>{exporting ? "Đang xuất…" : "Xuất Excel"}</Button>
       </form>
       <FinanceSummary
         income={all.totalIncome}
@@ -223,6 +239,7 @@ export function ContractFinanceReport({ by, canWrite }: { by: FinanceGroup; canW
     </div>
     {rangeError && <InlineAlert className="mb-3">{by === "month" ? "Tháng bắt đầu không được sau tháng kết thúc." : rangeError}</InlineAlert>}
     {data.error && <InlineAlert className="mb-3">{data.error}</InlineAlert>}
+    {exportError && <InlineAlert className="mb-3">{exportError}</InlineAlert>}
     <TableHScroll><table className={`w-full text-sm ${dates ? "min-w-[1140px]" : "min-w-[920px]"}`}>
       <FinanceColumns first={firstHead} dates={dates} action />
       <tbody>
