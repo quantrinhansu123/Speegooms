@@ -130,11 +130,12 @@ function PerformanceTable({ report, members, view, date }: { report: SalesPerfor
   );
 }
 
-function ProcessingTable({ report, members }: { report: SalesProcessingReport; members: SalesReportMember[] }) {
+function ProcessingTable({ report, members, allMembers }: { report: SalesProcessingReport; members: SalesReportMember[]; allMembers: SalesReportMember[] }) {
   const people = members.map(({ id, name }) => ({ id, name, counts: report.counts[id] ?? {} }));
   const combined: SalesProcessingCounts = {};
-  for (const [code] of messageProcessingOptions) combined[code] = people.reduce((sum, person) => sum + (person.counts[code] ?? 0), 0);
-  const groups = people.length > 1 ? [{ id: null, name: "Tổng nhóm", counts: combined }, ...people] : people;
+  for (const [code] of messageProcessingOptions) combined[code] = allMembers.reduce((sum, person) => sum + (report.counts[person.id]?.[code] ?? 0), 0);
+  // Luôn có cột tổng cả phòng (mọi Sale), kể cả khi chỉ chọn một người.
+  const groups = [{ id: null, name: "Tổng cả phòng", counts: combined }, ...people];
   const columns = groups.map((group) => ({ ...group, total: Object.values(group.counts).reduce((a, b) => a + b, 0), sum: cumulativeProcessingCounts(group.counts) }));
   return (
     <>
@@ -220,8 +221,20 @@ function SalesReportBody() {
             {!current && <p role="status" className="py-5 text-sm text-muted-foreground">Đang tải báo cáo…</p>}
             {current?.error && <InlineAlert>{current.error}</InlineAlert>}
             {current?.data && (visible.length === 0 ? <p className="py-5 text-sm text-muted-foreground">Chưa có nhân sự Sale trong phạm vi báo cáo.</p>
-              : "counts" in current.data ? <ProcessingTable report={current.data} members={visible} />
-                : view !== "processing" && <PerformanceTable report={current.data} members={visible} view={view} date={date} />)}
+              : "counts" in current.data ? <ProcessingTable report={current.data} members={visible} allMembers={members} />
+                : view !== "processing" && (
+                  <>
+                    {activeIds && <h3 className="text-sm font-semibold">{visible.map(({ name }) => name).join(", ")}</h3>}
+                    {!activeIds && <h3 className="text-sm font-semibold">Tổng cả phòng ({members.length} người)</h3>}
+                    <PerformanceTable report={current.data} members={visible} view={view} date={date} />
+                    {activeIds && (
+                      <>
+                        <h3 className="pt-2 text-sm font-semibold">Tổng cả phòng ({members.length} người)</h3>
+                        <PerformanceTable report={current.data} members={members} view={view} date={date} />
+                      </>
+                    )}
+                  </>
+                ))}
           </SectionCard>
         </TabsContent>
       </Tabs>
