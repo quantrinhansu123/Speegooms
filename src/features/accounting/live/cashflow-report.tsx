@@ -163,10 +163,12 @@ export function CashflowReport() {
                 {[...foreign.CHI].map(([currency, cents]) => <ForeignAmount key={currency} cents={cents} currency={currency} />)}
               </td>
               <td className={`${right} font-medium`}>{money(account.income - account.expense)}</td>
-              <td className="px-2.5 py-2 text-center">
-                <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}>
-                  {open ? "Ẩn chi tiết" : "Xem chi tiết"}
-                </Button>
+              <td className="px-2.5 py-2 align-middle">
+                <div className="flex justify-center">
+                  <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}>
+                    {open ? "Ẩn chi tiết" : "Xem chi tiết"}
+                  </Button>
+                </div>
               </td>
             </tr>
             {open && <tr className="border-b bg-muted/30">
