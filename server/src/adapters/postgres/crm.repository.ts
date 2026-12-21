@@ -689,7 +689,7 @@ function toTemplate(row: TemplateRow): QuoteTemplateRecord {
 
 function messageSelect(lane: CrmLane): string {
   const { message, potential, sourcing, logistics } = quoteTables[lane];
-  const hideQuote = saleOwnerId() ? `when ${leadOwnerSql("l")} is distinct from m.nguoi_tao_id then null` : "";
+  const hideQuote = saleOwnerId(lane) ? `when ${leadOwnerSql("l")} is distinct from m.nguoi_tao_id then null` : "";
   return `
   select m.id::text as id, m.ma_hien_thi as mess_code, m.nguon::text as source,
          l.nguoi_xu_ly_id as handler_id, (select ho_ten from public.nguoi_dung where ma_nguoi_dung = l.nguoi_xu_ly_id) as handler_name,
@@ -1454,14 +1454,14 @@ export class PostgresCrmRepository implements CrmRepository {
     // Họ tên đầy đủ của sale trong tuyến, để bộ lọc chỉ hiện mỗi người một tên.
     // otherStaff: sale các tuyến khác, chỉ để nhận ra tên gõ tắt của họ trong mess tuyến này.
     const staff = (await this.listSales(lane)).map((sale) => sale.name);
-    const everyone = (await this.query<{ name: string }>("select ho_ten as name from public.nguoi_dung where vai_tro in ('sale-vn', 'sale-global', 'sale-global-lead')")).rows.map((row) => row.name);
+    const everyone = (await this.query<{ name: string }>("select ho_ten as name from public.nguoi_dung where vai_tro in ('sale-vn', 'sale-vn-lead', 'sale-global', 'sale-global-lead')")).rows.map((row) => row.name);
     const otherStaff = everyone.filter((name) => !staff.includes(name));
     return { ...result, pagination: { ...result.pagination, summary: { ...result.pagination.summary, staff, otherStaff } }, rows: result.rows.map(toMessage) };
   }
 
   async pagePotentials(lane: CrmLane, search: PotentialListSearch, page: PageRequest): Promise<ListPage<PotentialRecord>> {
     const compiled = potentialSearch(search).build();
-    const ownership = leadSaleScope(compiled.values);
+    const ownership = leadSaleScope(lane, compiled.values);
     const result = await queryPage<PotentialRow>({ query: this.query.bind(this) },
       `${potentialSelect(lane)} ${compiled.sql}${ownership}`, compiled.values, page, { orderBy: "created_at desc, id desc" });
     return { ...result, rows: await this.withPotentialStatuses(lane, result.rows.map(toPotential)) };
@@ -1481,7 +1481,7 @@ export class PostgresCrmRepository implements CrmRepository {
         values.push(...compiled.values);
         const kind = desk === "sourcing" ? kindClause(allowedKinds, values.length + 1) : { sql: "", values: [] };
         values.push(...kind.values);
-        const ownership = leadSaleScope(values);
+        const ownership = leadSaleScope(lane, values);
         const condition = shared ? ` and ${COMBINED_HANDED_OFF_SQL}` : desk === "logistics" ? " and l.nhom_khach::text = 'LOGISTICS'" : "";
         const fromSourcing = desk === "sourcing" || shared;
         const source = quoteSelect(fromSourcing ? t.sourcing : t.logistics, t.potential, t.message,
@@ -1525,7 +1525,7 @@ export class PostgresCrmRepository implements CrmRepository {
   async pageContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch, page: PageRequest): Promise<ListPage<ContractRecord>> {
     const compiled = contractSearch(view, search).build(3);
     const values = [lane, sentOnly, ...compiled.values];
-    const ownership = contractSaleScope(quoteTables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     values.push(search.customerKind ?? "");
     const sourceWhere = `where h.tuyen = $1 and ($2::boolean = false or h.gui_ke_toan_luc is not null) ${compiled.sql}${ownership}`;
     let pageWhere = `($${values.length}::text = '' or upper(quote_desk) = $${values.length})`;
@@ -1563,13 +1563,13 @@ export class PostgresCrmRepository implements CrmRepository {
   }
 
   async listSales(lane: CrmLane) {
-    return (await this.query<{ id: string; name: string }>("select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where (vai_tro = $1 or ($1 = 'sale-global' and vai_tro = 'sale-global-lead')) order by ho_ten", [lane === "vn" ? "sale-vn" : "sale-global"])).rows;
+    return (await this.query<{ id: string; name: string }>("select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where vai_tro in ($1, $1 || '-lead') order by ho_ten", [lane === "vn" ? "sale-vn" : "sale-global"])).rows;
   }
 
   async potentialHistory(lane: CrmLane, id: string, allowedKinds: readonly string[] | null = null) {
     const filter = kindClause(allowedKinds, 3);
     const values = [lane, id, ...filter.values];
-    const ownership = leadSaleScope(values);
+    const ownership = leadSaleScope(lane, values);
     return (await this.query<import("@speego/shared").CrmActivity>(`select id::text, ten_nguoi_thao_tac as "actorName", hanh_dong as action, loai as entity,
       ten_nguoi_cu as "previousHandlerName", ten_nguoi_moi as "handlerName", to_char(tao_luc at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"
       from crm.lich_su_xu_ly where tuyen = $1 and khach_id = $2::uuid
@@ -1836,7 +1836,7 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async listPotentials(lane: CrmLane, search: PotentialListSearch): Promise<PotentialRecord[]> {
     const compiled = potentialSearch(search).build();
-    const ownership = leadSaleScope(compiled.values);
+    const ownership = leadSaleScope(lane, compiled.values);
     const result = await this.query<PotentialRow>(
       `${potentialSelect(lane)} ${compiled.sql}${ownership} order by l.tao_luc desc limit 200`,
       compiled.values,
@@ -1886,7 +1886,7 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async updatePotential(lane: CrmLane, id: string, input: UpdatePotentialInput): Promise<PotentialRecord | null> {
     const { potential: potentialTable } = quoteTables[lane];
-    const ownerId = saleOwnerId();
+    const ownerId = saleOwnerId(lane);
     const updated = await this.query<{ id: string }>(
       `update ${potentialTable} set
          ho_ten = $2,
@@ -1968,7 +1968,7 @@ export class PostgresCrmRepository implements CrmRepository {
          from old
          where l.id = old.id
          returning old.ma_tin_nhan::text as mess_id`,
-        [id, saleOwnerId() ?? null],
+        [id, saleOwnerId(lane) ?? null],
       );
       const messId = removed.rows[0]?.mess_id;
       if (!removed.rowCount) return false;
@@ -1997,7 +1997,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const tables = quoteTables[lane];
     const limit = search.unlimited ? "" : " limit 200";
     const own = quoteSearch(search, sql("q.trang_thai_bao_gia::text"), sql("q.trang_thai_hop_dong::text"), trustedSql(QUOTE_REQUESTED_AT_SQL)).build();
-    const ownScope = leadSaleScope(own.values);
+    const ownScope = leadSaleScope(lane, own.values);
     if (desk === "sourcing") {
       const kindFilter = kindClause(allowedKinds, own.values.length + 1);
       const result = await this.query<QuoteRow>(
@@ -2009,7 +2009,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const allowOwn = !allowedKinds || allowedKinds.includes("LOGISTICS");
     const allowShared = !allowedKinds || allowedKinds.includes("SOURCING_LOGISTICS");
     const shared = quoteSearch(search, sql("q.bao_gia_logistics->>'quoteStatus'"), sql("q.bao_gia_logistics->>'contractStatus'"), trustedSql(LOGISTICS_REQUESTED_AT_SQL)).build();
-    const sharedScope = leadSaleScope(shared.values);
+    const sharedScope = leadSaleScope(lane, shared.values);
     const noRows = Promise.resolve({ rows: [] as QuoteRow[] });
     const [ownRows, sharedRows] = await Promise.all([
       allowOwn
@@ -2054,7 +2054,7 @@ export class PostgresCrmRepository implements CrmRepository {
     if (!current) return "missing";
     const desk: QuoteDesk = sourcing ? "sourcing" : "logistics";
     const values = [potentialId];
-    const ownership = leadSaleScope(values);
+    const ownership = leadSaleScope(lane, values);
     const found = await this.query<{ customer_kind: string | null; quote_workflow: QuoteWorkflow }>(
       `select nhom_khach::text as customer_kind, luong_bao_gia as quote_workflow
        from ${tables.potential} l
@@ -2087,7 +2087,7 @@ export class PostgresCrmRepository implements CrmRepository {
   async deleteRfqQuote(lane: CrmLane, id: string): Promise<boolean> {
     const tables = quoteTables[lane];
     const values = [id];
-    const ownership = quoteSaleScope(tables, values);
+    const ownership = quoteSaleScope(lane, values);
     for (const desk of ["sourcing", "logistics"] as const) {
       const removed = await this.query(`delete from ${tables[desk]} q where id = $1::uuid${ownership}`, values);
       if (removed.rowCount) return true;
@@ -2098,7 +2098,7 @@ export class PostgresCrmRepository implements CrmRepository {
   async requestQuote(lane: CrmLane, potentialId: string, source?: "DATA_LAKE") {
     const tables = quoteTables[lane];
     const values = [potentialId];
-    const ownership = leadSaleScope(values);
+    const ownership = leadSaleScope(lane, values);
     const found = await this.query<{ customer_kind: string | null; quote_workflow: QuoteWorkflow }>(
       `select nhom_khach::text as customer_kind, luong_bao_gia as quote_workflow
        from ${tables.potential} l
@@ -2126,7 +2126,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const kind = input.customerKind;
     const tables = quoteTables[lane];
     const values = [sourceId];
-    const ownership = leadSaleScope(values);
+    const ownership = leadSaleScope(lane, values);
     const source = await this.query<{ id: string }>(
       `select id::text from ${tables.potential} l where id = $1::uuid and xoa_luc is null${ownership}`, values);
     if (!source.rowCount) return "missing" as const;
@@ -2224,7 +2224,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const tables = quoteTables[lane];
     const table = tables[desk];
     const values = [id, blank(input.nonCloseReason)];
-    const ownership = quoteSaleScope(tables, values);
+    const ownership = quoteSaleScope(lane, values);
     const updated = await this.query(
       `update ${table} q
        set ly_do_khong_chot = $2
@@ -2233,7 +2233,7 @@ export class PostgresCrmRepository implements CrmRepository {
     );
     if (!updated.rowCount) {
       const lookup = [id];
-      const lookupScope = quoteSaleScope(tables, lookup);
+      const lookupScope = quoteSaleScope(lane, lookup);
       const current = await this.query(
         `select 1 from ${table} q where id = $1::uuid${lookupScope}`,
         lookup,
@@ -2386,7 +2386,7 @@ export class PostgresCrmRepository implements CrmRepository {
   async listContracts(lane: CrmLane, sentOnly: boolean, view: ContractView, search: ContractListSearch): Promise<ContractRecord[]> {
     const compiled = contractSearch(view, search).build(3);
     const values = [lane, sentOnly, ...compiled.values];
-    const ownership = contractSaleScope(quoteTables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     const result = await this.query<ContractRow>(
       `${contractSelect(lane)} where h.tuyen = $1 and ($2::boolean = false or h.gui_ke_toan_luc is not null)
        ${compiled.sql}${ownership}
@@ -2615,7 +2615,7 @@ export class PostgresCrmRepository implements CrmRepository {
     );
     const industry = category.rows[0]?.industry ?? null;
     const source = await this.findQuote(lane, "sourcing", quoteId) ?? await this.findQuote(lane, "logistics", quoteId);
-    if (!source && saleOwnerId()) return "missing";
+    if (!source && saleOwnerId(lane)) return "missing";
     const pureLogistics = source?.customerKind === "LOGISTICS";
     const order = source?.sentQuote?.order ?? source?.orders.find((item) => item.selected) ?? source?.orders[0];
     const product = pureLogistics ? [] : productAmounts(order);
@@ -2790,7 +2790,7 @@ export class PostgresCrmRepository implements CrmRepository {
   }
 
   async updateCommercialContract(lane: CrmLane, id: string, input: SaleContractPaymentInput): Promise<ContractRecord | "missing" | "invalid"> {
-    if (!this.connection.getStore() && saleOwnerId()) return this.transaction(() => this.updateCommercialContract(lane, id, input));
+    if (!this.connection.getStore() && saleOwnerId(lane)) return this.transaction(() => this.updateCommercialContract(lane, id, input));
     const current = await this.findContractById(lane, id, "sale");
     if (!current) return "missing" as const;
     // Tỷ giá VND của hợp đồng: Sale có thể bổ sung/sửa; VND luôn bằng 1 nên không lưu.
@@ -2808,7 +2808,7 @@ export class PostgresCrmRepository implements CrmRepository {
     const paidGroups = sumByCurrency([paymentsInMain(payments, amounts, current.currency)]);
     const paidAmount = paidGroups.find((group) => group.currency === current.currency)?.amount ?? 0;
     const values = [id, lane, paidAmount, JSON.stringify(vndRates)];
-    const ownership = contractSaleScope(quoteTables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     const updated = await this.query(
       `update crm.hop_dong h set so_tien_thanh_toan = $3,
          khoan_tien = coalesce(khoan_tien, '{}'::jsonb) || jsonb_build_object('vndRates', $4::jsonb)
@@ -2838,7 +2838,7 @@ export class PostgresCrmRepository implements CrmRepository {
   }
 
   async updateDirectContract(lane: CrmLane, id: string, input: CreateDirectContractInput): Promise<ContractRecord | "missing" | "invalid"> {
-    if (!this.connection.getStore() && saleOwnerId()) return this.transaction(() => this.updateDirectContract(lane, id, input));
+    if (!this.connection.getStore() && saleOwnerId(lane)) return this.transaction(() => this.updateDirectContract(lane, id, input));
     const current = await this.findContractById(lane, id, "sale");
     if (!current) return "missing" as const;
     // Sale sửa được mọi hợp đồng; quá ngày xuất container thì khóa.
@@ -2865,7 +2865,7 @@ export class PostgresCrmRepository implements CrmRepository {
     };
     const values = [id, lane, input.customerName.trim(), blank(input.shipTo), blank(input.product), input.quantity,
       input.productValue, input.shippingCost, input.totalValue, input.signedOn || null, input.currency, input.industry, JSON.stringify(amounts)];
-    const ownership = contractSaleScope(quoteTables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     const updated = await this.query(
       `update crm.hop_dong h set ten_khach_hang = $3, van_chuyen_den = $4, san_pham = $5, so_luong = $6,
          gia_tri_san_pham = $7, chi_phi_van_chuyen = $8, tong_gia_tri = $9, ngay_ky = coalesce($10::date, h.ngay_ky),
@@ -2887,7 +2887,7 @@ export class PostgresCrmRepository implements CrmRepository {
         : `gui_xac_nhan_luc = now(), ban_gui_xac_nhan = ${accountingSnapshotSql}`;
     const pendingGuard = target === "parties" ? "and gui_ke_toan_luc is not null" : "";
     const values = [id, lane];
-    const ownership = contractSaleScope(quoteTables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     const updated = await this.query(
       `update crm.hop_dong h set ${assignment}
        where id = $1::uuid and tuyen = $2 ${pendingGuard}${ownership}`,
@@ -2901,7 +2901,7 @@ export class PostgresCrmRepository implements CrmRepository {
 
   private async findContract(lane: CrmLane, quoteId: string, view: ContractView): Promise<ContractRecord | null> {
     const values = [lane, quoteId];
-    const ownership = contractSaleScope(quoteTables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     const result = await this.query<ContractRow>(
       `${contractSelect(lane)} where h.tuyen = $1 and h.ma_bao_gia = $2::uuid${ownership}`,
       values,
@@ -2945,7 +2945,7 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async findContractById(lane: CrmLane, id: string, view: ContractView): Promise<ContractRecord | null> {
     const values = [lane, id];
-    const ownership = contractSaleScope(quoteTables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     const result = await this.query<ContractRow>(
       `${contractSelect(lane)} where h.tuyen = $1 and h.id = $2::uuid${ownership}`,
       values,
@@ -2964,7 +2964,7 @@ export class PostgresCrmRepository implements CrmRepository {
   private async findQuoteBy(lane: CrmLane, desk: QuoteDesk, column: "id" | "ma_khach_hang_tiem_nang", id: string): Promise<QuoteRecord | null> {
     const tables = quoteTables[lane];
     const values = [id];
-    const filter = `and q.${column} = $1::uuid${leadSaleScope(values)}`;
+    const filter = `and q.${column} = $1::uuid${leadSaleScope(lane, values)}`;
     if (desk === "logistics") {
       const own = await this.query<QuoteRow>(
         `${quoteSelect(tables.logistics, tables.potential, tables.message, null, false)} ${filter}`,

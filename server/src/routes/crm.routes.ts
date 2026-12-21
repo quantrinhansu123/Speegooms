@@ -15,7 +15,9 @@ export function crmRoutes(container: AppContainer) {
   const crm = container.crmController;
   router.use(container.authenticate);
   router.use(protectQuoteOriginalPrices);
-  router.use((req, _res, next) => req.user ? crmActor.run(req.user, next) : next());
+  router.use((req, _res, next) => req.user
+    ? crmActor.run({ ...req.user, teamRead: req.method === "GET" || req.method === "HEAD" }, next)
+    : next());
   router.get("/sales", requireAnyPermission(["message.convert", "potential.write"]), asyncHandler(crm.listSales));
   router.get("/potentials/:id/history", requirePermission("potential.read"), asyncHandler(crm.potentialHistory));
   router.get("/exchange-rate", requireAnyPermission(["quote.read", "quote.rfq"]), asyncHandler(async (req, res) => {

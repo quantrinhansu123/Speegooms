@@ -84,7 +84,7 @@ export class PostgresCrmImportStore {
       const message = await client.query<{ id: string; name: string | null; phone: string | null; email: string | null; source: string; goods: string | null }>(
         `select id::text as id, ten_khach_hang_tho as name, so_dien_thoai as phone, thu_dien_tu as email, nguon::text as source, hang_hoa as goods
          from ${table.message} where ma_tham_chieu_ngoai = $1 and ($2::text is null or nguoi_tao_id = $2) limit 1`,
-        [row.messRef, saleOwnerId() ?? null],
+        [row.messRef, saleOwnerId(row.lane) ?? null],
       );
       const mess = message.rows[0];
       if (!mess) return "no-mess";
@@ -127,7 +127,7 @@ export class PostgresCrmImportStore {
       ];
       if (current) {
         const values = [current.id, ...params, row.packageDimensions || null];
-        const ownership = leadSaleScope(values);
+        const ownership = leadSaleScope(row.lane, values);
         const updated = await client.query(
           `update ${table.potential} l set
              ho_ten = $2,
@@ -198,7 +198,7 @@ export class PostgresCrmImportStore {
 
   async findPotential(lane: CrmLane, externalRef: string): Promise<StoredPotential | null> {
     const values = [externalRef];
-    const ownership = leadSaleScope(values);
+    const ownership = leadSaleScope(lane, values);
     const result = await this.query<{ id: string; kind: string | null; workflow: string }>(
       `select id::text as id, nhom_khach::text as kind, luong_bao_gia as workflow
        from ${tables[lane].potential} l
@@ -212,7 +212,7 @@ export class PostgresCrmImportStore {
 
   async ensureKind(lane: CrmLane, id: string, kind: "SOURCING" | "LOGISTICS" | null, combined: boolean): Promise<StoredPotential | null> {
     const values = [id, kind, combined];
-    const ownership = leadSaleScope(values);
+    const ownership = leadSaleScope(lane, values);
     const result = await this.query<{ id: string; kind: string | null; workflow: string }>(
       `update ${tables[lane].potential} l set
          nhom_khach = coalesce(nhom_khach, $2::text::crm.customer_kind),
@@ -231,7 +231,7 @@ export class PostgresCrmImportStore {
 
   async replaceLogisticsOrders(lane: CrmLane, quoteId: string, sheet: unknown, orders: unknown, status: string): Promise<boolean> {
     const values = [quoteId, JSON.stringify(sheet), JSON.stringify(orders), status];
-    const ownership = quoteSaleScope(tables[lane], values);
+    const ownership = quoteSaleScope(lane, values);
     const updated = await this.query(
       `update ${tables[lane].sourcing} q
        set bao_gia_logistics = jsonb_set(
@@ -248,7 +248,7 @@ export class PostgresCrmImportStore {
   async findQuoteLink(lane: CrmLane, externalRef: string): Promise<StoredQuoteLink | null> {
     const table = tables[lane];
     const values = [externalRef];
-    const ownership = leadSaleScope(values, "p");
+    const ownership = leadSaleScope(lane, values, "p");
     const result = await this.query<{ sourcing_id: string | null; logistics_id: string | null; kind: string | null }>(
       `select s.id::text as sourcing_id, l.id::text as logistics_id, p.nhom_khach::text as kind
        from ${table.potential} p
@@ -268,7 +268,7 @@ export class PostgresCrmImportStore {
 
   async contractState(lane: CrmLane, quoteId: string): Promise<{ id: string; paid: number; total: number; locked: boolean } | null> {
     const values = [lane, quoteId];
-    const ownership = contractSaleScope(tables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     const result = await this.query<{ id: string; paid: string; total: string; locked: boolean }>(
       `select h.id::text as id, h.so_tien_thanh_toan as paid, h.tong_gia_tri as total,
               exists (
@@ -304,7 +304,7 @@ export class PostgresCrmImportStore {
     const values = [id, lane, input.customerName, input.saleName || null, input.product || null, input.quantity,
       input.productValue, input.shippingCost, input.totalValue, input.replacePaid, input.paidAmount,
       input.signedOn || null, input.currency, input.tracking];
-    const ownership = contractSaleScope(tables[lane], values);
+    const ownership = contractSaleScope(lane, values);
     await this.transaction(async (client) => {
       const updated = await client.query(
       `update crm.hop_dong h set

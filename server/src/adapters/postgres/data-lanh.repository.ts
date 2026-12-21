@@ -66,7 +66,7 @@ export class PostgresDataLanhRepository {
       if (action === "add") {
         if (recipients.includes(userId)) throw new AppError(409, "CONFLICT", "Người này đã ở trong vòng nhận data");
         const user = (await client.query(
-          `select ma_nguoi_dung from public.nguoi_dung where ma_nguoi_dung = $1 and vai_tro in ('sale-vn', 'sale-global', 'sale-intern') for share`, [userId],
+          `select ma_nguoi_dung from public.nguoi_dung where ma_nguoi_dung = $1 and vai_tro in ('sale-vn', 'sale-vn-lead', 'sale-global', 'sale-intern') for share`, [userId],
         )).rows[0];
         if (!user) throw new AppError(422, "VALIDATION_ERROR", "Chọn tài khoản Sale hợp lệ");
         await client.query(
@@ -248,7 +248,7 @@ export class PostgresDataLanhRepository {
 
   /** Các Sale có thể nhận bàn giao. */
   async listSales(): Promise<{ id: string; name: string }[]> {
-    const result = await this.pool.query<{ id: string; name: string }>(`select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where vai_tro in ('sale-vn', 'sale-global', 'sale-global-lead') order by ho_ten`);
+    const result = await this.pool.query<{ id: string; name: string }>(`select ma_nguoi_dung as id, ho_ten as name from public.nguoi_dung where vai_tro in ('sale-vn', 'sale-vn-lead', 'sale-global', 'sale-global-lead') order by ho_ten`);
     return result.rows;
   }
 
@@ -260,7 +260,7 @@ export class PostgresDataLanhRepository {
     const client = await this.pool.connect();
     try {
       await client.query("begin");
-      const sale = (await client.query<{ id: string }>(`select ma_nguoi_dung as id from public.nguoi_dung where ma_nguoi_dung = $1 and vai_tro in ('sale-vn', 'sale-global', 'sale-global-lead')`, [saleId])).rows[0];
+      const sale = (await client.query<{ id: string }>(`select ma_nguoi_dung as id from public.nguoi_dung where ma_nguoi_dung = $1 and vai_tro in ('sale-vn', 'sale-vn-lead', 'sale-global', 'sale-global-lead')`, [saleId])).rows[0];
       if (!sale) throw new AppError(400, "VALIDATION_ERROR", "Chọn Sale care hợp lệ");
       const current = (await client.query<{ sale_care_id: string | null }>(
         `select sale_care_id from crm.data_lanh where id = $1::uuid and ($2::text is null or intern_id = $2 or sale_care_id = $2) for update`, [id, internId])).rows[0];

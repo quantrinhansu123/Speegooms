@@ -51,8 +51,14 @@ export const roleConfig: Record<Role, RoleConfig> = {
     modules: ["/dashboard", "/crm", "/sale-viet-nam", "/khach-hang-dieu-phoi", "/marketing/phan-hoi", "/khieu-nai", "/de-xuat"],
   },
   "sale-intern": { label: "Sales Intern", dashboard: "tasks-only", modules: ["/dashboard", "/sale-viet-nam/data-lanh", "/de-xuat"] },
+  "sale-vn-lead": {
+    label: "Trưởng phòng Sale Việt Nam",
+    dashboard: "department",
+    department: "sale-vn",
+    modules: ["/dashboard", "/crm", "/sale-viet-nam", "/marketing/phan-hoi", "/khieu-nai", "/de-xuat"],
+  },
   "sale-global-lead": {
-    label: "Trưởng sale global",
+    label: "Trưởng phòng Sale Global",
     dashboard: "department",
     department: "sale-global",
     modules: ["/dashboard", "/crm", "/sale-global", "/marketing/phan-hoi", "/khieu-nai", "/de-xuat"],
@@ -160,6 +166,7 @@ function canAccessRole(role: Role, href: string): boolean {
   if (["/reports", "/demo-guide", "/coa", "/khach-hang-dieu-phoi"].some((path) => href === path || href.startsWith(`${path}/`))) return role === "admin";
   if (TRACKING_HREF.test(href)) {
     if (role === "sale-global-lead") return /^\/theo-doi-bao-gia\/global(\/|$)/.test(href);
+    if (role === "sale-vn-lead") return /^\/theo-doi-bao-gia\/vn(\/|$)/.test(href);
     return role === "admin" || role === "ban-gd" || role === "sale-vn" || role === "sale-global" || role === "van-hanh" || role === "sourcing" || role === "logistics";
   }
   const { modules } = roleConfig[role];

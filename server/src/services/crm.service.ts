@@ -1,6 +1,6 @@
 import { applyLogisticsDeskSave, preserveQuotePrices, quoteDeskPatch } from "./quote-edit-policy";
 import { normalizeQuoteRates, type VndRates } from "./quote-rates";
-import { contractQuoteMessage, contractQuoteProblems, createDirectContractSchema, isCombinedSourcing, orderShippingChanged, quoteAccessKind, quoteMissingPackagingIssue, quotePackageIssue, quotePaymentSummary, quoteVndRateError } from "@speego/shared";
+import { contractQuoteMessage, contractQuoteProblems, createDirectContractSchema, hasSalesTeamRole, isCombinedSourcing, orderShippingChanged, quoteAccessKind, quoteMissingPackagingIssue, quotePackageIssue, quotePaymentSummary, quoteVndRateError } from "@speego/shared";
 import {
   canAccessQuoteDesk,
   canEditQuoteDesk,
@@ -64,7 +64,7 @@ export interface QuoteTracking {
   contracts: ContractRecord[];
 }
 
-type MessageActor = { id: string; role: Role; name?: string };
+type MessageActor = Pick<PublicUser, "id" | "role" | "extraRoles"> & { name?: string };
 
 export class CrmService {
   constructor(
@@ -143,11 +143,11 @@ export class CrmService {
 
   /** Mess chỉ người tạo xem được; Admin và trưởng Sale Global xem tất cả trong tuyến được phép. Không truyền actor = nội bộ, không lọc. */
   listMessages(lane: CrmLane, search: MessageListSearch, actor?: MessageActor): Promise<MessageRecord[]> {
-    return this.ready().listMessages(lane, actor && actor.role !== "admin" && actor.role !== "sale-global-lead" ? { ...search, creatorId: actor.id } : search);
+    return this.ready().listMessages(lane, actor && actor.role !== "admin" && !hasSalesTeamRole(actor, lane) ? { ...search, creatorId: actor.id } : search);
   }
 
   pageMessages(lane: CrmLane, search: MessageListSearch, page: PageRequest, actor: MessageActor) {
-    return this.ready().pageMessages(lane, actor.role !== "admin" && actor.role !== "sale-global-lead" ? { ...search, creatorId: actor.id } : search, page);
+    return this.ready().pageMessages(lane, actor.role !== "admin" && !hasSalesTeamRole(actor, lane) ? { ...search, creatorId: actor.id } : search, page);
   }
 
   pagePotentials(lane: CrmLane, search: PotentialListSearch, page: PageRequest, role: Role) {
@@ -592,7 +592,7 @@ export class CrmService {
   async createDirectContract(lane: CrmLane, input: CreateDirectContractInput, actor: PublicUser): Promise<ContractRecord> {
     if (!can(actor.role, "contract.create")) throw new AppError(403, "FORBIDDEN", "Bạn không có quyền tạo hợp đồng");
     const roles = [actor.role, ...(actor.extraRoles ?? [])];
-    const allowedLane = lane === "vn" ? roles.includes("sale-vn") : roles.includes("sale-global") || roles.includes("sale-global-lead");
+    const allowedLane = lane === "vn" ? roles.includes("sale-vn") || roles.includes("sale-vn-lead") : roles.includes("sale-global") || roles.includes("sale-global-lead");
     if (actor.role !== "admin" && !allowedLane) {
       throw new AppError(403, "FORBIDDEN", "Chỉ tạo hợp đồng trên tuyến của bạn");
     }

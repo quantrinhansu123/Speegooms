@@ -5,6 +5,7 @@ export type Role =
   | "marketing-lead"
   | "marketing-content"
   | "sale-vn"
+  | "sale-vn-lead"
   | "sale-global"
   | "sale-global-lead"
   | "sale-intern"

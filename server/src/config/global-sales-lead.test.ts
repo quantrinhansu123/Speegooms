@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request, Response } from "express";
-import { roleSchema, canViewQuoteOriginalPrice } from "@speego/shared";
+import { publicUserSchema, roleSchema, canViewQuoteOriginalPrice, type PublicUser } from "@speego/shared";
+import { contractSaleScope, leadSaleScope, quoteSaleScope } from "../adapters/postgres/crm-sale-scope";
+import { crmActor } from "../lib/crm-actor";
 import { can } from "./permissions";
 import { CrmController } from "../controllers/crm.controller";
 import { DataLanhController } from "../controllers/data-lanh.controller";
@@ -50,4 +52,40 @@ test("Global lead sees all shared customer data; ordinary Sale remains assigned-
   await controller.list({ user, query: {} } as unknown as Request, res);
   await controller.list({ user: { id: "sale", role: "sale-global" }, query: {} } as unknown as Request, res);
   assert.deepEqual(scopes, [null, "sale"]);
+});
+
+test("team visibility follows the manager grant on its own lane", async () => {
+  const profile = { id: "sale", name: "Sale", email: "sale@example.com", department: "Sales", title: "Sale" };
+  const global = publicUserSchema.parse({ ...profile, role: "sale-global", extraRoles: ["sale-vn", "sale-global-lead"] });
+  const vn = publicUserSchema.parse({ ...profile, role: "sale-vn-lead" });
+
+  for (const [actor, lane, other] of [[global, "global", "vn"], [vn, "vn", "global"]] as const) {
+    const service = new CrmService({
+      pageMessages: async (_lane, search, page) => {
+        assert.equal(search.creatorId, _lane === lane ? undefined : actor.id);
+        return emptyPage(page);
+      },
+    } as CrmRepository);
+    const search = { q: "", from: "", to: "", status: "", classification: "", demand: "", customerType: "", market: "" };
+    for (const current of [lane, other]) await service.pageMessages(current, search, { page: 1, pageSize: 20 }, actor);
+
+    const assertScope = (current: typeof lane | typeof other, expected: string[]) => {
+      for (const scope of [leadSaleScope, quoteSaleScope, contractSaleScope]) {
+        const values: unknown[] = [];
+        scope(current, values);
+        assert.deepEqual(values, expected);
+      }
+    };
+    crmActor.run({ ...actor, teamRead: true }, () => {
+      assertScope(lane, []);
+      assertScope(other, [actor.id]);
+    });
+    crmActor.run(actor, () => assertScope(lane, [actor.id]));
+  }
+
+  const controller = new CrmController({ pageContracts: async (_lane, _sent, _view, _search, page) => emptyPage(page) } as CrmService);
+  const req = (actor: PublicUser, lane: string) => ({ user: actor, query: { lane, view: "sale" } } as unknown as Request);
+  for (const action of ["message.read", "potential.read", "quote.rfq", "contract.read"] as const) assert.equal(can(vn.role, action), true);
+  await controller.listContracts(req(vn, "vn"), res);
+  await assert.rejects(controller.listContracts(req(vn, "global"), res), { status: 403 });
 });

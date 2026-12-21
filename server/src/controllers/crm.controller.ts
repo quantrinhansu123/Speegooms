@@ -52,7 +52,7 @@ function assertImport(req: Request, kind: keyof typeof importPermissions) {
 function lockedLane(req: Request): CrmLane | null {
   if (!req.user) return null;
   const roles = [req.user.role, ...(req.user.extraRoles ?? []).map(expandExtraRole)];
-  const vn = roles.includes("sale-vn");
+  const vn = roles.includes("sale-vn") || roles.includes("sale-vn-lead");
   const global = roles.includes("sale-global") || roles.includes("sale-global-lead");
   return vn && !global ? "vn" : global && !vn ? "global" : null;
 }
@@ -340,7 +340,7 @@ export class CrmController {
 }
 
 function contractRoleView(role: ExtraRole | undefined): ContractView | undefined {
-  if (role === "sale-vn" || role === "sale-global" || role === "sale-global-lead") return "sale";
+  if (role === "sale-vn" || role === "sale-vn-lead" || role === "sale-global" || role === "sale-global-lead") return "sale";
   if (role === "van-hanh" || role === "sourcing") return "ops";
   if (role === "ke-toan") return "accounting";
 }

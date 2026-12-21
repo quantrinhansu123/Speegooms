@@ -147,6 +147,7 @@ export const crmPermissions: Record<CrmAction, Role[]> = actionPermissions;
 /** Phạm vi tuyến theo vai trò: Sale VN chỉ thấy tuyến VN, Sale Global chỉ thấy Global. */
 export const roleRouteScope: Partial<Record<Role, RouteCode>> = {
   "sale-vn": "vn",
+  "sale-vn-lead": "vn",
   "sale-global": "global",
   "sale-global-lead": "global",
 };

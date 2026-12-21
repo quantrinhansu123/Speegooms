@@ -12,7 +12,7 @@ export function crmPath(path: string, lane: CrmLane): string {
 export function useCrmLane(fixed?: CrmLane) {
   const user = useSession();
   const roles = [user.role, ...(user.extraRoles ?? [])];
-  const vn = roles.includes("sale-vn");
+  const vn = roles.includes("sale-vn") || roles.includes("sale-vn-lead");
   const global = roles.includes("sale-global") || roles.includes("sale-global-lead");
   const roleLane = vn && !global ? "vn" : global && !vn ? "global" : null;
   const locked = fixed ?? roleLane;

@@ -80,7 +80,7 @@ export class WpAccountService {
   private async authorize(actor: PublicUser, id: string) {
     if (!this.repo) throw new AppError(503, "UNAVAILABLE", "Chưa cấu hình dữ liệu tài khoản WP");
     const contract = await this.repo.contract(id);
-    if (!contract || (actor.role === "sale-vn" && contract.lane !== "vn") || (actor.role === "sale-global" && contract.lane !== "global")) {
+    if (!contract || ((actor.role === "sale-vn" || actor.role === "sale-vn-lead") && contract.lane !== "vn") || (actor.role === "sale-global" && contract.lane !== "global")) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy hợp đồng");
     }
     return contract;

@@ -59,6 +59,7 @@ function crmNotificationOwnerSql(tables: typeof crmTables[keyof typeof crmTables
 const visibleNotification = `case when n.tham_chieu_loai in ('quote', 'potential', 'contract') then
   case (select vai_tro from public.nguoi_dung where ma_nguoi_dung = n.nguoi_nhan_id)
     when 'sale-vn' then n.tuyen = 'vn' and n.nguoi_nhan_id = (${crmNotificationOwnerSql(crmTables.vn)})
+    when 'sale-vn-lead' then n.tuyen = 'vn'
     when 'sale-global' then n.tuyen = 'global' and n.nguoi_nhan_id = (${crmNotificationOwnerSql(crmTables.global)})
     else true
   end

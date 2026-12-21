@@ -35,7 +35,7 @@ export class CustomerFeedbackService {
   }
   private async staffContract(actor: PublicUser, id: string) {
     const contract = await this.ready().contract(id);
-    if (!contract || (actor.role === "sale-vn" && contract.lane !== "vn") || (actor.role === "sale-global" && contract.lane !== "global")) {
+    if (!contract || ((actor.role === "sale-vn" || actor.role === "sale-vn-lead") && contract.lane !== "vn") || (actor.role === "sale-global" && contract.lane !== "global")) {
       throw new AppError(404,"NOT_FOUND","Không tìm thấy hợp đồng");
     }
     return contract;

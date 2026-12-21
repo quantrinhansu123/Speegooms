@@ -8,6 +8,7 @@ export const roleSchema = z.enum([
   "marketing-lead",
   "marketing-content",
   "sale-vn",
+  "sale-vn-lead",
   "sale-global",
   "sale-global-lead",
   "sale-intern",
@@ -43,3 +44,8 @@ export const publicUserSchema = z.object({
 
 export type Role = z.infer<typeof roleSchema>;
 export type PublicUser = z.infer<typeof publicUserSchema>;
+
+export function hasSalesTeamRole(user: Pick<PublicUser, "role" | "extraRoles">, lane: "vn" | "global"): boolean {
+  const role = lane === "vn" ? "sale-vn-lead" : "sale-global-lead";
+  return user.role === role || (user.extraRoles ?? []).includes(role);
+}
