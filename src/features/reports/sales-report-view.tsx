@@ -130,6 +130,41 @@ function PerformanceTable({ report, members, view, date }: { report: SalesPerfor
   );
 }
 
+/** Từng Sale một dòng, dòng cuối là tổng cả phòng: mỗi chỉ số ghi kết quả, mục tiêu và % hoàn thành. */
+function PersonComparisonTable({ report, members, view, date }: { report: SalesPerformanceReport; members: SalesReportMember[]; view: "week" | "month"; date: string }) {
+  const period = salesReportPeriods(view, date).current;
+  const people = [...members.map((member) => ({ key: member.id, name: member.name, rows: performanceRows(report, [member], period).rows })),
+    { key: "total", name: `Tổng cả phòng (${members.length} người)`, rows: performanceRows(report, members, period).rows }];
+  if (members.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold">Từng Sale và tổng cả phòng</h3>
+      <div className="rounded-lg border">
+        <Table className="min-w-[900px]">
+          <TableHeader className="bg-muted/50"><TableRow>
+            <TableHead className="sticky left-0 z-10 bg-muted px-4">Nhân viên</TableHead>
+            {salesMetrics.map(({ key, label }) => <TableHead key={key} className={tableNumber}>{label}</TableHead>)}
+          </TableRow></TableHeader>
+          <TableBody>{people.map(({ key, name, rows }) => (
+            <TableRow key={key} className={key === "total" ? "bg-muted/40 font-semibold" : undefined}>
+              <TableHead scope="row" className={`sticky left-0 z-10 px-4 font-medium ${key === "total" ? "bg-muted" : "bg-card"}`}>{name}</TableHead>
+              {rows.map(({ key: metric, kind, target, actual, completion }) => {
+                const suffix = kind === "rate" ? "%" : "";
+                return (
+                  <TableCell key={metric} className={tableNumber}>
+                    <span className="block font-semibold">{formatValue(actual, suffix)}</span>
+                    <span className="block text-xs font-normal text-muted-foreground">MT {formatValue(target, suffix)} · {formatValue(completion, "%")}</span>
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          ))}</TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
 function ProcessingTable({ report, members, allMembers }: { report: SalesProcessingReport; members: SalesReportMember[]; allMembers: SalesReportMember[] }) {
   const people = members.map(({ id, name }) => ({ id, name, counts: report.counts[id] ?? {} }));
   const combined: SalesProcessingCounts = {};
@@ -224,15 +259,8 @@ function SalesReportBody() {
               : "counts" in current.data ? <ProcessingTable report={current.data} members={visible} allMembers={members} />
                 : view !== "processing" && (
                   <>
-                    {activeIds && <h3 className="text-sm font-semibold">{visible.map(({ name }) => name).join(", ")}</h3>}
-                    {!activeIds && <h3 className="text-sm font-semibold">Tổng cả phòng ({members.length} người)</h3>}
                     <PerformanceTable report={current.data} members={visible} view={view} date={date} />
-                    {activeIds && (
-                      <>
-                        <h3 className="pt-2 text-sm font-semibold">Tổng cả phòng ({members.length} người)</h3>
-                        <PerformanceTable report={current.data} members={members} view={view} date={date} />
-                      </>
-                    )}
+                    <PersonComparisonTable report={current.data} members={members} view={view} date={date} />
                   </>
                 ))}
           </SectionCard>
