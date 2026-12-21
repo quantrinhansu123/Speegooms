@@ -17,6 +17,7 @@ const uploadImageSchema = z.object({
 export function uploadRoutes(container: AppContainer) {
   const router = Router();
   router.use(container.authenticate);
+  router.get("/drive/:id", asyncHandler(container.uploadController.readDriveFile));
   router.post(
     "/image",
     validate({ body: uploadImageSchema }),

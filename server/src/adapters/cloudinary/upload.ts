@@ -129,9 +129,9 @@ const DOCUMENT_MIME_EXTENSIONS: Record<string, readonly string[]> = {
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": ["pptx"],
   "application/vnd.rar": ["rar"], "application/zip": ["zip"],
 };
-const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
-function matchesFileSignature(buffer: Buffer, mimeType: string): boolean {
+export function matchesFileSignature(buffer: Buffer, mimeType: string): boolean {
   if (mimeType === "application/pdf") return buffer.subarray(0, 5).toString("ascii") === "%PDF-";
   if (mimeType === "image/jpeg") return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
   if (mimeType === "image/png") return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
@@ -152,16 +152,24 @@ export function privateDocumentUrl(config: CloudinaryConfig | undefined, publicI
   });
 }
 
-export async function uploadContractDocument(config: CloudinaryConfig | undefined, buffer: Buffer, fileName: string): Promise<CloudinaryDocumentUploadResult> {
-  if (!config) throw new AppError(503, "UPLOAD_UNAVAILABLE", "Chưa cấu hình Cloudinary");
-  // The request uses octet-stream for transport; validate the document itself below.
-  const name = fileName.trim().replaceAll("/", "_").replaceAll("\\", "_").replace(/[\r\n\0]/g, "_").replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/[. ]+$/g, "").slice(0, 180);
+export function supportedDocumentMime(name: string): string | undefined {
   const extension = name.split(".").pop()?.toLowerCase() ?? "";
+  return Object.keys(DOCUMENT_MIME_EXTENSIONS).find((mime) => DOCUMENT_MIME_EXTENSIONS[mime].includes(extension));
+}
+
+export function validateDocument(buffer: Buffer, fileName: string) {
+  const name = fileName.trim().replaceAll("/", "_").replaceAll("\\", "_").replace(/[\r\n\0]/g, "_").replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/[. ]+$/g, "").slice(0, 180);
   if (!buffer.length || buffer.length > MAX_DOCUMENT_BYTES) throw new AppError(413, "FILE_TOO_LARGE", "Tài liệu tối đa 10 MB");
-  const safeMime = Object.keys(DOCUMENT_MIME_EXTENSIONS).find((mime) => DOCUMENT_MIME_EXTENSIONS[mime].includes(extension));
+  const safeMime = supportedDocumentMime(name);
   if (!safeMime || !matchesFileSignature(buffer, safeMime)) {
     throw new AppError(400, "VALIDATION_ERROR", "Định dạng file không khớp nội dung hoặc không được hỗ trợ");
   }
+  return { name, mimeType: safeMime };
+}
+
+export async function uploadContractDocument(config: CloudinaryConfig | undefined, buffer: Buffer, fileName: string): Promise<CloudinaryDocumentUploadResult> {
+  if (!config) throw new AppError(503, "UPLOAD_UNAVAILABLE", "Chưa cấu hình Cloudinary");
+  const { name, mimeType: safeMime } = validateDocument(buffer, fileName);
   ensureCloudinary(config);
   const folder = `${normalizeUploadFolder(config.uploadFolder)}/contract-documents`;
   try {

@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import xss from "xss";
+import { CLOUDINARY_IMAGE_MAX_CHARS, DATA_IMAGE } from "../adapters/cloudinary/rules";
 import { AppError } from "../lib/errors";
 
 const MAX_DEPTH = 8;
@@ -71,7 +72,18 @@ export function xssClean(req: Request, _res: Response, next: NextFunction) {
       const passwords = Object.fromEntries(passwordKeys
         .filter((key) => typeof req.body?.[key] === "string")
         .map((key) => [key, req.body[key]]));
-      req.body = sanitizeUnknown(req.body);
+      // Chỉ trường ảnh của API tải ảnh dùng giới hạn riêng. Các trường khác vẫn qua bộ lọc chung.
+      const image = req.method === "POST" && path === "/api/uploads/image" && typeof req.body?.image === "string"
+        ? req.body.image.trim()
+        : undefined;
+      if (image && image.length > MAX_STRING) {
+        if (image.length > CLOUDINARY_IMAGE_MAX_CHARS) throw new AppError(400, "PAYLOAD_REJECTED", "Ảnh quá lớn");
+        if (!DATA_IMAGE.test(image)) throw new AppError(400, "PAYLOAD_REJECTED", "Ảnh không hợp lệ");
+        req.body = sanitizeUnknown({ ...req.body, image: "" });
+        req.body.image = image;
+      } else {
+        req.body = sanitizeUnknown(req.body);
+      }
       Object.assign(req.body, passwords);
     }
     scrubRecord(req.query as Record<string, unknown>);

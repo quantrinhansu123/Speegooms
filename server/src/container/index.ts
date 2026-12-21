@@ -15,6 +15,7 @@ import { PostgresTargetsRepository } from "../adapters/postgres/targets.reposito
 import { TargetsController } from "../controllers/targets.controller";
 import type { RequestHandler } from "express";
 import type { Env } from "../config/env";
+import { DriveStorage } from "../adapters/google-drive/storage";
 import { cloudinaryConfigFromParts, ensureCloudinary } from "../adapters/cloudinary/upload";
 import { getPostgresPool } from "../adapters/postgres/pool";
 import { PostgresSalesPermissionsRepository } from "../adapters/postgres/sales-permissions.repository";
@@ -99,8 +100,13 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     uploadFolder: env.CLOUDINARY_UPLOAD_FOLDER,
   });
   if (cloudinary) ensureCloudinary(cloudinary);
-  const training = pool ? new PostgresTrainingRepository(pool, cloudinary) : null;
-  const crm = pool ? new PostgresCrmRepository(pool, cloudinary) : null;
+  const drive = env.DRIVE_STORAGE_ENDPOINT && env.DRIVE_STORAGE_TOKEN && env.DRIVE_STORAGE_ORIGIN
+    ? new DriveStorage({
+      endpoint: env.DRIVE_STORAGE_ENDPOINT, token: env.DRIVE_STORAGE_TOKEN,
+      origin: env.DRIVE_STORAGE_ORIGIN, signingSecret: env.SESSION_SECRET,
+    }) : undefined;
+  const training = pool ? new PostgresTrainingRepository(pool, cloudinary, drive) : null;
+  const crm = pool ? new PostgresCrmRepository(pool, cloudinary, drive) : null;
   const assignment = pool ? new PostgresAssignmentRepository(pool) : null;
   const notifications = pool ? new PostgresNotificationRepository(pool) : null;
   const notificationService = new NotificationService(notifications);
@@ -129,7 +135,7 @@ export async function createContainer(env: Env): Promise<AppContainer> {
     deXuatController: new DeXuatController(pool ? new PostgresDeXuatRepository(pool) : null, notificationService),
     keToanController: new KeToanController(new KeToanService(pool ? new PostgresKeToanRepository(pool) : null), (lane, id) => crmService.findQuoteAnyDesk(lane, id)),
     notificationController: new NotificationController(notificationService),
-    uploadController: new UploadController(cloudinary),
+    uploadController: new UploadController(cloudinary, drive),
     authenticate: createAuthenticate(env, repositories.users, repositories.sessions),
     csrf,
     close: () => repositories.close(),

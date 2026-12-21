@@ -11,6 +11,9 @@ const rawSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DB_PROVIDER: z.enum(["memory", "postgres"]).default("memory"),
   DATABASE_URL: z.string().optional(),
+  DRIVE_STORAGE_ENDPOINT: z.url().optional(),
+  DRIVE_STORAGE_TOKEN: z.string().min(32).optional(),
+  DRIVE_STORAGE_ORIGIN: z.url().optional(),
   DATABASE_SSL: z.enum(["true", "false"]).default("false"),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
@@ -35,6 +38,9 @@ export interface Env {
   DB_PROVIDER: "memory" | "postgres";
   DATABASE_URL?: string;
   DATABASE_SSL: boolean;
+  DRIVE_STORAGE_ENDPOINT?: string;
+  DRIVE_STORAGE_TOKEN?: string;
+  DRIVE_STORAGE_ORIGIN?: string;
   CLOUDINARY_CLOUD_NAME?: string;
   CLOUDINARY_API_KEY?: string;
   CLOUDINARY_API_SECRET?: string;
@@ -63,6 +69,9 @@ function filled(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
     PORT: source.PORT || undefined,
     DB_PROVIDER: source.DB_PROVIDER || undefined,
     DATABASE_URL: source.DATABASE_URL || undefined,
+    DRIVE_STORAGE_ENDPOINT: source.DRIVE_STORAGE_ENDPOINT?.trim() || undefined,
+    DRIVE_STORAGE_TOKEN: source.DRIVE_STORAGE_TOKEN?.trim() || undefined,
+    DRIVE_STORAGE_ORIGIN: source.DRIVE_STORAGE_ORIGIN?.trim() || undefined,
     DATABASE_SSL: source.DATABASE_SSL || undefined,
     CLOUDINARY_CLOUD_NAME: source.CLOUDINARY_CLOUD_NAME || undefined,
     CLOUDINARY_API_KEY: source.CLOUDINARY_API_KEY || undefined,
@@ -139,6 +148,19 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error("Cấu hình môi trường không hợp lệ: CLOUDINARY_UPLOAD_FOLDER không hợp lệ");
   }
 
+  const { DRIVE_STORAGE_ENDPOINT, DRIVE_STORAGE_TOKEN, DRIVE_STORAGE_ORIGIN } = raw;
+  if (DRIVE_STORAGE_ENDPOINT || DRIVE_STORAGE_TOKEN || DRIVE_STORAGE_ORIGIN) {
+    if (!DRIVE_STORAGE_ENDPOINT || !DRIVE_STORAGE_TOKEN || !DRIVE_STORAGE_ORIGIN) {
+      throw new Error("Cần đủ DRIVE_STORAGE_ENDPOINT, DRIVE_STORAGE_TOKEN và DRIVE_STORAGE_ORIGIN");
+    }
+    const endpoint = new URL(DRIVE_STORAGE_ENDPOINT);
+    const origin = new URL(DRIVE_STORAGE_ORIGIN);
+    if (endpoint.origin !== "https://script.google.com" || !/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint.pathname) ||
+        endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
+        origin.protocol !== "https:" || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) {
+      throw new Error("Cần URL /exec của Google Apps Script và origin HTTPS của OMS để cấu hình Drive");
+    }
+  }
   const corsOrigins = appendVercelOrigin(parseOrigins(raw.CORS_ORIGINS), source.VERCEL_URL);
   return {
     NODE_ENV: raw.NODE_ENV,
@@ -146,6 +168,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     PORT: raw.PORT,
     DB_PROVIDER: raw.DB_PROVIDER,
     DATABASE_URL: raw.DATABASE_URL,
+    DRIVE_STORAGE_ENDPOINT,
+    DRIVE_STORAGE_TOKEN,
+    DRIVE_STORAGE_ORIGIN,
     DATABASE_SSL: raw.DATABASE_SSL === "true",
     CLOUDINARY_CLOUD_NAME: cloudName,
     CLOUDINARY_API_KEY: apiKey,

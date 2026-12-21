@@ -6,7 +6,7 @@ export const DATA_IMAGE =
 export const CLOUDINARY_FOLDER =
   /^[a-zA-Z0-9][a-zA-Z0-9/_-]{0,63}$/;
 
-export const CLOUDINARY_IMAGE_MAX_CHARS = 100_000;
+export const CLOUDINARY_IMAGE_MAX_CHARS = 400_000;
 
 export function normalizeCloudinaryFolder(folder: string | undefined, fallback = "speego"): string {
   return (folder ?? fallback).trim().replace(/^\/+|\/+$/g, "");

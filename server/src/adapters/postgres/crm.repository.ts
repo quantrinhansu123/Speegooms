@@ -49,6 +49,7 @@ import {
   type UpdateQuoteOutcomeInput,
 } from "@speego/shared";
 import type pg from "pg";
+import type { DriveStorage } from "../google-drive/storage";
 import { v2 as cloudinary } from "cloudinary";
 import { ensureCloudinary, type CloudinaryConfig } from "../cloudinary/upload";
 import type { ListPage, PageRequest, RepeatQuoteInput } from "@speego/shared";
@@ -1425,9 +1426,13 @@ function raise(cause: unknown): never {
 
 export class PostgresCrmRepository implements CrmRepository {
   private readonly connection = new AsyncLocalStorage<pg.PoolClient>();
-  constructor(private readonly pool: pg.Pool, private readonly cloudinaryConfig?: CloudinaryConfig) {}
+  constructor(private readonly pool: pg.Pool, private readonly cloudinaryConfig?: CloudinaryConfig, private readonly drive?: DriveStorage) {}
 
   private documentUrl(publicId: string, name: string, resourceType: "image" | "raw"): string {
+    if (publicId.startsWith("drive:")) {
+      if (!this.drive) throw new AppError(503, "UPLOAD_UNAVAILABLE", "Google Drive chưa được cấu hình");
+      return this.drive.url(publicId.slice("drive:".length));
+    }
     if (!this.cloudinaryConfig) throw new AppError(503, "UPLOAD_UNAVAILABLE", "Cloudinary chưa được cấu hình để cấp quyền xem tài liệu");
     ensureCloudinary(this.cloudinaryConfig);
     const format = name.split(".").pop()?.toLowerCase() ?? "pdf";
