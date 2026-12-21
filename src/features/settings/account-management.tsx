@@ -13,10 +13,17 @@ import { SalesPermissionsDialog } from "./sales-permissions-dialog";
 import { roleConfig } from "@/config/roles";
 import { ApiError, api } from "@/lib/api";
 
+function normalizeName(value: string) {
+  return value.toLocaleLowerCase("vi").normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").trim().replace(/\s+/g, " ");
+}
+
 export function AccountManagement() {
   const me = useSession();
   const router = useRouter();
   const [users, setUsers] = useState<PublicUser[]>([]);
+  const [searchName, setSearchName] = useState("");
+  const [appliedName, setAppliedName] = useState("");
+  const visibleUsers = appliedName ? users.filter((user) => normalizeName(user.name).includes(appliedName)) : users;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
@@ -71,7 +78,24 @@ export function AccountManagement() {
   return <SectionCard className="mt-6" title="Quản lý tài khoản" description="Admin tạo tài khoản, sửa thông tin và vai trò, hoặc xóa tài khoản. Không tự xóa hoặc đổi vai trò của chính mình.">
     {error && <InlineAlert className="mb-4">{error}</InlineAlert>}
     {saved && <InlineAlert tone="success" className="mb-4">{saved}</InlineAlert>}
-    <Button className="mb-4" disabled={pending || loading} onClick={() => setEditing("new")}>Tạo tài khoản</Button>
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <Button disabled={pending || loading} onClick={() => setEditing("new")}>Tạo tài khoản</Button>
+      <form role="search" aria-label="Tìm tài khoản theo tên" className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+        event.preventDefault();
+        setAppliedName(normalizeName(searchName));
+      }}>
+        <Input type="search" aria-label="Tên tài khoản" placeholder="Nhập tên tài khoản" className="w-full sm:w-64" value={searchName} onChange={(event) => {
+          const value = event.target.value;
+          setSearchName(value);
+          if (!value.trim()) setAppliedName("");
+        }} />
+        <Button type="submit" variant="outline" disabled={loading}>Tìm kiếm</Button>
+        {(searchName || appliedName) && <Button type="button" variant="ghost" onClick={() => {
+          setSearchName("");
+          setAppliedName("");
+        }}>Xóa lọc</Button>}
+      </form>
+    </div>
     {loading ? <p role="status">Đang tải tài khoản…</p> : <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead><tr className="border-b text-left text-muted-foreground">
@@ -80,7 +104,7 @@ export function AccountManagement() {
           <th className="py-2 pr-3 font-medium">Phòng ban / Chức danh</th>
           <th className="py-2 font-medium">Thao tác</th>
         </tr></thead>
-        <tbody>{users.map((account) => <tr key={account.id} className="border-b last:border-0">
+        <tbody>{visibleUsers.map((account) => <tr key={account.id} className="border-b last:border-0">
           <td className="py-3 pr-3"><p className="font-medium">{account.name}</p><p className="text-xs text-muted-foreground">{account.email}</p></td>
           <td className="py-3 pr-3"><p>{roleConfig[account.role].label}</p>{!!account.extraRoles?.length && <p className="text-xs text-muted-foreground">Kiêm: {account.extraRoles.map(extraRoleLabel).join(", ")}</p>}</td>
           <td className="py-3 pr-3"><p>{account.department}</p><p className="text-xs text-muted-foreground">{account.title}</p></td>
@@ -91,7 +115,9 @@ export function AccountManagement() {
           </div></td>
         </tr>)}</tbody>
       </table>
-      {!users.length && !error && <p className="py-4 text-muted-foreground">Chưa có tài khoản.</p>}
+      {!visibleUsers.length && !error && <p role="status" className="py-4 text-muted-foreground">
+        {appliedName ? "Không tìm thấy tài khoản có tên phù hợp." : "Chưa có tài khoản."}
+      </p>}
     </div>}
     {salesAccount && <SalesPermissionsDialog key={salesAccount.id} account={salesAccount} close={() => setSalesAccount(undefined)} onSaved={() => {
       setSaved("Đã lưu quyền Sale cho " + salesAccount.name);
