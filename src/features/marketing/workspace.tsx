@@ -1,5 +1,6 @@
 "use client";
 
+import { MarketingWorkspaceNav } from "./workspace-nav";
 import { MarketingTargetReport } from "./target-report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PageInfo } from "@speego/shared";
@@ -8,7 +9,7 @@ import { useListData } from "@/features/accounting/live/list-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Plus, Download, Upload, Pencil } from "lucide-react";
-import { marketingChannels, marketingFormats, marketingKinds, marketingKindLabels, marketingStatuses, acceptanceOptions, marketingTaskSchema, canonicalPostUrl, deadlineLabel, contentEffect, isMarketingLeader, canOrderMarketing, manageableTargetDepartments, type MarketingKpiSettings, type MarketingMember, type MarketingTask, type MarketingReport } from "@speego/shared";
+import { marketingChannels, marketingFormats, marketingKinds, marketingKindLabels, marketingStatuses, acceptanceOptions, marketingTaskSchema, canonicalPostUrl, deadlineLabel, contentEffect, isMarketingLeader, canOrderMarketing, type MarketingKpiSettings, type MarketingMember, type MarketingTask, type MarketingReport } from "@speego/shared";
 import { useSession } from "@/features/auth/session-provider";
 import { api, fetchListPages } from "@/lib/api";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -133,7 +134,7 @@ export function MarketingWorkspace({ page }: {page:"tasks"|"reports"|"kpi"}) {
   const downloadTemplate=()=>void run(async()=>{const {downloadTaskTemplate}=await import("./template");await downloadTaskTemplate(settings.types);});
   return <>
     <PageHeader title={page==="tasks"?"Giao việc Marketing":page==="reports"?"Báo cáo thực hiện":"Tổng hợp KPI Marketing"} description={page==="tasks"?"Giao việc theo khoảng ngày cho Media, Content, Ads và SEO; chọn loại KPI, chỉ tiêu và cập nhật kết quả thực tế.":page==="reports"?"Đối chiếu bài đăng qua link/ID, cập nhật số liệu lũy kế và đánh giá theo baseline.":"Hoàn thành theo nghiệm thu, tổng hợp từ file giao việc gốc."}/>
-    <nav className="mb-5 flex flex-wrap gap-2">{[["tasks","giao-viec","Giao việc"],["reports","bao-cao-thuc-hien","Báo cáo thực hiện"],["kpi","tong-hop-kpi","Tổng hợp KPI"]].map(([id,url,label])=><Button key={id} nativeButton={false} variant={page===id?"default":"outline"} render={<Link href={`/marketing/${url}`}/>}>{label}</Button>)}{manageableTargetDepartments(user.role).includes("marketing")&&<Button nativeButton={false} variant="outline" render={<Link href="/giao-muc-tieu"/>}>Giao mục tiêu tháng, tuần</Button>}</nav>
+    <MarketingWorkspaceNav page={page} />
     {page==="kpi"&&<MarketingTargetReport/>}
     {page!=="reports"&&<div className="mb-4 flex gap-2"><Button variant={mine?"outline":"default"} onClick={()=>setMine(false)}>Tất cả công việc</Button><Button variant={mine?"default":"outline"} onClick={()=>{setMine(true);setOwner("");}}>Việc của tôi</Button></div>}
     {error&&<div className="mb-4"><InlineAlert>{error} <Button variant="outline" size="sm" onClick={()=>void load()}>Tải lại</Button></InlineAlert></div>}{notice&&<p role="status" className="mb-4 rounded-lg border bg-muted p-3 text-sm">{notice}</p>}

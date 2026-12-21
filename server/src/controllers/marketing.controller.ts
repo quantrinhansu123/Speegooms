@@ -19,6 +19,68 @@ export class MarketingController {
     if (!u || !(write ? marketingTeamRoles : [...marketingTeamRoles,"ban-gd"]).includes(u.role)) throw new AppError(403, "FORBIDDEN", "Không có quyền Marketing");
     return u;
   }
+  private readonly mktRoles = marketingTeamRoles.filter((role) => role !== "admin");
+
+  mktReportMembers = async (req: Request, res: Response) => {
+    this.actor(req, true);
+    const { rows } = await this.db().query(
+      `select ma_nguoi_dung::text as id, ho_ten as name, thu_dien_tu as email
+       from public.nguoi_dung
+       where vai_tro = any($1::text[]) or vai_tro_phu && $1::text[]
+       order by ho_ten, ma_nguoi_dung`,
+      [this.mktRoles],
+    );
+    res.json({ rows });
+  };
+
+  mktReportSuggestions = async (req: Request, res: Response) => {
+    this.actor(req, true);
+    const { rows } = await this.db().query<{ field: string; value: string }>(
+      `select 'san_pham' as field, san_pham as value from app.bao_cao_mkt where san_pham <> ''
+       union
+       select 'thi_truong' as field, thi_truong as value from app.bao_cao_mkt where thi_truong <> ''
+       order by field, value`,
+    );
+    res.json({ rows });
+  };
+
+  mktReport = async (req: Request, res: Response) => {
+    this.actor(req);
+    const result = await queryPage(this.db(),
+      `select r.id::text, coalesce(u.ho_ten, r.mkt) as mkt, r.team, r.san_pham,
+              r.thi_truong, r.cpqc::text, r.so_mess
+       from app.bao_cao_mkt r
+       left join public.nguoi_dung u on u.ma_nguoi_dung = r.mkt`,
+      [], readPagination(req), { orderBy: "mkt, team, san_pham, thi_truong, id" });
+    res.json(result);
+  };
+
+  createMktReport = async (req: Request, res: Response) => {
+    this.actor(req, true);
+    const text = z.string().trim().min(1).max(200);
+    const parsed = z.object({
+      mkt: text,
+      team: text,
+      san_pham: text,
+      thi_truong: text,
+      cpqc: z.string().regex(/^\d{1,16}(?:\.\d{1,2})?$/),
+      so_mess: z.number().int().min(0).max(2147483647),
+    }).safeParse(req.body);
+    if (!parsed.success) throw new AppError(400, "INVALID", "Dữ liệu báo cáo MKT không hợp lệ");
+
+    const { mkt, team, san_pham, thi_truong, cpqc, so_mess } = parsed.data;
+    const result = await this.db().query<{ id: string }>(
+      `insert into app.bao_cao_mkt (mkt, team, san_pham, thi_truong, cpqc, so_mess)
+       select ma_nguoi_dung, $2, $3, $4, $5, $6
+       from public.nguoi_dung
+       where ma_nguoi_dung = $1 and (vai_tro = any($7::text[]) or vai_tro_phu && $7::text[])
+       returning id`,
+      [mkt, team, san_pham, thi_truong, cpqc, so_mess, this.mktRoles],
+    );
+    if (!result.rows[0]) throw new AppError(400, "INVALID", "Nhân sự Marketing đã chọn không hợp lệ");
+    res.status(201).json(result.rows[0]);
+  };
+
   list = async (req: Request, res: Response) => {
     const actor = this.actor(req);
     const parsed = z.object({

@@ -5,6 +5,10 @@ export function marketingRoutes(c: AppContainer) {
   const r = Router(); r.use(c.authenticate);
   r.get("/", asyncHandler(c.marketingController.list));
   r.get("/target-report", asyncHandler(c.marketingController.targetReport));
+  r.get("/mkt-report", asyncHandler(c.marketingController.mktReport));
+  r.get("/mkt-report/members", asyncHandler(c.marketingController.mktReportMembers));
+  r.get("/mkt-report/suggestions", asyncHandler(c.marketingController.mktReportSuggestions));
+  r.post("/mkt-report", asyncHandler(c.marketingController.createMktReport));
   r.get("/settings", asyncHandler(c.marketingController.settings));
   r.put("/settings", asyncHandler(c.marketingController.saveSettings));
   r.get("/tasks/:id", asyncHandler(c.marketingController.task));
