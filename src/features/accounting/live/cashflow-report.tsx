@@ -129,11 +129,11 @@ export function CashflowReport() {
       <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
         <th scope="col" className="w-[12%] px-2.5 py-2 text-left">Tài khoản đi</th>
         <th scope="col" className="w-[12%] px-2.5 py-2 text-left">Tài khoản đến</th>
-        <th scope="col" className="w-[29%] px-2.5 py-2 text-left">Nội dung thu chi</th>
+        <th scope="col" className="px-2.5 py-2 text-left">Nội dung thu chi</th>
         <th scope="col" className={`w-[10%] ${right}`}>Thu</th>
         <th scope="col" className={`w-[10%] ${right}`}>Chi</th>
         <th scope="col" className={`w-[15%] ${right}`}>Chênh lệch thu − chi</th>
-        <th scope="col" className="w-[12%] px-2.5 py-2 text-center">Chi tiết tài khoản</th>
+        <th scope="col" className="w-[8.25rem] px-2.5 py-2 text-center whitespace-nowrap">Chi tiết tài khoản</th>
       </tr></thead>
       {rows.length === 0 && <tbody><tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{data.loading ? "Đang tải…" : "Không có giao dịch phù hợp."}</td></tr></tbody>}
       {rows.map((row) => <tbody key={row.period}>
