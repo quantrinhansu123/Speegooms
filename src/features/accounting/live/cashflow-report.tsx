@@ -133,7 +133,7 @@ export function CashflowReport() {
         <th scope="col" className={`w-[10%] ${right}`}>Thu</th>
         <th scope="col" className={`w-[10%] ${right}`}>Chi</th>
         <th scope="col" className={`w-[15%] ${right}`}>Chênh lệch thu − chi</th>
-        <th scope="col" className="w-[12%] py-2 pr-2.5 pl-5 text-left">Chi tiết tài khoản</th>
+        <th scope="col" className="w-[12%] px-2.5 py-2 text-center">Chi tiết tài khoản</th>
       </tr></thead>
       {rows.length === 0 && <tbody><tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{data.loading ? "Đang tải…" : "Không có giao dịch phù hợp."}</td></tr></tbody>}
       {rows.map((row) => <tbody key={row.period}>
@@ -163,7 +163,7 @@ export function CashflowReport() {
                 {[...foreign.CHI].map(([currency, cents]) => <ForeignAmount key={currency} cents={cents} currency={currency} />)}
               </td>
               <td className={`${right} font-medium`}>{money(account.income - account.expense)}</td>
-              <td className="py-2 pr-2.5 pl-5">
+              <td className="px-2.5 py-2 text-center">
                 <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}>
                   {open ? "Ẩn chi tiết" : "Xem chi tiết"}
                 </Button>
