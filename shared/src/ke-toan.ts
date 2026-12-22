@@ -7,7 +7,7 @@ export const bankLedgerCategories = ["THU_NGAN_HANG", "CHI_NGAN_HANG"] as const;
 export const usInternalLedgerCategories = ["THU_NOI_BO_US", "CHI_NOI_BO_US"] as const;
 /** Khoản nội bộ (thu chi nội bộ và đối trừ nội bộ) cùng cấu trúc: phòng ban, hạng mục, nội dung; không gắn hợp đồng. */
 export const internalLedgerCategories = ["THU_NOI_BO", "CHI_NOI_BO", ...usInternalLedgerCategories, ...offsetLedgerCategories, ...bankLedgerCategories] as const;
-export const ledgerCategories = ["COC_KHACH", "THU_KHACH", "CHI_XUONG", "CHI_VAN_CHUYEN", "CHI_KHAC", ...internalLedgerCategories] as const;
+export const ledgerCategories = ["COC_KHACH", "THU_KHACH", "THU_VAN_CHUYEN", "CHI_XUONG", "CHI_VAN_CHUYEN", "CHI_KHAC", ...internalLedgerCategories] as const;
 export const isInternalLedgerCategory = (category: string) => internalLedgerCategories.some((value) => value === category);
 export const isOffsetLedgerCategory = (category: string) => offsetLedgerCategories.some((value) => value === category);
 export const isBankLedgerCategory = (category: string) => bankLedgerCategories.some((value) => value === category);
@@ -15,6 +15,7 @@ export const isUsInternalLedgerCategory = (category: string) => usInternalLedger
 export const ledgerCategoryLabels: Record<(typeof ledgerCategories)[number], string> = {
   COC_KHACH: "Cọc khách",
   THU_KHACH: "Thu thanh toán khách",
+  THU_VAN_CHUYEN: "Thu tiền vận",
   CHI_XUONG: "Chi xưởng",
   CHI_VAN_CHUYEN: "Chi vận chuyển",
   CHI_KHAC: "Chi khác",
