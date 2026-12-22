@@ -76,6 +76,8 @@ export const implementedRoutes: readonly string[] = [
   "/marketing/giao-viec",
   "/marketing/bao-cao-thuc-hien",
   "/marketing/bao-cao-mkt",
+  "/marketing/bao-cao-media",
+  "/marketing/bao-cao-content",
   "/marketing/tong-hop-kpi",
   "/marketing/chien-dich",
   "/marketing/hieu-qua-nguon",

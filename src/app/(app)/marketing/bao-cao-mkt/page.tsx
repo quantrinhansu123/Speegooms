@@ -55,7 +55,7 @@ const columns: Column<ReportRow>[] = [
 export default function Page() {
   const { role, id } = useSession();
   const { rows, loading, error, paging, reload } = useListData<ReportRow>(
-    "/api/marketing/mkt-report", "rows", {}, "Không tải được báo cáo MKT", true,
+    "/api/marketing/mkt-report", "rows", {}, "Không tải được BC Ads", true,
   );
   const [dialog, setDialog] = useState<{ mode: "create" | "view" | "edit"; row?: ReportRow } | null>(null);
   const [removing, setRemoving] = useState<ReportRow | null>(null);
@@ -90,10 +90,10 @@ export default function Page() {
     setSaveError("");
     try {
       await api(`/api/marketing/mkt-report/${row.id}`, { method: "DELETE" });
-      setNotice("Đã xóa báo cáo MKT.");
+      setNotice("Đã xóa BC Ads.");
       reload();
     } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : "Không xóa được báo cáo MKT");
+      setNotice(cause instanceof Error ? cause.message : "Không xóa được BC Ads");
     }
   }
 
@@ -142,11 +142,11 @@ export default function Page() {
         }),
       });
       setDialog(null);
-      setNotice(editing ? "Đã cập nhật báo cáo MKT." : "Đã thêm báo cáo MKT.");
+      setNotice(editing ? "Đã cập nhật BC Ads." : "Đã thêm BC Ads.");
       reload();
       suggestions.reload();
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : "Không lưu được báo cáo MKT");
+      setSaveError(cause instanceof Error ? cause.message : "Không lưu được BC Ads");
     } finally {
       submitting.current = false;
       setSaving(false);
@@ -155,7 +155,7 @@ export default function Page() {
 
   return (
     <>
-      <PageHeader title="Báo cáo MKT" actions={marketingTeamRoles.includes(role) && (
+      <PageHeader title="BC Ads" actions={marketingTeamRoles.includes(role) && (
         <Button onClick={() => openDialog("create")}><Plus /> Thêm mới</Button>
       )} />
       <MarketingWorkspaceNav page="mkt" />
@@ -165,7 +165,7 @@ export default function Page() {
       <ServerPagination paging={paging} loading={loading} />
       <Dialog open={open} onOpenChange={(next) => { if (!next && !submitting.current) setDialog(null); }}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-4xl">
-          <DialogHeader><DialogTitle>{dialog?.mode === "view" ? "Xem báo cáo MKT" : dialog?.mode === "edit" ? "Sửa báo cáo MKT" : "Thêm báo cáo MKT"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{dialog?.mode === "view" ? "Xem BC Ads" : dialog?.mode === "edit" ? "Sửa BC Ads" : "Thêm BC Ads"}</DialogTitle></DialogHeader>
           <form key={editing?.id ?? "new"} onSubmit={saveReport} className="space-y-4">
             <fieldset disabled={readOnly} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Ngày báo cáo" htmlFor="mkt-report-ngay" required>
@@ -227,7 +227,7 @@ export default function Page() {
         open={removing !== null}
         onOpenChange={(next) => { if (!next) setRemoving(null); }}
         destructive
-        title="Xóa báo cáo MKT?"
+        title="Xóa BC Ads?"
         description={removing ? `Báo cáo "${removing.san_pham}" của ${removing.mkt} sẽ bị xóa hẳn, không khôi phục được.` : ""}
         confirmLabel="Xóa"
         onConfirm={() => { if (removing) void removeReport(removing); }}

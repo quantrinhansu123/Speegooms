@@ -91,3 +91,27 @@ export function contentEffect(r: MarketingReport) {
   return r.views >= t[v ? 2 : 0] && r.interactions >= t[v ? 3 : 1] ? "Đạt hiệu quả" : "Chưa đạt";
 }
 export const mktServiceOptions = ["Sourcing", "Logistisc", "Gom cont", "Tuyển dụng", "Khác"] as const;
+
+/** Báo cáo Marketing nhập tay. Thêm/bớt cột chỉ cần sửa ở đây: form, bảng và kiểm tra dữ liệu đều đọc từ danh sách này. Không có `options` là ô số. */
+export type ManualReportField = { key: string; label: string; options?: readonly [string, ...string[]] };
+const reviewResult: ManualReportField = { key: "danh_gia", label: "Kết quả đánh giá", options: ["Đạt", "Chưa đạt"] };
+export const manualReports = {
+  media: { title: "BC Media", fields: [
+    { key: "dinh_dang", label: "Định dạng nội dung", options: ["Ảnh", "Video"] },
+    { key: "so_san_pham", label: "Số lượng sản phẩm hoàn thành" },
+    { key: "tien_do", label: "Tiến độ", options: ["Đúng hạn", "Trễ hạn"] },
+    { key: "chat_luong", label: "Chất lượng sản phẩm", options: ["Tốt", "Khá", "Trung bình"] },
+    reviewResult,
+  ] as ManualReportField[] },
+  content: { title: "BC Content", fields: [
+    { key: "phan_loai", label: "Phân loại", options: ["Ads", "Organic"] },
+    { key: "kenh", label: "Kênh đăng tải", options: ["Facebook", "LinkedIn", "Kênh cá nhân", "Instagram"] },
+    { key: "dinh_dang", label: "Định dạng", options: ["Video", "Hình ảnh", "Carousel", "Bài viết", "Khác"] },
+    { key: "so_content", label: "Số lượng content hoàn thành" },
+    { key: "like", label: "Tổng lượt tương tác like" },
+    { key: "comment", label: "Tổng lượt tương tác comment" },
+    { key: "luot_xem", label: "Tổng lượt xem" },
+    reviewResult,
+  ] as ManualReportField[] },
+};
+export type ManualReportKind = keyof typeof manualReports;

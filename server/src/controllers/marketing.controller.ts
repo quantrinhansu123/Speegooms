@@ -5,7 +5,7 @@ import { salesReportPeriods, targetQuerySchema, targetRoles } from "@speego/shar
 import { marketingTaskSchema, marketingReportSchema, marketingKpiSettingsSchema, marketingKinds, canonicalPostUrl, marketingTeamRoles, isMarketingLeader, canOrderMarketing, type MarketingKpiSettings, type MarketingMember, type MarketingTask, type MarketingReport } from "@speego/shared";
 import { AppError } from "../lib/errors";
 import { queryPage, readPagination } from "../lib/pagination";
-import { mktServiceOptions } from "@speego/shared";
+import { manualReports, mktServiceOptions, type ManualReportKind } from "@speego/shared";
 
 // JSONB may reorder object keys; compare KPI values independently of serialization order.
 const kpiSignature = (kpis: MarketingTask["kpis"], includeActual: boolean) => JSON.stringify(
@@ -108,6 +108,67 @@ export class MarketingController {
     const id = z.uuid().safeParse(req.params.id);
     const result = id.success ? await this.db().query(`delete from app.bao_cao_mkt where id = $1::uuid`, [id.data]) : null;
     if (!result?.rowCount) throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo cáo MKT");
+    res.status(204).end();
+  };
+
+  private manualKind(req: Request): ManualReportKind {
+    const kind = req.params.kind;
+    if (kind !== "media" && kind !== "content") throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo cáo");
+    return kind;
+  }
+
+  private manualValues(kind: ManualReportKind, body: unknown) {
+    const parsed = z.object({
+      ngay_bao_cao: z.iso.date(),
+      mkt: z.string().trim().min(1).max(200),
+      data: z.object(Object.fromEntries(manualReports[kind].fields.map((field) =>
+        [field.key, field.options ? z.enum(field.options) : z.number().int().min(0).max(1_000_000_000)]))),
+    }).safeParse(body);
+    if (!parsed.success) throw new AppError(400, "INVALID", "Dữ liệu báo cáo không hợp lệ");
+    return [kind, parsed.data.ngay_bao_cao, parsed.data.mkt, JSON.stringify(parsed.data.data), this.mktRoles];
+  }
+
+  manualReportList = async (req: Request, res: Response) => {
+    this.actor(req);
+    res.json(await queryPage(this.db(),
+      `select r.id::text, to_char(r.ngay_bao_cao, 'YYYY-MM-DD') as ngay_bao_cao, r.mkt as mkt_id, coalesce(u.ho_ten, r.mkt) as mkt, r.du_lieu as data, r.tao_luc
+       from app.bao_cao_mkt_nhap_tay r left join public.nguoi_dung u on u.ma_nguoi_dung = r.mkt where r.loai = $1`,
+      [this.manualKind(req)], readPagination(req), { orderBy: "ngay_bao_cao desc, tao_luc desc, id" }));
+  };
+
+  createManualReport = async (req: Request, res: Response) => {
+    this.actor(req, true);
+    const result = await this.db().query<{ id: string }>(
+      `insert into app.bao_cao_mkt_nhap_tay (loai, ngay_bao_cao, mkt, du_lieu)
+       select $1, $2::date, ma_nguoi_dung, $4::jsonb from public.nguoi_dung
+       where ma_nguoi_dung = $3 and (vai_tro = any($5::text[]) or vai_tro_phu && $5::text[])
+       returning id`,
+      this.manualValues(this.manualKind(req), req.body),
+    );
+    if (!result.rows[0]) throw new AppError(400, "INVALID", "Nhân sự Marketing đã chọn không hợp lệ");
+    res.status(201).json(result.rows[0]);
+  };
+
+  updateManualReport = async (req: Request, res: Response) => {
+    this.actor(req, true);
+    const id = z.uuid().safeParse(req.params.id);
+    const values = this.manualValues(this.manualKind(req), req.body);
+    const result = id.success ? await this.db().query(
+      `update app.bao_cao_mkt_nhap_tay r set ngay_bao_cao = $2::date, mkt = u.ma_nguoi_dung, du_lieu = $4::jsonb
+       from public.nguoi_dung u
+       where r.id = $6::uuid and r.loai = $1 and u.ma_nguoi_dung = $3 and (u.vai_tro = any($5::text[]) or u.vai_tro_phu && $5::text[])`,
+      [...values, id.data],
+    ) : null;
+    if (!result?.rowCount) throw new AppError(400, "INVALID", "Không tìm thấy báo cáo hoặc nhân sự Marketing không hợp lệ");
+    res.status(204).end();
+  };
+
+  deleteManualReport = async (req: Request, res: Response) => {
+    this.actor(req, true);
+    const id = z.uuid().safeParse(req.params.id);
+    const result = id.success ? await this.db().query(
+      `delete from app.bao_cao_mkt_nhap_tay where id = $1::uuid and loai = $2`, [id.data, this.manualKind(req)]) : null;
+    if (!result?.rowCount) throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo cáo");
     res.status(204).end();
   };
 

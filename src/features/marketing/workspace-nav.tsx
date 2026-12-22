@@ -8,7 +8,9 @@ import { useSession } from "@/features/auth/session-provider";
 const tabs = [
   { id: "tasks", path: "giao-viec", label: "Giao việc" },
   { id: "reports", path: "bao-cao-thuc-hien", label: "Báo cáo thực hiện" },
-  { id: "mkt", path: "bao-cao-mkt", label: "Báo cáo MKT" },
+  { id: "mkt", path: "bao-cao-mkt", label: "BC Ads" },
+  { id: "media", path: "bao-cao-media", label: "BC Media" },
+  { id: "content", path: "bao-cao-content", label: "BC Content" },
   { id: "kpi", path: "tong-hop-kpi", label: "Tổng hợp KPI" },
 ] as const;
 
