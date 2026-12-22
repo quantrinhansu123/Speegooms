@@ -401,6 +401,12 @@ export class CrmService {
     return result;
   }
 
+  /** Ghi chú của Sourcing để Sale và Logistics đọc; chỉ người sửa được bàn Sourcing mới ghi. */
+  async updateSourcingNote(lane: CrmLane, id: string, note: string, role: Role): Promise<void> {
+    await this.assertQuoteEdit(lane, "sourcing", id, role);
+    await this.ready().updateSourcingNote(lane, id, note);
+  }
+
   async updateQuote(
     lane: CrmLane,
     desk: QuoteDesk,

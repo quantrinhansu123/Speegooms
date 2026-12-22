@@ -483,6 +483,8 @@ export const quoteOrderSchema = z.object({
   lines: z.array(quoteLineSchema).max(40, "Tối đa 40 dòng hàng"),
 });
 
+export const updateSourcingNoteSchema = z.object({ note: z.string().trim().max(2000, "Ghi chú tối đa 2000 ký tự") });
+
 export const updateQuoteSchema = z.object({
   templateId: uuidText.nullable(),
   opsNote: text(2000),

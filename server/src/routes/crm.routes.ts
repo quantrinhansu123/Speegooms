@@ -1,7 +1,7 @@
 import { exchangeRate } from "../services/exchange-rate.service";
 import express, { Router } from "express";
 import { z } from "zod";
-import { accountingContractSchema, convertMessageSchema, createContractSchema, createDirectContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, repeatQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updateMessageProcessingSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema } from "@speego/shared";
+import { accountingContractSchema, convertMessageSchema, createContractSchema, createDirectContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, repeatQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updateMessageProcessingSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema, updateSourcingNoteSchema } from "@speego/shared";
 import { asyncHandler } from "../lib/async-handler";
 import { requireAnyPermission, requirePermission } from "../middlewares/authorize";
 import { requireSalesPermission } from "../middlewares/sales-permissions";
@@ -56,6 +56,7 @@ export function crmRoutes(container: AppContainer) {
   router.post("/quotes/:id/handoff-sourcing", requirePermission("quote.request"), asyncHandler(crm.handoffSourcingOrder));
   router.patch("/quotes/:id/outcome", requireSalesPermission("quote.outcome", "quote.request"), validate({ body: updateQuoteOutcomeSchema }), asyncHandler(crm.updateQuoteOutcome));
   router.patch("/quotes/:id", requireSalesPermission("quote.edit", "quote.ops", "quote.content"), validate({ body: updateQuoteSchema }), asyncHandler(crm.updateQuote));
+  router.patch("/quotes/:id/sourcing-note", requirePermission("quote.ops"), validate({ body: updateSourcingNoteSchema }), asyncHandler(crm.updateSourcingNote));
   router.post("/quotes/:id/send", requirePermission("quote.ops"), validate({ body: updateQuoteSchema }), asyncHandler(crm.sendQuote));
   router.post("/quotes/:id/return", requirePermission("quote.return"), asyncHandler(crm.returnQuote));
   router.get("/quote-templates", requirePermission("quote.read"), asyncHandler(crm.listQuoteTemplates));

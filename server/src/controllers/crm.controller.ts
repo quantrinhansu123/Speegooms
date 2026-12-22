@@ -232,6 +232,11 @@ export class CrmController {
     });
   };
 
+  updateSourcingNote = async (req: Request, res: Response) => {
+    await this.crm.updateSourcingNote(laneOf(req), one(req.params.id), req.body.note, roleOf(req));
+    res.status(204).end();
+  };
+
   updateQuoteOutcome = async (req: Request, res: Response) => {
     res.status(200).json({
       quote: await this.crm.updateQuoteOutcome(laneOf(req), deskOf(req), one(req.params.id), req.body),

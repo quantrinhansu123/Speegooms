@@ -141,6 +141,7 @@ export interface QuoteRecord extends CrmHandler {
   templateId: string | null;
   templateName: string | null;
   opsNote: string | null;
+  sourcingNote?: string | null;
   quoteStatus: string;
   contractStatus: string;
   orders: QuoteOrder[];
@@ -347,6 +348,7 @@ export interface CrmRepository {
   requestLogisticsQuote(lane: CrmLane, sourcingQuoteId: string): Promise<LogisticsQuoteRequestResult>;
   findQuote(lane: CrmLane, desk: QuoteDesk, id: string): Promise<QuoteRecord | null>;
   findQuoteByPotential(lane: CrmLane, desk: QuoteDesk, potentialId: string): Promise<QuoteRecord | null>;
+  updateSourcingNote(lane: CrmLane, id: string, note: string): Promise<void>;
   updateQuote(lane: CrmLane, desk: QuoteDesk, id: string, input: UpdateQuoteInput): Promise<QuoteRecord | "missing" | "template">;
   updateQuoteOutcome(lane: CrmLane, desk: QuoteDesk, id: string, input: UpdateQuoteOutcomeInput): Promise<QuoteRecord | "missing" | "locked">;
   sendQuote(lane: CrmLane, desk: QuoteDesk, id: string, input: UpdateQuoteInput): Promise<QuoteRecord | "missing" | "empty" | "selection" | "template">;

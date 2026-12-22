@@ -193,6 +193,7 @@ type QuoteRow = {
   template_id: string | null;
   template_name: string | null;
   ops_note: string | null;
+  sourcing_note?: string | null;
   quote_status: string;
   contract_status: string;
   order_lines: unknown;
@@ -290,6 +291,7 @@ function quoteSelect(
          msg.ma_hien_thi as mess_code, msg.link_mess as link_mess,
          q.ma_mau::text as template_id, m.ten as template_name,
          q.ghi_chu_vh as ops_note, q.trang_thai_bao_gia::text as quote_status,
+         ${sheet ? "q.ghi_chu_sourcing" : "null::text"} as sourcing_note,
          q.trang_thai_hop_dong::text as contract_status, q.ly_do_khong_chot as non_close_reason,
          q.chi_tiet_don_hang as order_lines, q.ghi_chu as common_notes,
          q.tai_khoan_ngan_hang as bank_account, q.ban_da_gui as sent_copy,
@@ -614,6 +616,7 @@ function toQuote(row: QuoteRow): QuoteRecord {
     templateId: row.template_id,
     templateName: row.template_name,
     opsNote: row.ops_note,
+    sourcingNote: row.sourcing_note ?? null,
     quoteStatus: row.quote_status,
     contractStatus: row.contract_status,
     orders: asOrders(row.order_lines),
@@ -2200,6 +2203,10 @@ export class PostgresCrmRepository implements CrmRepository {
     const quote = await this.findQuote(lane, "sourcing", sourcingQuoteId);
     if (!quote) return "missing" as const;
     return { quote, created: (updated.rowCount ?? 0) > 0 };
+  }
+
+  async updateSourcingNote(lane: CrmLane, id: string, note: string) {
+    await this.query(`update ${quoteTables[lane].sourcing} set ghi_chu_sourcing = nullif($2, '') where id = $1::uuid`, [id, note]);
   }
 
   async updateQuote(lane: CrmLane, desk: QuoteDesk, id: string, input: UpdateQuoteInput) {

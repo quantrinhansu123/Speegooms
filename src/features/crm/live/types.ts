@@ -184,6 +184,7 @@ export interface QuoteRecord extends CrmHandler {
   logisticsQuoteId: string | null;
   logisticsSheet: QuoteSheet | null;
   sourcingContext: { order: QuoteOrder; opsNote: string | null; draftChanged?: boolean } | null;
+  sourcingNote?: string | null;
   requirements: string | null;
   requirementImages: string[];
   createdAt: string;

@@ -59,6 +59,7 @@ export {
   type MessageProcessingStatus,
   updatePotentialSchema,
   updateQuoteSchema,
+  updateSourcingNoteSchema,
   updateQuoteOutcomeSchema,
   type AccountingConfirmationLineInput,
   type AccountingContractInput,
@@ -203,7 +204,7 @@ export { alignLines, logisticsOrderFromSourcing, orderHasContent, sourcingHandof
 export { contractQuoteMessage, contractQuoteProblems, orderShippingChanged } from "./contract-readiness";
 export { quoteShipmentMatches, quotePackageIssue, quoteMissingPackagingIssue } from "./quote-shipment";
 export { logisticsFeeSchema, quoteFreightSchema } from "./crm";
-export { quoteMarkupPercent, quoteAmountWithMarkup, activeLogisticsFees, logisticsQuoteFinancials, fclChargeTotal, fclTotals, quoteAmount, quoteVndAmount, quoteVndRateError, quoteMoneyValue, quotePaymentSummary, resolvedFreightCurrency, withFreightCurrency, shippingInCurrency, type FclQuote } from "./quote-amounts";
+export { quoteMarkupPercent, quoteAmountWithMarkup, activeLogisticsFees, logisticsQuoteFinancials, sourcingQuoteFinancials, fclChargeTotal, fclTotals, quoteAmount, quoteVndAmount, quoteVndRateError, quoteMoneyValue, quotePaymentSummary, resolvedFreightCurrency, withFreightCurrency, shippingInCurrency, type FclQuote } from "./quote-amounts";
 export {
   contractAmountsFromQuote,
   contractVndSummary,

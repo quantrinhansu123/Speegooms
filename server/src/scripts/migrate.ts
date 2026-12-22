@@ -128,6 +128,7 @@ const files = [
   "110_quyen_sale_theo_tai_khoan.sql",
   "111_bao_cao_mkt.sql",
   "112_bao_cao_mkt_dich_vu.sql",
+  "113_bao_gia_ghi_chu_sourcing.sql",
 ];
 
 await client.connect();

@@ -222,3 +222,20 @@ export function logisticsQuoteFinancials(sheet: Omit<QuoteAmountSource, "sentQuo
   const cost = complete ? Math.round(rows.reduce((sum, row) => sum + row.value! * (row.currency === "VND" ? 1 : row.rate!), 0)) : null;
   return { cost, revenue, profit: cost == null || revenue == null ? null : revenue - cost };
 }
+
+/** Giá gốc hàng và giá báo khách (VND) của phiếu Sourcing đang soạn. Thiếu giá gốc hoặc tỷ giá thì null, không tính bằng 0. */
+export function sourcingQuoteFinancials(sheet: Omit<QuoteAmountSource, "sentQuote">) {
+  const order = sheet.orders.find(row => row.selected) ?? sheet.orders[0];
+  const lines = (order?.lines ?? []).filter(line => line.productName?.trim() || line.quantity != null || line.pricePerSet != null || line.originalPrice != null);
+  let total = 0;
+  let complete = lines.length > 0;
+  for (const line of lines) {
+    const metric = line.basis === "kg" ? line.weightKg : line.basis === "m2" ? line.areaM2 : line.basis === "cbm" ? line.cbm : 1;
+    const amount = line.originalPrice == null ? null : line.basis === "lump" ? line.originalPrice
+      : line.quantity == null || metric == null ? null : line.quantity * metric * line.originalPrice;
+    const rate = rateOf(order, (line.originalCurrency || orderCurrencyOf(order)).toUpperCase());
+    if (amount == null || !rate) { complete = false; break; }
+    total += amount * rate;
+  }
+  return { cost: complete ? Math.round(total) : null, revenue: quoteVndAmount({ ...sheet, sentQuote: null }, "sourcing").vnd || null };
+}

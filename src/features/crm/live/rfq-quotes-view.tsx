@@ -168,7 +168,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
   const user = useSession();
   const { lane, canPick, setLane } = useCrmLane(fixedLane);
   const showShippingMethod = fixedLane === "vn";
-  const columnCount = 15 + crmContactColumns.length + Number(showShippingMethod);
+  const columnCount = 16 + crmContactColumns.length + Number(showShippingMethod);
   const canWrite = hasAnyRole(user, writeRoles);
   const canCreateQuote = allowsSaleAction(user, lane, "quote.create", canWrite);
   const canContent = (row: RfqQuoteRecord) => allowsSaleAction(user, lane, "quote.edit", canWrite && canHandleCrm(user, row), row);
@@ -501,6 +501,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
               <th className="whitespace-nowrap px-3 py-2 font-medium">Loại khách</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hàng hóa</th>
               {showShippingMethod && <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">Phương thức vận chuyển</th>}
+              <th className="whitespace-nowrap px-3 py-2 font-medium">Ghi chú Sourcing</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Ngành hàng</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Bàn</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Trạng thái</th>
@@ -542,6 +543,7 @@ export function RfqQuotesView({ lane: fixedLane }: { lane?: CrmLane }) {
                   {row.shippingMode === "AIR" ? "Đường bay" : row.shippingMode === "SEA" || row.logisticsClass
                     ? `Đường biển ${row.logisticsClass ?? ""}`.trim() : "—"}
                 </td>}
+                <td className="min-w-48 max-w-80 whitespace-pre-wrap break-words px-3 py-3">{row.sourcingNote || "—"}</td>
                 <td className="max-w-56 truncate px-3 py-3" title={labelOf(industryCategoryOptions, row.industry)}>{labelOf(industryCategoryOptions, row.industry)}</td>
                 <td className="px-3 py-3">{isCombinedSourcing(row) ? "Sourcing" : deskLabels[row.desk]}</td>
                 <td className="px-3 py-3">

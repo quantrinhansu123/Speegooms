@@ -3,7 +3,7 @@
 import type { PageInfo } from "@speego/shared";
 import { ServerPagination, useServerPagination } from "@/components/shared/server-pagination";
 
-import { quoteMarkupPercent, canViewQuoteOriginalPrice, logisticsQuoteFinancials, isCombinedSourcing } from "@speego/shared";
+import { quoteMarkupPercent, canViewQuoteOriginalPrice, logisticsQuoteFinancials, sourcingQuoteFinancials, isCombinedSourcing } from "@speego/shared";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileText, Pencil, Trash2 } from "lucide-react";
@@ -227,7 +227,15 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
     setOutput({ action, row: source });
   };
   const showFinancials = desk === "logistics" && canViewQuoteOriginalPrice(user.role);
-  const columnCount = 14 + crmContactColumns.length + (canViewAllLanes ? 1 : 0) + (showFinancials ? 4 : 0);
+  const showSourcingPrices = desk === "sourcing" && canViewQuoteOriginalPrice(user.role);
+  const columnCount = 15 + crmContactColumns.length + (canViewAllLanes ? 1 : 0) + (showFinancials ? 4 : 0) + (showSourcingPrices ? 3 : 0);
+
+  const saveSourcingNote = (row: DeskQuote, note: string) => {
+    if (note.trim() === (row.sourcingNote ?? "")) return;
+    void api(crmPath(`/api/crm/quotes/${row.id}/sourcing-note`, row.lane), { method: "PATCH", body: JSON.stringify({ note }) })
+      .then(loadQuotes)
+      .catch((err: unknown) => setError(err instanceof ApiError ? err.message : "Không lưu được ghi chú Sourcing"));
+  };
 
   return (
     <>
@@ -302,6 +310,8 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
               {desk === "logistics" && <th className="whitespace-nowrap px-3 py-2 font-medium">Tuyến</th>}
               <th className="whitespace-nowrap px-3 py-2 font-medium">Hàng hóa</th>
               {showFinancials && ["Giá gốc (VND)", "Doanh thu (VND)", "Lợi nhuận (VND)", "Markup (%)"].map(label => <th key={label} className="whitespace-nowrap px-3 py-2 font-medium text-right">{label}</th>)}
+              {showSourcingPrices && ["Giá gốc (VND)", "Giá báo khách (VND)", "Chênh lệch TB (%)"].map(label => <th key={label} className="whitespace-nowrap px-3 py-2 font-medium text-right">{label}</th>)}
+              <th className="whitespace-nowrap px-3 py-2 font-medium">Ghi chú Sourcing</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Mẫu báo giá</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Ghi chú VH</th>
               <th className="whitespace-nowrap px-3 py-2 font-medium">Trạng thái báo giá</th>
@@ -321,6 +331,8 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
             {visibleRows.map((row) => {
               const financials = showFinancials ? logisticsQuoteFinancials(row) : null;
               const markup = financials ? quoteMarkupPercent(financials.cost, financials.revenue) : null;
+              const prices = showSourcingPrices ? sourcingQuoteFinancials(row) : null;
+              const spread = prices ? quoteMarkupPercent(prices.cost, prices.revenue) : null;
               const items: { key: string; label: string; onClick: () => void; icon?: React.ReactNode }[] = [
                 { key: "quote", label: "Báo giá", icon: <FileText />, onClick: () => { setQuoteError(undefined); setEditing(row); } },
                 { key: "pdf", label: "Tải PDF", icon: <Download />, onClick: () => askOutput("pdf", row) },
@@ -348,6 +360,13 @@ export function QuoteDeskView({ desk, report = false }: { desk: QuoteDesk; repor
                   <td className="max-w-48 truncate px-3 py-3" title={row.goods ?? undefined}>{row.goods || "—"}</td>
                   {showFinancials && Object.entries(financials!).map(([key, value]) => <td key={key} className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{value == null ? "Chưa đủ dữ liệu" : formatMoneyGrouped(value)}</td>)}
                   {showFinancials && <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{markup == null ? "—" : formatMoneyGrouped(markup, 2) + "%"}</td>}
+                  {prices && [prices.cost, prices.revenue].map((value, index) => <td key={index} className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{value == null ? "Chưa đủ dữ liệu" : formatMoneyGrouped(value)}</td>)}
+                  {prices && <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{spread == null ? "—" : formatMoneyGrouped(spread, 2) + "%"}</td>}
+                  <td className="min-w-56 max-w-80 whitespace-pre-wrap break-words px-3 py-3">
+                    {desk === "sourcing" && canOps
+                      ? <Textarea key={row.sourcingNote ?? ""} rows={2} maxLength={2000} aria-label={`Ghi chú Sourcing ${row.code}`} placeholder="Ghi chú cho Sale, Logistics" defaultValue={row.sourcingNote ?? ""} onBlur={(event) => saveSourcingNote(row, event.target.value)} />
+                      : row.sourcingNote || "—"}
+                  </td>
                   <td className="px-3 py-3">{row.templateName || "—"}</td>
                   <td className="max-w-56 truncate px-3 py-3" title={row.opsNote ?? undefined}>{row.opsNote || "—"}</td>
                   <td className="px-3 py-3"><QuoteStatusBadge value={row.quoteStatus} /></td>
