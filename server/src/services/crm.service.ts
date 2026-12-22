@@ -4,6 +4,7 @@ import { contractQuoteMessage, contractQuoteProblems, createDirectContractSchema
 import {
   canAccessQuoteDesk,
   canEditQuoteDesk,
+  type QuoteOrder,
   canViewCustomerKind,
   canViewQuote,
   visibleCustomerKinds,
@@ -253,6 +254,10 @@ export class CrmService {
     if (!row) throw new AppError(404, "NOT_FOUND", "Không tìm thấy khách hàng tiềm năng");
     if (actor && input.handlerId) await this.notifications?.notifyCrmHandover(actor, lane, row.id, row.fullName ?? row.leadCode, input.handlerId).catch(() => undefined);
     return row;
+  }
+
+  async savePotentialOrder(lane: CrmLane, id: string, order: QuoteOrder): Promise<void> {
+    if (!await this.ready().savePotentialOrder(lane, id, order)) throw new AppError(404, "NOT_FOUND", "Không tìm thấy khách hàng tiềm năng");
   }
 
   async deletePotential(lane: CrmLane, id: string): Promise<void> {

@@ -1377,6 +1377,7 @@ function toPotential(row: PotentialRow): PotentialRecord {
     handlerId: row.handler_id, handlerName: row.handler_name, saleOwnerId: row.sale_owner_id,
     messId: row.mess_id,
     messCode: row.mess_code,
+    order: messageOrder(row.order_info),
     fullName: row.full_name,
     companyName: row.company_name,
     phone: row.phone,
@@ -1910,6 +1911,18 @@ export class PostgresCrmRepository implements CrmRepository {
       if (row) row[desk === "sourcing" ? "sourcingQuoteStatus" : "logisticsQuoteStatus"] = status;
     }
     return potentials;
+  }
+
+  /** Khách chưa có báo giá giữ đơn hàng trên mess; lúc tạo báo giá requestQuote đưa sang phiếu. */
+  async savePotentialOrder(lane: CrmLane, id: string, order: QuoteOrder): Promise<boolean> {
+    const { message, potential } = quoteTables[lane];
+    const updated = await this.query(
+      `update ${message} m set thong_tin_don_hang = $2::jsonb from ${potential} l
+       where l.ma_tin_nhan = m.id and l.id = $1::uuid and l.xoa_luc is null
+         and ($3::text is null or coalesce(l.nguoi_xu_ly_id, l.nguoi_tao_id) = $3)`,
+      [id, JSON.stringify(order), saleOwnerId(lane)],
+    );
+    return (updated.rowCount ?? 0) > 0;
   }
 
   async updatePotential(lane: CrmLane, id: string, input: UpdatePotentialInput): Promise<PotentialRecord | null> {

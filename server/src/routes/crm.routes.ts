@@ -1,7 +1,7 @@
 import { exchangeRate } from "../services/exchange-rate.service";
 import express, { Router } from "express";
 import { z } from "zod";
-import { accountingContractSchema, convertMessageSchema, createContractSchema, createDirectContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, repeatQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updateMessageProcessingSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema, updateSourcingNoteSchema } from "@speego/shared";
+import { accountingContractSchema, convertMessageSchema, createContractSchema, createDirectContractSchema, createMessageSchema, opsContractSchema, quoteTemplateSchema, reassignQuoteSchema, repeatQuoteSchema, saleContractPaymentSchema, updateMessageSchema, updateMessageProcessingSchema, updatePotentialSchema, updateQuoteOutcomeSchema, updateQuoteSchema, updateSourcingNoteSchema, quoteOrderSchema } from "@speego/shared";
 import { asyncHandler } from "../lib/async-handler";
 import { requireAnyPermission, requirePermission } from "../middlewares/authorize";
 import { requireSalesPermission } from "../middlewares/sales-permissions";
@@ -40,6 +40,7 @@ export function crmRoutes(container: AppContainer) {
   router.post("/direct-potentials", requireSalesPermission("lead.create"), validate({ body: z.object({ message: createMessageSchema, conversion: convertMessageSchema }).strict() }), asyncHandler(crm.createDirectPotential));
   router.get("/potentials", requireSalesPermission("lead.view", "potential.read"), asyncHandler(crm.listPotentials));
   router.patch("/potentials/:id", requireSalesPermission("lead.edit", "potential.write"), validate({ body: updatePotentialSchema }), asyncHandler(crm.updatePotential));
+  router.put("/potentials/:id/order", requireSalesPermission("lead.edit", "potential.write"), validate({ body: z.object({ order: quoteOrderSchema }) }), asyncHandler(crm.savePotentialOrder));
   router.delete("/potentials/:id", requirePermission("potential.write"), asyncHandler(crm.deletePotential));
   router.get("/potentials/:id/tracking", requireAnyPermission(["quote.read", "quote.rfq"]), asyncHandler(crm.getQuoteTracking));
   router.get("/quote-potential-options", requireSalesPermission("quote.create"), asyncHandler(crm.quotePotentialOptions));

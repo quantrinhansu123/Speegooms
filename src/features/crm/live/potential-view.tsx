@@ -5,7 +5,7 @@ import { ServerPagination, useServerPagination } from "@/components/shared/serve
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText, Pencil, Trash2 } from "lucide-react";
-import { allowsSaleAction, canEditQuoteDesk, canHandleCrm, industryCategoryOptions, updatePotentialSchema, type CrmLane, type UpdatePotentialInput, type UpdateQuoteInput } from "@speego/shared";
+import { allowsSaleAction, canEditQuoteDesk, canHandleCrm, industryCategoryOptions, updatePotentialSchema, type CrmLane, type QuoteOrder, type UpdatePotentialInput, type UpdateQuoteInput } from "@speego/shared";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { PageHeader } from "@/components/shared/page-header";
@@ -27,7 +27,8 @@ import { crmPath, LaneSwitch, useCrmLane } from "./lane";
 import { SaleFilter } from "./sale-filter";
 import { CustomerKindTabs, dateRangeError, FilterSelect, ListSearchBar, searchParams, useAppliedSearch } from "./list-search-bar";
 import { RowMenu } from "./row-menu";
-import { QuoteEditor, quoteFieldsFromPotential } from "./quote-editor";
+import { MessOrderDialog, QuoteEditor, quoteFieldsFromPotential } from "./quote-editor";
+import { withShippingMetrics } from "./mess-form";
 import { QuoteTracking } from "./quote-tracking";
 import { missingQuoteFields } from "./potential-quote-validation";
 import { PhoneInput } from "./phone-input";
@@ -155,6 +156,7 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
   const [removing, setRemoving] = useState<PotentialRecord | null>(null);
   const [notice, setNotice] = useState<string>();
   const [orderQuote, setOrderQuote] = useState<QuoteRecord | null>(null);
+  const [ordering, setOrdering] = useState<PotentialRecord | null>(null);
   const [orderDesk, setOrderDesk] = useState<"sourcing" | "logistics">("logistics");
   const [orderPending, setOrderPending] = useState(false);
   const [orderError, setOrderError] = useState<string>();
@@ -276,6 +278,32 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
         load();
       })
       .catch((err: unknown) => setError(err instanceof ApiError ? err.message : "Không mở được báo giá"));
+  };
+
+  /** Chưa có báo giá: nhập đơn ngay trên khách, không gửi gì cho bàn báo giá. Đã có (hoặc FCL, khách không có mess): mở phiếu. */
+  const editOrder = (row: PotentialRecord) => {
+    if (!row.customerKind) {
+      open(row);
+      setFormError("Chọn loại khách trước khi nhập đơn hàng");
+      return;
+    }
+    const quoted = row.sourcingQuoteStatus || row.logisticsQuoteStatus;
+    if (quoted || !row.messId || row.logisticsClass === "FCL") openOrderQuote(row);
+    else setOrdering(row);
+  };
+
+  const saveLeadOrder = (row: PotentialRecord, order: QuoteOrder) => {
+    setOrdering(null);
+    setError(undefined);
+    void api(crmPath(`/api/crm/potentials/${row.id}/order`, lane), {
+      method: "PUT",
+      body: JSON.stringify({ order: row.shippingMode ? withShippingMetrics(order, row.shippingMode) : order }),
+    })
+      .then(() => {
+        setNotice("Đã lưu thông tin đơn hàng. Bấm Báo giá khi cần gửi yêu cầu.");
+        load();
+      })
+      .catch((err: unknown) => setError(err instanceof ApiError ? err.message : "Không lưu được thông tin đơn hàng"));
   };
 
   const requestQuote = (row: PotentialRecord) => {
@@ -462,6 +490,7 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
                     label={`Thao tác ${row.leadCode}`}
                     items={[
                       ...(canRequestQuote(row) ? [{ key: "quote", label: "Báo giá", icon: <FileText />, onClick: () => requestQuote(row) }] : []),
+                      ...(canEditLead(row) && canRequestQuote(row) ? [{ key: "order", label: "Thông tin đơn hàng", icon: <FileText />, onClick: () => editOrder(row) }] : []),
                       canEditLead(row) ? { key: "edit", label: "Sửa", icon: <Pencil />, onClick: () => open(row) }
                         : { key: "view", label: "Xem và lịch sử xử lý", icon: <FileText />, onClick: () => open(row) },
                       ...(canWrite && canHandleCrm(user, row) ? [{ key: "delete", label: "Xóa", icon: <Trash2 />, destructive: true, onClick: () => setRemoving(row) }] : []),
@@ -617,6 +646,15 @@ export function PotentialView({ lane: fixedLane }: { lane?: CrmLane }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {ordering && (
+        <MessOrderDialog
+          demand={ordering.customerKind === "SOURCING" ? "SOURCING" : "SHIPPING"}
+          order={ordering.order ?? null}
+          onClose={() => setOrdering(null)}
+          onSave={(order) => saveLeadOrder(ordering, order)}
+        />
+      )}
 
       {orderQuote && (
         <QuoteEditor

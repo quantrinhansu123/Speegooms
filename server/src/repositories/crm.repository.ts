@@ -67,6 +67,8 @@ export interface PotentialRecord extends CrmHandler {
   saleOwnerId?: string | null;
   id: string;
   leadCode: string;
+  /** Đơn hàng Sale nhập cho khách chưa có báo giá. */
+  order?: QuoteOrder | null;
   messId: string | null;
   messCode: string | null;
   fullName: string | null;
@@ -332,6 +334,7 @@ export interface CrmRepository {
   convertMessage(lane: CrmLane, id: string, input: ConvertMessageInput): Promise<{ message: MessageRecord; potential: PotentialRecord } | "missing" | "lost">;
   listPotentials(lane: CrmLane, search: PotentialListSearch): Promise<PotentialRecord[]>;
   updatePotential(lane: CrmLane, id: string, input: UpdatePotentialInput): Promise<PotentialRecord | null>;
+  savePotentialOrder(lane: CrmLane, id: string, order: QuoteOrder): Promise<boolean>;
   deletePotential(lane: CrmLane, id: string): Promise<boolean>;
   listQuotes(
     lane: CrmLane,

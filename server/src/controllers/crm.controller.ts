@@ -166,6 +166,11 @@ export class CrmController {
     res.status(200).json({ potential: await this.crm.updatePotential(laneOf(req), one(req.params.id), req.body, actorOf(req)) });
   };
 
+  savePotentialOrder = async (req: Request, res: Response) => {
+    await this.crm.savePotentialOrder(laneOf(req), one(req.params.id), req.body.order);
+    res.status(204).end();
+  };
+
   getQuoteTracking = async (req: Request, res: Response) => {
     res.status(200).json(await this.crm.getQuoteTracking(laneOf(req), one(req.params.id), roleOf(req)));
   };

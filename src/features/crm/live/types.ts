@@ -35,6 +35,8 @@ export interface PotentialRecord extends CrmHandler {
   saleOwnerId?: string | null;
   id: string;
   leadCode: string;
+  /** Đơn hàng Sale nhập cho khách chưa có báo giá. */
+  order?: QuoteOrder | null;
   messId: string | null;
   messCode: string | null;
   fullName: string | null;
