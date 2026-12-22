@@ -9,6 +9,8 @@ export function marketingRoutes(c: AppContainer) {
   r.get("/mkt-report/members", asyncHandler(c.marketingController.mktReportMembers));
   r.get("/mkt-report/suggestions", asyncHandler(c.marketingController.mktReportSuggestions));
   r.post("/mkt-report", asyncHandler(c.marketingController.createMktReport));
+  r.put("/mkt-report/:id", asyncHandler(c.marketingController.updateMktReport));
+  r.delete("/mkt-report/:id", asyncHandler(c.marketingController.deleteMktReport));
   r.get("/settings", asyncHandler(c.marketingController.settings));
   r.put("/settings", asyncHandler(c.marketingController.saveSettings));
   r.get("/tasks/:id", asyncHandler(c.marketingController.task));

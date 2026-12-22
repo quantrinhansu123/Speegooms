@@ -48,18 +48,19 @@ export class MarketingController {
   mktReport = async (req: Request, res: Response) => {
     this.actor(req);
     const result = await queryPage(this.db(),
-      `select r.id::text, coalesce(u.ho_ten, r.mkt) as mkt, r.team, r.dich_vu, r.san_pham,
+      `select r.id::text, to_char(r.ngay_bao_cao, 'YYYY-MM-DD') as ngay_bao_cao, r.mkt as mkt_id, coalesce(u.ho_ten, r.mkt) as mkt, r.team, r.dich_vu, r.san_pham,
               r.thi_truong, r.cpqc::text, r.so_mess, round(r.cpqc / nullif(r.so_mess, 0), 2)::text as gia_mess
        from app.bao_cao_mkt r
        left join public.nguoi_dung u on u.ma_nguoi_dung = r.mkt`,
-      [], readPagination(req), { orderBy: "mkt, team, san_pham, thi_truong, id" });
+      [], readPagination(req), { orderBy: "ngay_bao_cao desc nulls last, mkt, team, san_pham, thi_truong, id" });
     res.json(result);
   };
 
-  createMktReport = async (req: Request, res: Response) => {
-    this.actor(req, true);
+  /** Kiểm tra dữ liệu báo cáo MKT, dùng chung cho thêm và sửa. */
+  private mktReportValues(body: unknown) {
     const text = z.string().trim().min(1).max(200);
     const parsed = z.object({
+      ngay_bao_cao: z.iso.date(),
       mkt: text,
       team: text,
       dich_vu: z.enum(mktServiceOptions),
@@ -67,20 +68,47 @@ export class MarketingController {
       thi_truong: text,
       cpqc: z.string().regex(/^\d{1,16}(?:\.\d{1,2})?$/),
       so_mess: z.number().int().min(0).max(2147483647),
-    }).safeParse(req.body);
+    }).safeParse(body);
     if (!parsed.success) throw new AppError(400, "INVALID", "Dữ liệu báo cáo MKT không hợp lệ");
+    const { mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess, ngay_bao_cao } = parsed.data;
+    return [mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess, this.mktRoles, ngay_bao_cao];
+  }
 
-    const { mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess } = parsed.data;
+  createMktReport = async (req: Request, res: Response) => {
+    this.actor(req, true);
     const result = await this.db().query<{ id: string }>(
-      `insert into app.bao_cao_mkt (mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess)
-       select ma_nguoi_dung, $2, $3, $4, $5, $6, $7
+      `insert into app.bao_cao_mkt (mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess, ngay_bao_cao)
+       select ma_nguoi_dung, $2, $3, $4, $5, $6, $7, $9::date
        from public.nguoi_dung
        where ma_nguoi_dung = $1 and (vai_tro = any($8::text[]) or vai_tro_phu && $8::text[])
        returning id`,
-      [mkt, team, dich_vu, san_pham, thi_truong, cpqc, so_mess, this.mktRoles],
+      this.mktReportValues(req.body),
     );
     if (!result.rows[0]) throw new AppError(400, "INVALID", "Nhân sự Marketing đã chọn không hợp lệ");
     res.status(201).json(result.rows[0]);
+  };
+
+  updateMktReport = async (req: Request, res: Response) => {
+    this.actor(req, true);
+    const id = z.uuid().safeParse(req.params.id);
+    if (!id.success) throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo cáo MKT");
+    const result = await this.db().query(
+      `update app.bao_cao_mkt r set mkt = u.ma_nguoi_dung, team = $2, dich_vu = $3, san_pham = $4,
+         thi_truong = $5, cpqc = $6, so_mess = $7, ngay_bao_cao = $9::date
+       from public.nguoi_dung u
+       where r.id = $10::uuid and u.ma_nguoi_dung = $1 and (u.vai_tro = any($8::text[]) or u.vai_tro_phu && $8::text[])`,
+      [...this.mktReportValues(req.body), id.data],
+    );
+    if (!result.rowCount) throw new AppError(400, "INVALID", "Không tìm thấy báo cáo hoặc nhân sự Marketing không hợp lệ");
+    res.status(204).end();
+  };
+
+  deleteMktReport = async (req: Request, res: Response) => {
+    this.actor(req, true);
+    const id = z.uuid().safeParse(req.params.id);
+    const result = id.success ? await this.db().query(`delete from app.bao_cao_mkt where id = $1::uuid`, [id.data]) : null;
+    if (!result?.rowCount) throw new AppError(404, "NOT_FOUND", "Không tìm thấy báo cáo MKT");
+    res.status(204).end();
   };
 
   list = async (req: Request, res: Response) => {
