@@ -85,7 +85,7 @@ export const leadCreateBrandOptions = [
   ["OTHER", "Khác", "bg-[#f1f5f9] text-[#475569]"],
 ] as const;
 
-/** Nguồn của Mess (không gồm các kênh của khách tiềm năng mới). */
+/** Nguồn của Mess. */
 export const messBrandOptions = [
   ["SPEEGO_NAIL", "SPEEGO NAIL", "bg-[#fde2e4] text-[#9f1239]"],
   ["SPEEGO_US", "SPEEGO US", "bg-[#fef3c7] text-[#92400e]"],
@@ -96,11 +96,13 @@ export const messBrandOptions = [
   ["SPEEGO_RETAIL", "SPEEGO RETAIL", "bg-[#dcfce7] text-[#166534]"],
   ["SOURCING", "SOURCING", "bg-[#e0f2fe] text-[#075985]"],
   ["LOGISTICS", "LOGISTICS", "bg-[#ffe4e6] text-[#be123c]"],
+  ["FANPAGE_ORGANIC", "Fanpage Organic", "bg-[#e0e7ff] text-[#3730a3]"],
+  ["FACEBOOK_GROUP", "Facebook Group", "bg-[#cffafe] text-[#155e75]"],
   ["SELF_SOURCED", "Tự tìm", "bg-[#f1f5f9] text-[#334155]"],
 ] as const;
 
 /** Mọi nguồn để hiển thị nhãn và sửa khách tiềm năng. */
-export const brandOptions = [...messBrandOptions, ...leadCreateBrandOptions.filter(([value]) => value !== "SELF_SOURCED")] as const;
+export const brandOptions = [...messBrandOptions, ...leadCreateBrandOptions.filter(([value]) => !messBrandOptions.some(([mess]) => mess === value))] as const;
 
 export const demandOptions = [
   ["SHIPPING", "Vận chuyển"],
