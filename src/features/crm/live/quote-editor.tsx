@@ -2134,10 +2134,10 @@ export function QuoteEditor({
   const globalRates = useGlobalRates();
   useEffect(() => {
     if (mode === "none" || Object.keys(globalRates).length === 0) return;
-    const filled = fillQuoteRates(orders, notesRef.current, globalRates);
+    const filled = fillQuoteRates(orders, notesRef.current, globalRates, quote.quoteStatus === "CHUA_CO_BAO_GIA_LAI");
     if (filled.orders !== orders) setOrders(filled.orders);
     if (filled.notes !== notesRef.current) commitNotes(filled.notes);
-  }, [mode, orders, notes, globalRates, commitNotes]);
+  }, [mode, orders, notes, globalRates, commitNotes, quote.quoteStatus]);
   const [bank, setBank] = useState<QuoteBank>(quote.bank);
   const [formError, setFormError] = useState<string>();
   const [draft, setDraft] = useState<{ mode: "create" | "edit" | "view"; order: QuoteOrder } | null>(null);

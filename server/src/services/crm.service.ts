@@ -79,7 +79,9 @@ export class CrmService {
 
   /** Tỷ giá trên báo giá lấy theo tỷ giá chung của Admin, không nhận số nhân viên nhập tay. */
   private async globalRated<T extends Pick<UpdateQuoteInput, "orders" | "notes">>(input: T, current: QuoteRecord): Promise<T> {
-    return this.rates ? normalizeQuoteRates(input, current, await this.rates.map()) : input;
+    // Sale yêu cầu báo giá lại: không giữ tỷ giá của lần trước, lấy tỷ giá chung hiện hành.
+    const stored = current.quoteStatus === "CHUA_CO_BAO_GIA_LAI" ? { orders: [], notes: {} as QuoteRecord["notes"] } : current;
+    return this.rates ? normalizeQuoteRates(input, stored, await this.rates.map()) : input;
   }
 
   /**
