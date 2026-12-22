@@ -53,6 +53,10 @@ export type SalesPerformanceReport = {
   headcounts: Record<SalesReportDepartment, number>;
   definitions: KpiDefinition[];
   rows: { id: string; current: SalesMetrics; previous: SalesMetrics }[];
+  /** Khách bàn giao đếm cho nhiều người: số khách theo từng nhóm người, để dòng tổng chỉ đếm mỗi khách một lần. */
+  shared?: { ids: string[]; isCurrent: boolean; potentials: number }[];
+  /** Người ngoài phòng Sale (vd. Marketing) đã bàn giao khách: chỉ để theo dõi, không cộng vào tổng phòng. */
+  outsideGivers?: { id: string; name: string; current: number; previous: number }[];
   /** Mục tiêu giao riêng từng người trong kỳ đang xem: userId → mã chỉ tiêu → số. */
   targets?: Record<string, Record<string, number>>;
 };

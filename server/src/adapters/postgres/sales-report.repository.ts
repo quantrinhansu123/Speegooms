@@ -68,7 +68,41 @@ export class PostgresSalesReportRepository {
     const headcounts = Object.fromEntries(salesReportDepartments.map((department) => [
       department, departments.includes(department) ? staff.filter((member) => member.department === department).length : 0,
     ])) as Record<SalesReportMember["department"], number>;
-    return { members, headcounts, rows: [...totals.values()] };
+    const shared = groups.flatMap(([, , rows]) => rows);
+    const outsideGivers = ownOnly ? [] : await this.outsideGivers(lanes, previous.start, current.start, current.end);
+    return { members, headcounts, rows: [...totals.values()], shared, outsideGivers };
+  }
+
+  /** Người không thuộc phòng Sale (trừ admin) đã tạo/bàn giao khách tiềm năng cho người khác trong kỳ. */
+  private async outsideGivers(lanes: CrmLane[], from: string, split: string, to: string) {
+    const people = new Map<string, { id: string; name: string; current: number; previous: number }>();
+    for (const lane of lanes) {
+      const { potential } = crmTables[lane];
+      const { rows } = await this.pool.query<{ id: string; name: string; isCurrent: boolean; count: number }>(
+        `select u.ma_nguoi_dung as id, u.ho_ten as name,
+           l.tao_luc >= ($3::date::timestamp at time zone 'Asia/Ho_Chi_Minh') as "isCurrent", count(distinct l.id)::int as count
+         from ${potential} l
+         cross join lateral (
+           select l.nguoi_tao_id as id
+           union
+           select h.nguoi_cu_id from crm.lich_su_xu_ly h
+           where h.tuyen = $5 and h.khach_id = l.id and h.loai = 'potential' and h.hanh_dong = 'handover'
+         ) giver
+         join public.nguoi_dung u on u.ma_nguoi_dung = giver.id
+         where l.xoa_luc is null and l.tiem_nang is not null and u.vai_tro <> all($1::text[]) and u.vai_tro <> 'admin'
+           and giver.id is distinct from ${leadOwnerSql("l")}
+           and l.tao_luc >= ($2::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
+           and l.tao_luc < ($4::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
+         group by 1, 2, 3`,
+        [allTeamRoles, from, split, to, lane],
+      );
+      for (const row of rows) {
+        const person = people.get(row.id) ?? { id: row.id, name: row.name, current: 0, previous: 0 };
+        person[row.isCurrent ? "current" : "previous"] += row.count;
+        people.set(row.id, person);
+      }
+    }
+    return [...people.values()].sort((a, b) => a.name.localeCompare(b.name, "vi"));
   }
 
   private async processing(lane: CrmLane, members: SalesReportMember[]) {
@@ -86,6 +120,26 @@ export class PostgresSalesReportRepository {
     const { message, potential, sourcing, logistics } = tables;
     const values = [teamRoles[lane], members.map(({ id }) => id), from, split, to, lane];
     const messJoin = `left join ${potential} l on l.ma_tin_nhan = m.id and l.xoa_luc is null`;
+    const leadCohort = `lead_owners as (
+        select l.id as lead_id, ${owner(leadOwnerSql("l"), "m.nhan_vien_ban")} as id,
+          l.tao_luc >= ($4::date::timestamp at time zone 'Asia/Ho_Chi_Minh') as current_period
+        from ${potential} l left join ${message} m on m.id = l.ma_tin_nhan
+        where l.xoa_luc is null and l.tiem_nang is not null
+          and l.tao_luc >= ($3::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
+          and l.tao_luc < ($5::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
+      ), lead_cohort as (
+        select lead_id, id, current_period, true as is_owner from lead_owners
+        union all
+        -- Khách đã bàn giao cũng đếm vào số tiềm năng của người bàn giao đi.
+        select o.lead_id, giver.id, o.current_period, false from lead_owners o
+        cross join lateral (
+          select nguoi_tao_id as id from ${potential} where id = o.lead_id
+          union
+          select h.nguoi_cu_id from crm.lich_su_xu_ly h
+          where h.tuyen = $6 and h.khach_id = o.lead_id and h.loai = 'potential' and h.hanh_dong = 'handover'
+        ) giver
+        where giver.id is distinct from o.id
+      )`;
     const results = await Promise.all([
       this.pool.query<Omit<SalesMetrics, "revenue" | "missingRates"> & { id: string; isCurrent: boolean }>(`${ownerTable},
       self_sourced as (
@@ -98,15 +152,8 @@ export class PostgresSalesReportRepository {
         from ${potential} l where l.ma_tin_nhan is null and l.xoa_luc is null and l.thuong_hieu = 'SELF_SOURCED'
           and l.tao_luc >= ($3::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
           and l.tao_luc < ($5::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
-      ), lead_cohort as (
-        select l.id as lead_id, ${owner(leadOwnerSql("l"), "m.nhan_vien_ban")} as id,
-          l.tao_luc >= ($4::date::timestamp at time zone 'Asia/Ho_Chi_Minh') as current_period
-        from ${potential} l left join ${message} m on m.id = l.ma_tin_nhan
-        where l.xoa_luc is null and l.tiem_nang is not null
-          and l.tao_luc >= ($3::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
-          and l.tao_luc < ($5::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
-      ), lead_results as (
-        select l.id, current_period,
+      ), ${leadCohort}, lead_results as (
+        select l.id, current_period, is_owner,
           bool_or(q.sent or h.id is not null) as quoted, bool_or(h.id is not null) as closed
         from lead_cohort l
         cross join lateral (select case when current_period then $5::date else $4::date end as end_date) p
@@ -121,10 +168,10 @@ export class PostgresSalesReportRepository {
         ) q on true
         left join crm.hop_dong h on h.ma_bao_gia = q.id and h.tuyen = $6 and h.ngay_ky < p.end_date
         where l.id = any($2::text[])
-        group by l.lead_id, l.id, current_period
+        group by l.lead_id, l.id, current_period, is_owner
       ), activity as (
         select id, current_period, true as self_sourced, false as quoted, false as closed from self_sourced where id = any($2::text[])
-        union all select id, current_period, false, quoted, closed from lead_results
+        union all select id, current_period, false, quoted and is_owner, closed and is_owner from lead_results
       )
       select id, current_period as "isCurrent", count(*) filter (where self_sourced)::int as "selfSourced",
         count(*) filter (where not self_sourced)::int as potentials,
@@ -136,7 +183,12 @@ export class PostgresSalesReportRepository {
           h.gia_tri_san_pham as product_value, h.chi_phi_van_chuyen as shipping_cost, h.khoan_tien as amounts_body
         from crm.hop_dong h where h.tuyen = $6 and h.ngay_ky >= $3::date and h.ngay_ky < $5::date
       ) select * from contracts where id = any($2::text[])`, values),
+      this.pool.query<{ ids: string[]; isCurrent: boolean; potentials: number }>(`${ownerTable}, ${leadCohort}
+      select ids, current_period as "isCurrent", count(*)::int as potentials from (
+        select lead_id, current_period, array_agg(distinct id order by id) as ids
+        from lead_cohort where id = any($2::text[]) group by lead_id, current_period
+      ) people where cardinality(ids) > 1 group by ids, current_period`, values),
     ]);
-    return [results[0].rows, results[1].rows] as const;
+    return [results[0].rows, results[1].rows, results[2].rows] as const;
   }
 }

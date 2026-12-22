@@ -28,10 +28,14 @@ export function performanceRows(report: SalesPerformanceReport, members: SalesRe
   const rows = report.rows.filter(({ id }) => selected.has(id));
   const totals = (key: "current" | "previous") => {
     const sum = (metric: keyof SalesMetrics) => rows.reduce((total, row) => total + row[key][metric], 0);
+    // Khách bàn giao giữa hai người cùng được chọn chỉ đếm một lần trong tổng.
+    const duplicated = (report.shared ?? []).filter((group) => group.isCurrent === (key === "current"))
+      .reduce((total, group) => total + Math.max(group.ids.filter((id) => selected.has(id)).length - 1, 0) * group.potentials, 0);
+    const potentials = sum("potentials") - duplicated;
     return {
       selfSourced: sum("selfSourced"),
-      potentials: sum("potentials"),
-      quoteRate: percentOf(sum("quoted"), sum("potentials")),
+      potentials,
+      quoteRate: percentOf(sum("quoted"), potentials),
       closeRate: percentOf(sum("closed"), sum("quoted")),
       revenue: sum("missingRates") > 0 ? null : sum("revenue"),
       missingRates: sum("missingRates"),

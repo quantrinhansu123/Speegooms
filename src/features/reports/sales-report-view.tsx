@@ -161,6 +161,13 @@ function PersonComparisonTable({ report, members, view, date }: { report: SalesP
           ))}</TableBody>
         </Table>
       </div>
+      <p className="text-xs text-muted-foreground">Khách đã bàn giao được đếm cho cả người giao và người nhận; dòng tổng chỉ đếm một lần.</p>
+      {!!report.outsideGivers?.length && (
+        <p className="text-sm">
+          <strong>Khách tiềm năng do người ngoài phòng Sale bàn giao</strong> (không cộng vào tổng phòng):{" "}
+          {report.outsideGivers.map((person) => `${person.name}: ${person.current} (kỳ trước ${person.previous})`).join(" · ")}
+        </p>
+      )}
     </div>
   );
 }

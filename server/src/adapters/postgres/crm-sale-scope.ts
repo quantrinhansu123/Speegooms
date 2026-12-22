@@ -70,6 +70,22 @@ export function contractSaleScope(lane: CrmLane, values: unknown[], alias = "h")
   return saleScope(lane, values, (owner) => `${contractOwnerSql(crmTables[lane], alias)} = ${owner}`);
 }
 
+/** Người đang xử lý và những người đã bàn giao khách đi (người tạo, người xử lý trước) đều thấy khách tiềm năng. */
+function leadViewerSql(lane: CrmLane, alias: string, person: string): string {
+  return `(${leadOwnerSql(alias)} = ${person} or ${alias}.nguoi_tao_id = ${person} or exists (select 1 from crm.lich_su_xu_ly handover
+    where handover.tuyen = '${lane}' and handover.khach_id = ${alias}.id and handover.loai = 'potential'
+      and handover.hanh_dong = 'handover' and handover.nguoi_cu_id = ${person}))`;
+}
+
+/** Chỉ dùng cho danh sách/lịch sử khách tiềm năng. Quyền sửa vẫn theo leadSaleScope: người đã bàn giao chỉ xem. */
+export function potentialViewScope(lane: CrmLane, values: unknown[], alias = "l"): string {
+  return saleScope(lane, values, (viewer) => leadViewerSql(lane, alias, viewer));
+}
+
+export function pickedPotentialLead(lane: CrmLane, values: unknown[], saleId: string | undefined, alias = "l"): string {
+  return saleId ? ` and ${leadViewerSql(lane, alias, `$${values.push(saleId)}`)}` : "";
+}
+
 /** Lọc theo nhân viên Sale do Trưởng phòng/Admin chọn (thu hẹp thêm, không mở rộng quyền xem). */
 export function pickedSaleLead(values: unknown[], saleId: string | undefined, alias = "l"): string {
   return saleId ? ` and ${leadOwnerSql(alias)} = $${values.push(saleId)}` : "";

@@ -67,7 +67,7 @@ import { CONTRACT_DATA_LAKE_DATE_SQL, contractSearch, messageSearch, potentialSe
 import { dataLakeSource, dataLakeTimestamp } from "../../lib/datalake-date";
 import { sql, trustedSql } from "../../search/sql-expression";
 import { crmActor } from "../../lib/crm-actor";
-import { contractOwnerSql, contractSaleScope, crmTables as quoteTables, leadOwnerSql, leadSaleScope, pickedSaleContract, pickedSaleLead, quoteSaleScope, saleOwnerId } from "./crm-sale-scope";
+import { contractOwnerSql, contractSaleScope, crmTables as quoteTables, leadOwnerSql, leadSaleScope, pickedPotentialLead, pickedSaleContract, pickedSaleLead, potentialViewScope, quoteSaleScope, saleOwnerId } from "./crm-sale-scope";
 import { preserveQuotePrices } from "../../services/quote-edit-policy";
 import type {
   ContractRecord,
@@ -1477,7 +1477,7 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async pagePotentials(lane: CrmLane, search: PotentialListSearch, page: PageRequest): Promise<ListPage<PotentialRecord>> {
     const compiled = potentialSearch(search).build();
-    const ownership = leadSaleScope(lane, compiled.values) + pickedSaleLead(compiled.values, search.saleId);
+    const ownership = potentialViewScope(lane, compiled.values) + pickedPotentialLead(lane, compiled.values, search.saleId);
     const result = await queryPage<PotentialRow>({ query: this.query.bind(this) },
       `${potentialSelect(lane)} ${compiled.sql}${ownership}`, compiled.values, page, { orderBy: "created_at desc, id desc" });
     return { ...result, rows: await this.withPotentialStatuses(lane, result.rows.map(toPotential)) };
@@ -1585,7 +1585,7 @@ export class PostgresCrmRepository implements CrmRepository {
   async potentialHistory(lane: CrmLane, id: string, allowedKinds: readonly string[] | null = null) {
     const filter = kindClause(allowedKinds, 3);
     const values = [lane, id, ...filter.values];
-    const ownership = leadSaleScope(lane, values);
+    const ownership = potentialViewScope(lane, values);
     return (await this.query<import("@speego/shared").CrmActivity>(`select id::text, ten_nguoi_thao_tac as "actorName", hanh_dong as action, loai as entity,
       ten_nguoi_cu as "previousHandlerName", ten_nguoi_moi as "handlerName", to_char(tao_luc at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"
       from crm.lich_su_xu_ly where tuyen = $1 and khach_id = $2::uuid
@@ -1865,7 +1865,7 @@ export class PostgresCrmRepository implements CrmRepository {
 
   async listPotentials(lane: CrmLane, search: PotentialListSearch): Promise<PotentialRecord[]> {
     const compiled = potentialSearch(search).build();
-    const ownership = leadSaleScope(lane, compiled.values) + pickedSaleLead(compiled.values, search.saleId);
+    const ownership = potentialViewScope(lane, compiled.values) + pickedPotentialLead(lane, compiled.values, search.saleId);
     const result = await this.query<PotentialRow>(
       `${potentialSelect(lane)} ${compiled.sql}${ownership} order by l.tao_luc desc limit 200`,
       compiled.values,
