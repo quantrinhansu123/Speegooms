@@ -164,10 +164,10 @@ export default function Page() {
       <DataTable rows={rows} loading={loading} getRowId={(row) => row.id} columns={tableColumns} />
       <ServerPagination paging={paging} loading={loading} />
       <Dialog open={open} onOpenChange={(next) => { if (!next && !submitting.current) setDialog(null); }}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-4xl">
           <DialogHeader><DialogTitle>{dialog?.mode === "view" ? "Xem báo cáo MKT" : dialog?.mode === "edit" ? "Sửa báo cáo MKT" : "Thêm báo cáo MKT"}</DialogTitle></DialogHeader>
           <form key={editing?.id ?? "new"} onSubmit={saveReport} className="space-y-4">
-            <fieldset disabled={readOnly} className="grid grid-cols-1 gap-4">
+            <fieldset disabled={readOnly} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Ngày báo cáo" htmlFor="mkt-report-ngay" required>
                 <Input id="mkt-report-ngay" name="ngay_bao_cao" type="date" required disabled={saving}
                   defaultValue={editing ? editing.ngay_bao_cao ?? "" : new Date().toLocaleDateString("en-CA")} />
