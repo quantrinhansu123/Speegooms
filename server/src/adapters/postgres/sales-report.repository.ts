@@ -1,5 +1,5 @@
 import {
-  contractVndSummary, salesReportDepartments, salesReportPeriods,
+  contractVndSummary, hasSalesTeamRole, salesReportDepartments, salesReportPeriods,
   type CrmLane, type PublicUser, type SalesMetrics, type SalesProcessingCounts,
   type SalesReportMember, type SalesReportQuery,
 } from "@speego/shared";
@@ -36,9 +36,13 @@ export class PostgresSalesReportRepository {
        from public.nguoi_dung where vai_tro = any($1::text[]) order by ho_ten, ma_nguoi_dung`,
       [allTeamRoles],
     )).rows;
-    const lanes: CrmLane[] = actor.role === "sale-vn" ? ["vn"]
+    // Trưởng phòng (kể cả gán qua vai trò kiêm nhiệm) xem số cả phòng mình; Sale thường chỉ xem số của mình.
+    const leadLanes = (["vn", "global"] as const).filter((lane) => hasSalesTeamRole(actor, lane));
+    const isSale = actor.role === "sale-vn" || actor.role === "sale-global";
+    const lanes: CrmLane[] = isSale && leadLanes.length ? leadLanes
+      : actor.role === "sale-vn" ? ["vn"]
       : actor.role === "sale-global" || actor.role === "sale-global-lead" ? ["global"] : ["vn", "global"];
-    const ownOnly = actor.role === "sale-vn" || actor.role === "sale-global";
+    const ownOnly = isSale && !leadLanes.length;
     const departments = lanes.map((lane) => departmentByLane[lane]);
     const members = staff.filter((member) => departments.includes(member.department) && (!ownOnly || member.id === actor.id));
 
