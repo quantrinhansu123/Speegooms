@@ -1792,6 +1792,10 @@ export class PostgresCrmRepository implements CrmRepository {
       if (!brand) throw new AppError(400, "VALIDATION_ERROR", "Chọn Nguồn trên mess trước khi chuyển");
       if (!message.brand) await client.query(`update ${messageTable} set thuong_hieu = $2::text::crm.lead_brand where id = $1::uuid`, [id, brand]);
 
+      if (input.order !== undefined) {
+        await client.query(`update ${messageTable} set thong_tin_don_hang = $2::jsonb where id = $1::uuid`, [id, input.order ? JSON.stringify(input.order) : null]);
+      }
+
       const existing = await client.query<PotentialRow>(
         `${potentialSelect(lane)} and l.ma_tin_nhan = $1::uuid`,
         [id],
@@ -2139,6 +2143,16 @@ export class PostgresCrmRepository implements CrmRepository {
        on conflict (ma_khach_hang_tiem_nang) do nothing`,
       [potentialId, source ? dataLakeTimestamp : null, source ? dataLakeSource : null],
     );
+    if (inserted.rowCount) {
+      // Phiếu mới nhận đơn hàng Sale đã nhập trên mess. Hàng biển FCL dùng form cước riêng, chỉ mang hàng bảo hiểm sang.
+      await this.query(
+        `update ${tables[desk]} q set chi_tiet_don_hang = jsonb_build_array(m.thong_tin_don_hang || '{"selected":true}'::jsonb)
+         from ${tables.potential} l join ${tables.message} m on m.id = l.ma_tin_nhan
+         where q.ma_khach_hang_tiem_nang = l.id and l.id = $1::uuid and jsonb_typeof(m.thong_tin_don_hang) = 'object'
+           and (l.phan_loai_logistics is distinct from 'FCL' or m.thong_tin_don_hang->>'insurance' = 'true')`,
+        [potentialId],
+      );
+    }
     // Khách Sourcing kết hợp: báo giá chỉ nằm ở bàn Sourcing. Phiếu Logistics tạo khi Sourcing chuyển sang.
     const quote = await this.findQuoteByPotential(lane, desk, potentialId);
     if (!quote) return "missing" as const;

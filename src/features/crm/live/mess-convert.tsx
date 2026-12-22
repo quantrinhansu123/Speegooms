@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { convertMessageSchema, orderHasContent, updateQuoteSchema, type CrmLane, type QuoteOrder, type UpdatePotentialInput, type UpdateQuoteInput } from "@speego/shared";
+import { convertMessageSchema, type CrmLane, type QuoteOrder } from "@speego/shared";
 import { Field, InlineAlert, NativeSelect } from "@/components/shared/form-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,8 +13,8 @@ import { orderLineCount, withShippingMetrics } from "./mess-form";
 import { orderSummary } from "./order-summary";
 import { PhoneInput } from "./phone-input";
 import { crmPath } from "./lane";
-import { MessOrderDialog, QuoteEditor, quoteFieldsFromPotential } from "./quote-editor";
-import { messBrandOptions as brandOptions, careChannelOptions, customerTypeOptions, type MessageRecord, type QuoteRecord } from "./types";
+import { MessOrderDialog } from "./quote-editor";
+import { messBrandOptions as brandOptions, careChannelOptions, customerTypeOptions, type MessageRecord } from "./types";
 import { zodFieldErrors } from "@/lib/zod-errors";
 import { useSession } from "@/features/auth/session-provider";
 import { CrmHandoverField } from "./crm-handover-field";
@@ -33,8 +33,8 @@ const convertFieldIds: Record<string, string> = {
 const detailsFrom = (row: MessageRecord): Details => ({ phone: row.phone ?? "", brand: row.brand ?? "", customerType: row.customerType ?? "", careChannel: "", productInterest: row.goods ?? "", quantityNote: orderSummary(row.order).quantityNote, address: row.address ?? "", saleNote: row.note ?? "", requirements: [row.goods, row.painPoint, row.note].filter(Boolean).join("\n\n"), shipToAddress: "", reason: "" });
 
 /**
- * Luồng chuyển mess thành khách tiềm năng: chọn đường bay/biển (Vận chuyển) → chuyển → tạo báo giá →
- * đưa nháp thông tin sản phẩm của mess sang báo giá → chuyển bàn Sourcing/Logistics nếu đủ thông tin.
+ * Luồng chuyển mess thành khách tiềm năng: chọn đường bay/biển (Vận chuyển) rồi chuyển. Dừng ở khách tiềm năng;
+ * báo giá tạo sau bằng nút Báo giá, server đưa đơn hàng của mess sang báo giá lúc đó.
  * Dùng chung cho nút Chuyển ở Mess và nút Tạo khách tiềm năng.
  */
 export function useMessConvert({
@@ -55,10 +55,6 @@ export function useMessConvert({
   const [convertPending, setConvertPending] = useState(false);
   const [converting, setConverting] = useState<{ row: MessageRecord; mode: Mode; logisticsClass: ShipClass; details: Details; order: QuoteOrder | null } | null>(null);
   const [orderDialog, setOrderDialog] = useState(false);
-  const [orderQuote, setOrderQuote] = useState<QuoteRecord | null>(null);
-  const [orderDesk, setOrderDesk] = useState<"sourcing" | "logistics">("logistics");
-  const [orderPending, setOrderPending] = useState(false);
-  const [orderError, setOrderError] = useState<string>();
   /** Lỗi theo từng ô của hộp thoại chuyển (id ô → thông báo), báo đỏ ngay dưới ô. */
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -73,45 +69,13 @@ export function useMessConvert({
     setConverting({ row, mode, logisticsClass, details: detailsFrom(row), order: row.order });
   };
 
-  /** Đơn nhập trong hộp thoại chuyển (hoặc nháp đã lưu trên mess): đưa vào báo giá vừa tạo để Sale không phải nhập lại. */
-  const prefillOrder = async (draft: QuoteOrder | null, quote: QuoteRecord, desk: "sourcing" | "logistics", shippingMode: "AIR" | "SEA" | null): Promise<QuoteRecord | null> => {
-    if (!draft || !orderHasContent(draft)) return null;
-    // Nháp nhập khi chưa chọn đường bay/biển nên cân và CBM từng dòng phải tính lại theo hệ số của phương thức vừa chọn.
-    const order = shippingMode ? withShippingMetrics(draft, shippingMode) : draft;
-    const parsed = updateQuoteSchema.safeParse({
-      templateId: quote.templateId,
-      opsNote: quote.opsNote ?? "",
-      quoteStatus: quote.quoteStatus,
-      contractStatus: quote.contractStatus,
-      orders: [{ ...order, selected: true }],
-      notes: quote.notes,
-      bank: quote.bank,
-    });
-    if (!parsed.success) return null;
-    const saved = await api<{ quote: QuoteRecord }>(crmPath(`/api/crm/quotes/${quote.id}?desk=${desk}&orderContent=1`, lane), {
-      method: "PATCH",
-      body: JSON.stringify(parsed.data),
-    });
-    return saved.quote;
-  };
-
-  /** Đã có đủ thông tin đơn hàng thì chuyển luôn; thiếu thì giữ bước báo giá mở sẵn với đơn đã điền để bổ sung. */
-  const sendPrefilled = async (quote: QuoteRecord, desk: "sourcing" | "logistics") => {
-    const path = desk === "sourcing" ? "handoff-sourcing" : "handoff-logistics";
-    try {
-      await api(crmPath(`/api/crm/quotes/${quote.id}/${path}`, lane), { method: "POST" });
-      setOrderQuote(null);
-      setNotice(desk === "sourcing" ? "Đã chuyển thông tin đơn hàng cho Sourcing" : "Đã chuyển thông tin đơn hàng cho Logistics");
-    } catch (err: unknown) {
-      setOrderError(err instanceof ApiError ? err.message : "Không chuyển được báo giá");
-    }
-  };
-
   /** Trả về true khi mess đã chuyển thành khách tiềm năng. */
   const convertWith = (row: MessageRecord, mode: Mode, logisticsClass: ShipClass, errorPrefix = "", details = detailsFrom(row), order: QuoteOrder | null = row.order, handoverTo = ""): Promise<boolean> => {
     const assignee = handoverTo || handlerId;
     const parsed = convertMessageSchema.safeParse({
       ...details, images: [],
+      // Nháp nhập khi chưa chọn đường bay/biển nên cân và CBM từng dòng tính lại theo phương thức vừa chọn.
+      order: order && row.demand === "SHIPPING" && mode ? withShippingMetrics(order, mode) : order,
       handlerId: assignee || undefined,
       // Nguồn lấy theo mess; chỉ gửi khi mess chưa có nguồn.
       brand: details.brand || undefined,
@@ -133,34 +97,16 @@ export function useMessConvert({
     setFieldErrors({});
     setError(undefined);
     setNotice(undefined);
-    setOrderError(undefined);
     setConvertPending(true);
     return api<{ potential: { id: string } }>(crmPath(`/api/crm/messages/${row.id}/convert`, lane), {
       method: "POST",
       body: JSON.stringify(parsed.data),
     })
-      .then((converted) => {
-        if (assignee && assignee !== user.id) {
-          setConverting(null);
-          setNotice("Đã chuyển thành khách tiềm năng và bàn giao cho Sale nhận tiếp tục xử lý.");
-          load();
-          return null;
-        }
-        return api<{ quote: QuoteRecord; desk?: "sourcing" | "logistics" }>(crmPath(`/api/crm/potentials/${converted.potential.id}/quotes`, lane), { method: "POST" });
-      })
-      .then(async (body) => {
-        if (!body) return true;
+      .then(() => {
         setConverting(null);
-        const desk = body.desk ?? (row.demand === "SHIPPING" ? "logistics" : "sourcing");
-        // FCL dùng form cước riêng; vẫn mang hàng bảo hiểm sang để giữ giá trị khai báo.
-        const skipDraft = mode === "SEA" && logisticsClass === "FCL" && order?.insurance !== true;
-        const prefilled = skipDraft ? null : await prefillOrder(order, body.quote, desk, mode || null);
-        setOrderDesk(desk);
-        setOrderQuote(prefilled ?? body.quote);
-        if (skipDraft && order && orderHasContent(order)) {
-          setOrderError("Hàng biển FCL nhập ở form cước riêng nên thông tin sản phẩm đã nhập trên mess không được đưa sang. Hãy nhập lại ở đây.");
-        }
-        if (prefilled) await sendPrefilled(prefilled, desk);
+        setNotice(assignee && assignee !== user.id
+          ? "Đã chuyển thành khách tiềm năng và bàn giao cho Sale nhận tiếp tục xử lý."
+          : "Đã chuyển thành khách tiềm năng. Khi cần báo giá, bấm Báo giá ở Khách hàng tiềm năng.");
         load();
         return true;
       })
@@ -169,63 +115,6 @@ export function useMessConvert({
         return false;
       })
       .finally(() => setConvertPending(false));
-  };
-
-  const saveOrderPart = (input: UpdateQuoteInput, orderContent: boolean) => {
-    if (!orderQuote) return Promise.resolve(false);
-    setOrderPending(true);
-    setOrderError(undefined);
-    const scope = orderContent ? "&orderContent=1" : "";
-    return api<{ quote: QuoteRecord }>(crmPath(`/api/crm/quotes/${orderQuote.id}?desk=${orderDesk}${scope}`, lane), {
-      method: "PATCH",
-      body: JSON.stringify(input),
-    })
-      .then((body) => {
-        setOrderQuote(body.quote);
-        return true;
-      })
-      .catch((err: unknown) => {
-        setOrderError(err instanceof ApiError ? err.message : "Không lưu được báo giá");
-        return false;
-      })
-      .finally(() => setOrderPending(false));
-  };
-
-  const saveOrderLead = (input: UpdatePotentialInput) => {
-    if (!orderQuote) return Promise.resolve(null);
-    return api<{ potential: { requirementImages?: string[] } }>(crmPath(`/api/crm/potentials/${orderQuote.potentialId}`, lane), {
-      method: "PATCH",
-      body: JSON.stringify(input),
-    })
-      .then((body) => {
-        const patch = quoteFieldsFromPotential(input, body.potential.requirementImages ?? input.requirementImages ?? []);
-        setOrderQuote((current) => (current ? { ...current, ...patch } : current));
-        return patch;
-      })
-      .catch((err: unknown) => {
-        setOrderError(err instanceof ApiError ? err.message : "Không lưu được lưu ý");
-        return null;
-      });
-  };
-
-  const handoffOrder = (desk: "sourcing" | "logistics") => {
-    if (!orderQuote) return Promise.resolve(false);
-    setOrderPending(true);
-    setOrderError(undefined);
-    const path = desk === "sourcing" ? "handoff-sourcing" : "handoff-logistics";
-    const done = desk === "sourcing" ? "Đã chuyển thông tin đơn hàng cho Sourcing" : "Đã chuyển thông tin đơn hàng cho Logistics";
-    return api(crmPath(`/api/crm/quotes/${orderQuote.id}/${path}`, lane), { method: "POST" })
-      .then(() => {
-        setOrderQuote(null);
-        setNotice(done);
-        load();
-        return true;
-      })
-      .catch((err: unknown) => {
-        setOrderError(err instanceof ApiError ? err.message : "Không chuyển được báo giá");
-        return false;
-      })
-      .finally(() => setOrderPending(false));
   };
 
   const dialogs = (
@@ -245,7 +134,7 @@ export function useMessConvert({
                   <p className="text-sm font-medium">Thông tin đơn hàng</p>
                   <p className="text-sm text-muted-foreground">
                     {orderLineCount(converting.order) > 0
-                      ? `Đã nhập ${orderLineCount(converting.order)} dòng hàng. Bấm Chuyển sẽ đưa đơn này sang báo giá.`
+                      ? `Đã nhập ${orderLineCount(converting.order)} dòng hàng. Đơn này sẽ sang báo giá khi bấm Báo giá ở khách tiềm năng.`
                       : converting.row.demand === "SOURCING"
                         ? "Tìm hàng: nhập mặt hàng, hình ảnh, số lượng, quy cách và lưu ý. Không nhập giá và đóng gói."
                         : "Vận chuyển: nhập mặt hàng, số lượng, đơn vị và cân. Quy cách đóng gói có thể bổ sung ở bước báo giá."}
@@ -263,7 +152,7 @@ export function useMessConvert({
                 </div>
               </div>
               {converting.row.demand === "SHIPPING" && converting.logisticsClass === "FCL" && (
-                <p className="text-xs text-muted-foreground">Hàng biển FCL nhập ở form cước riêng trên bước báo giá, nên không nhập đơn hàng ở bước này.</p>
+                <p className="text-xs text-muted-foreground">Hàng biển FCL nhập ở form cước riêng khi báo giá, nên không nhập đơn hàng ở bước này.</p>
               )}
             </div>
             {converting.row.demand === 'SHIPPING' && <>
@@ -313,24 +202,6 @@ export function useMessConvert({
         />
       )}
 
-      {orderQuote && (
-        <QuoteEditor
-          key={orderQuote.id}
-          quote={orderQuote}
-          templates={[]}
-          editMode="content"
-          desk={orderDesk}
-          saleOrder
-          quoteStep
-          pending={orderPending}
-          error={orderError}
-          onClose={() => setOrderQuote(null)}
-          onSave={(input) => saveOrderPart(input, true)}
-          onSaveSale={saveOrderLead}
-          onHandoffLogistics={orderQuote.customerKind === "LOGISTICS" ? () => handoffOrder("logistics") : undefined}
-          onHandoffSourcing={orderQuote.customerKind === "SOURCING" ? () => handoffOrder("sourcing") : undefined}
-        />
-      )}
     </>
   );
 

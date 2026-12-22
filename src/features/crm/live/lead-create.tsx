@@ -8,7 +8,7 @@ import { useSession } from "@/features/auth/session-provider";
 import { ApiError, api } from "@/lib/api";
 import { crmPath } from "./lane";
 import { useMessConvert, type Details } from "./mess-convert";
-import { emptyDraft, leadConvertFieldIds, marketPresets, messFieldIds, MessFormDialog, todayInput, type MessDraft } from "./mess-form";
+import { emptyDraft, leadConvertFieldIds, marketPresets, messFieldIds, MessFormDialog, todayInput, type MessDraft, withShippingMetrics } from "./mess-form";
 import { zodFieldErrors } from "@/lib/zod-errors";
 import type { MessageRecord } from "./types";
 
@@ -104,7 +104,7 @@ export function LeadCreate({
       try {
         await api(crmPath("/api/crm/direct-potentials", lane), {
           method: "POST",
-          body: JSON.stringify({ message: parsed.data, conversion: { ...conversion.data, handlerId: handoverTo || undefined } }),
+          body: JSON.stringify({ message: draft.demand === "SHIPPING" && draft.shippingMode && parsed.data.order ? { ...parsed.data, order: withShippingMetrics(parsed.data.order, draft.shippingMode) } : parsed.data, conversion: { ...conversion.data, handlerId: handoverTo || undefined } }),
         });
         setDraft(null);
         setNotice(handoverTo ? "Đã tạo và bàn giao khách tiềm năng." : "Đã tạo khách tiềm năng.");

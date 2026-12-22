@@ -219,6 +219,8 @@ export const convertMessageSchema = z.object({
     "Ảnh không hợp lệ",
   )).max(20, "Tối đa 20 ảnh").default([]),
   reason: z.string().trim().max(2000).default(""),
+  /** Đơn hàng sửa trong hộp thoại Chuyển; lưu lại trên mess để đưa sang báo giá sau. undefined: giữ nguyên, null: xóa. */
+  order: z.lazy(() => quoteOrderSchema).nullish(),
 }).superRefine((input, ctx) => {
   if (input.shippingMode && !input.quantityNote?.trim()) ctx.addIssue({ code: "custom", message: "Nhập số lượng", path: ["quantityNote"] });
   if (input.shippingMode && !input.shipToAddress?.trim()) ctx.addIssue({ code: "custom", message: "Nhập địa chỉ nhận hàng", path: ["shipToAddress"] });
