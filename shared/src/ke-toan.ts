@@ -15,7 +15,7 @@ export const isUsInternalLedgerCategory = (category: string) => usInternalLedger
 export const ledgerCategoryLabels: Record<(typeof ledgerCategories)[number], string> = {
   COC_KHACH: "Cọc khách",
   THU_KHACH: "Thu thanh toán khách",
-  THU_VAN_CHUYEN: "Thu tiền vận",
+  THU_VAN_CHUYEN: "Thu tiền vận chuyển",
   CHI_XUONG: "Chi xưởng",
   CHI_VAN_CHUYEN: "Chi vận chuyển",
   CHI_KHAC: "Chi khác",
