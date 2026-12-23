@@ -8,8 +8,9 @@ import { amountsFromRow } from "./crm.repository";
 import { contractOwnerSql, crmTables, leadOwnerSql } from "./crm-sale-scope";
 
 const departmentByLane = { vn: "sale-vn", global: "sale-global" } as const;
-const teamRoles = { vn: ["sale-vn"], global: ["sale-global", "sale-global-lead"] };
-const allTeamRoles = [...teamRoles.vn, ...teamRoles.global];
+const allTeamRoles = ["sale-vn", "sale-global", "sale-global-lead"];
+// Sale phòng này vẫn phát sinh khách/hợp đồng ở tuyến kia: số của mỗi người cộng cả hai tuyến, hiện ở phòng của họ.
+const dataLanes: readonly CrmLane[] = ["vn", "global"];
 
 // Resolve old imports by name only when it identifies a single Sale in this lane.
 const ownerTable = `with staff as (
@@ -47,20 +48,22 @@ export class PostgresSalesReportRepository {
     const members = staff.filter((member) => departments.includes(member.department) && (!ownOnly || member.id === actor.id));
 
     if (query.view === "processing") {
-      const groups = await Promise.all(lanes.map((lane) => this.processing(lane, members.filter((member) => member.department === departmentByLane[lane]))));
+      const groups = await Promise.all(dataLanes.map((lane) => this.processing(lane, members)));
       const counts: Record<string, SalesProcessingCounts> = Object.fromEntries(members.map(({ id }) => [id, {}]));
-      for (const row of groups.flat()) counts[row.id]![row.status] = row.count;
+      for (const row of groups.flat()) counts[row.id]![row.status] = (counts[row.id]![row.status] ?? 0) + row.count;
       return { members, counts };
     }
 
     const { previous, current } = salesReportPeriods(query.view, query.date);
     const totals = new Map(members.map(({ id }) => [id, { id, current: emptyMetrics(), previous: emptyMetrics() }]));
-    const groups = await Promise.all(lanes.map((lane) => this.performance(
-      lane, members.filter((member) => member.department === departmentByLane[lane]), previous.start, current.start, current.end,
-    )));
+    const groups = await Promise.all(dataLanes.map((lane) => this.performance(lane, members, previous.start, current.start, current.end)));
     for (const [counts, revenue] of groups) {
       for (const { id, isCurrent, selfSourced, potentials, quoted, closed } of counts) {
-        Object.assign(totals.get(id)![isCurrent ? "current" : "previous"], { selfSourced, potentials, quoted, closed });
+        const result = totals.get(id)![isCurrent ? "current" : "previous"];
+        result.selfSourced += selfSourced;
+        result.potentials += potentials;
+        result.quoted += quoted;
+        result.closed += closed;
       }
       for (const { id, isCurrent, ...contract } of revenue) {
         const result = totals.get(id)![isCurrent ? "current" : "previous"];
@@ -116,13 +119,13 @@ export class PostgresSalesReportRepository {
       select ${messOwner} as id, m.trang_thai_xu_ly as status
       from ${message} m left join ${potential} l on l.ma_tin_nhan = m.id and l.xoa_luc is null
     ) select id, status, count(*)::int as count from mess where id = any($2::text[]) group by id, status`,
-    [teamRoles[lane], members.map(({ id }) => id)])).rows;
+    [allTeamRoles, members.map(({ id }) => id)])).rows;
   }
 
   private async performance(lane: CrmLane, members: SalesReportMember[], from: string, split: string, to: string) {
     const tables = crmTables[lane];
     const { message, potential, sourcing, logistics } = tables;
-    const values = [teamRoles[lane], members.map(({ id }) => id), from, split, to, lane];
+    const values = [allTeamRoles, members.map(({ id }) => id), from, split, to, lane];
     const messJoin = `left join ${potential} l on l.ma_tin_nhan = m.id and l.xoa_luc is null`;
     const leadCohort = `lead_owners as (
         select l.id as lead_id, ${owner(leadOwnerSql("l"), "m.nhan_vien_ban")} as id,
