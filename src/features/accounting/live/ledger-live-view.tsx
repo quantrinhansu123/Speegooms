@@ -26,7 +26,7 @@ import { canPerform } from "@/config/permissions";
 import { departmentLabels, departmentOptions } from "@/config/departments";
 import { ApiError, api, fetchListPages } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
-import { BillPicker, useBillImages } from "./bill-picker";
+import { BillPicker, BillThumbnails, useBillImages } from "./bill-picker";
 import { ForeignCurrencyTotal } from "./foreign-currency-total";
 import { listQuery, useListData } from "./list-query";
 import { LedgerExcelActions } from "./ledger-excel-actions";
@@ -104,7 +104,7 @@ export function EntryDialog({
       currency, exchangeRate: currency === "VND" ? 1 : exchangeRate, reference, description,
       ...(isInternal ? { department, item, content } : mode === "ledger" ? { content: content.trim() || null } : {}),
       ...(isBank ? { bankAccount: bankAccount.trim() || null } : {}),
-      ...(isInternal ? { billImages: bill.images } : {}),
+      ...(mode === "ledger" ? { billImages: bill.images } : {}),
       transactionDate: transactionDate || null, receivingAccount: receivingAccount || null };
     const parsed = mode === "ledger"
       ? createLedgerEntrySchema.safeParse(raw)
@@ -123,7 +123,7 @@ export function EntryDialog({
   };
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving && !savingAccount) onClose(); }}>
-    <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl" onPaste={isInternal && mode === "ledger" && !saving ? bill.paste : undefined}>
+    <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl" onPaste={mode === "ledger" && !saving ? bill.paste : undefined}>
       <DialogHeader><DialogTitle>{isInternal
         ? `${entry ? "Sửa" : "Nhập"} ${internalLabel}`
         : entry ? "Sửa thu chi" : mode === "ledger" ? "Nhập mới thu chi" : "Nhập dòng sao kê"}</DialogTitle></DialogHeader>
@@ -194,7 +194,7 @@ export function EntryDialog({
           <p className="text-sm text-muted-foreground">Thành tiền VND</p>
           <p className="font-semibold">{amount != null && (currency === "VND" || (exchangeRate != null && exchangeRate > 0)) ? formatMoney(ledgerAmountVnd({ amount, currency, exchangeRate }), "VND") : "Nhập số tiền và tỷ giá"}</p>
         </div>
-        {isInternal && mode === "ledger" && <BillPicker bill={bill} label={kind === "CHI" ? "Ảnh bill chi tiền" : "Ảnh bill thu tiền"} pasteEnabled disabled={saving} />}
+        {mode === "ledger" && <BillPicker bill={bill} label={kind === "CHI" ? "Ảnh bill chi tiền" : "Ảnh bill thu tiền"} pasteEnabled disabled={saving} />}
         {mode === "ledger" ? <>
           <Field label="Tài khoản đến" htmlFor="ledger-account" className="sm:col-span-2">
             <NativeSelect id="ledger-account" value={receivingAccount} onChange={event => setReceivingAccount(event.target.value)}>
@@ -364,6 +364,7 @@ export function LedgerLiveView() {
             ["Tỷ giá", `1 ${viewing.currency} = ${viewing.exchangeRate.toLocaleString("vi-VN", { maximumFractionDigits: 6 })} VND`],
             ["Thành tiền VND", formatMoney(viewing.amountVnd, "VND")],
             ["Mã giao dịch / số chứng từ", viewing.reference || "—"],
+            ...(viewing.billImages?.length ? [["Ảnh bill", <BillThumbnails key="b" images={viewing.billImages} />]] : []),
             ["Đối soát", <StatusBadge key="r" tone={viewing.reconciled ? "success" : "warning"}>{viewing.reconciled ? "Đã đối soát" : "Chờ đối soát"}</StatusBadge>],
           ] as [string, React.ReactNode][]).map(([label, value]) => <div key={label} className="min-w-0">
             <dt className="text-sm text-muted-foreground">{label}</dt>
