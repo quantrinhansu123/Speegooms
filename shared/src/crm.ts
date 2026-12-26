@@ -249,6 +249,9 @@ const uuidText = z.string().regex(
 
 const amount = z.number().min(0, "Số không được âm").max(1_000_000_000).nullable();
 
+/** Đơn giá và thành tiền được âm để ghi dòng khấu trừ; số lượng, cân, giá gốc và tỷ giá vẫn không âm. */
+const price = z.number().min(-1_000_000_000).max(1_000_000_000).nullable();
+
 /** Tỷ giá quy đổi VND: số VND cho 1 đơn vị ngoại tệ. */
 const vndRate = z.number().finite().positive("Tỷ giá quy đổi VND phải lớn hơn 0").max(10_000_000).nullable();
 
@@ -288,8 +291,8 @@ export type QuoteCurrency = string;
 /** Đơn giá và thành tiền của một dòng theo một loại tiền. */
 export const quoteLinePriceSchema = z.object({
   currency: quoteCurrencySchema,
-  pricePerSet: amount,
-  lineTotal: amount,
+  pricePerSet: price,
+  lineTotal: price,
   /** true khi thành tiền được ghi đè, không tính lại theo công thức. */
   lineTotalManual: z.boolean().default(false),
 });
@@ -312,8 +315,8 @@ export const quoteLineSchema = z.object({
   /** Nhiều ảnh sản phẩm trên một dòng báo giá. */
   images: z.array(quoteImage).max(8, "Tối đa 8 ảnh mỗi dòng").default([]),
   quantity: amount,
-  pricePerSet: amount,
-  lineTotal: amount,
+  pricePerSet: price,
+  lineTotal: price,
   /** true khi thành tiền chính được ghi đè tay. */
   lineTotalManual: z.boolean().default(false),
   /** Cân nặng mỗi đơn vị hàng; thành tiền kg = đơn giá × kg/đơn vị × số lượng. */
