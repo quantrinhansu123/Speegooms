@@ -56,7 +56,8 @@ test("new freight details survive repository reads in draft and sent snapshots o
 });
 
 test("item freight schema rejects invalid amounts and exchange rates", () => {
-  for (const patch of [{ rate: -1 }, { weightKg: Infinity }, { vndRate: 0 }, { originalDetails: { currency: "USD", rate: -1 } }]) {
+  // Đơn giá được âm (dòng khấu trừ); cân nặng, số lượng và tỷ giá thì không.
+  for (const patch of [{ weightKg: -1 }, { weightKg: Infinity }, { vndRate: 0 }, { originalDetails: { currency: "USD", quantity: -1 } }]) {
     const input = draft();
     Object.assign(input.notes.logisticsFees[0], patch);
     assert.equal(updateQuoteSchema.safeParse(input).success, false);

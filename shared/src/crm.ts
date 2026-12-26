@@ -355,7 +355,7 @@ const depositLine = text(300);
 const freightDetailsSchema = z.object({
   currency: z.string().trim().toUpperCase().regex(/^$|^[A-Z]{3}$/).default(""),
   vndRate: vndRate.optional(),
-  rate: amount.optional(),
+  rate: price.optional(),
   quantity: amount.optional(),
 });
 
@@ -383,10 +383,11 @@ export const emptyQuoteFreight = { rate: null, cbmRate: null, basis: "kg" as con
 /** Dòng chi phí logistics (cảng biển, vận chuyển, local…) — tự thêm trên báo giá. */
 export const logisticsFeeSchema = z.object({
   originalDetails: freightDetailsSchema.optional(),
-  rate: amount.optional(),
+  /** Đơn giá và giá gốc dòng phí được âm (khấu trừ, chênh lệch cân nặng). */
+  rate: price.optional(),
   weightKg: amount.optional(),
   vndRate: vndRate.optional(),
-  originalPrice: amount.optional(),
+  originalPrice: price.optional(),
   label: text(120),
   /** Tên dòng phí bằng tiếng Anh. */
   labelEn: text(120).default(""),
