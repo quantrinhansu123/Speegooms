@@ -33,7 +33,8 @@ export const shiftSalesDay = (date: string, days: number) => iso(new Date(utcDay
 export function salesReportPeriods(view: "week" | "month", date: string) {
   const day = utcDay(date);
   if (view === "week") {
-    const start = shiftSalesDay(date, -day.getUTCDay());
+    // Tuần từ Thứ Hai đến Chủ nhật.
+    const start = shiftSalesDay(date, -((day.getUTCDay() + 6) % 7));
     return { current: { start, end: shiftSalesDay(start, 7) }, previous: { start: shiftSalesDay(start, -7), end: start } };
   }
   const year = day.getUTCFullYear();

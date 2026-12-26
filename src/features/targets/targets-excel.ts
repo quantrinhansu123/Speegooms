@@ -44,7 +44,7 @@ export function targetSheetRows(start: string, members: TargetMember[], metrics:
 export function targetGuideRows(metrics: TargetMetric[]) {
   return [
     ["Hướng dẫn nhập mục tiêu"],
-    ["Mỗi sheet là một loại kỳ: Tháng (ngày bắt đầu là mùng 1) hoặc Tuần (ngày bắt đầu là Chủ nhật)."],
+    ["Mỗi sheet là một loại kỳ: Tháng (ngày bắt đầu là mùng 1) hoặc Tuần (ngày bắt đầu là Thứ Hai)."],
     ["Giữ nguyên Mã nhân viên và ngày bắt đầu kỳ. Có thể đổi ngày để giao mục tiêu cho kỳ khác trong cùng file."],
     ["Ô trống nghĩa là không thay đổi. Muốn xóa mục tiêu đã giao, sửa trực tiếp trên màn Giao mục tiêu."],
     ["Chỉ tiêu tỷ lệ nhập theo thang 0–100."],
@@ -80,7 +80,7 @@ export function parseTargetSheet(period: TargetPeriod, aoa: unknown[][], members
     if (!memberIds.has(userId)) { errors.push(`Dòng ${line}: mã nhân viên "${userId}" không thuộc nhóm đã chọn`); return; }
     const start = day(cells[startColumn]);
     if (!start || !isTargetPeriodStart(period, start)) {
-      errors.push(`Dòng ${line}: ngày bắt đầu kỳ phải là ${period === "month" ? "mùng 1 của tháng" : "Chủ nhật"} (yyyy-mm-dd)`);
+      errors.push(`Dòng ${line}: ngày bắt đầu kỳ phải là ${period === "month" ? "mùng 1 của tháng" : "Thứ Hai"} (yyyy-mm-dd)`);
       return;
     }
     for (const { metric, index } of columns) {

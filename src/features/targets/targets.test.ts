@@ -13,13 +13,13 @@ const members: TargetMember[] = [{ id: "u1", name: "An" }, { id: "u2", name: "B�
 const metrics = [...saleTargetMetrics];
 const [selfSourced, , quoteRate, , revenue] = metrics;
 
-test("month starts on the 1st and week starts on Sunday", () => {
+test("month starts on the 1st and week starts on Monday", () => {
   assert.equal(isTargetPeriodStart("month", "2026-11-01"), true);
   assert.equal(isTargetPeriodStart("month", "2026-11-02"), false);
-  assert.equal(isTargetPeriodStart("week", "2026-11-22"), true); // Chủ nhật
-  assert.equal(isTargetPeriodStart("week", "2026-11-23"), false);
-  assert.equal(targetQuerySchema.safeParse({ department: "sale-vn", period: "week", start: "2026-11-23" }).success, false);
-  assert.equal(targetQuerySchema.safeParse({ department: "sale-vn", period: "week", start: "2026-11-22" }).success, true);
+  assert.equal(isTargetPeriodStart("week", "2026-11-23"), true); // Thứ Hai
+  assert.equal(isTargetPeriodStart("week", "2026-11-22"), false);
+  assert.equal(targetQuerySchema.safeParse({ department: "sale-vn", period: "week", start: "2026-11-22" }).success, false);
+  assert.equal(targetQuerySchema.safeParse({ department: "sale-vn", period: "week", start: "2026-11-23" }).success, true);
   assert.equal(targetQuerySchema.safeParse({ department: "bo-phan-la", period: "month", start: "2026-11-01" }).success, false);
 });
 
@@ -42,16 +42,16 @@ test("who may assign targets to which team", () => {
 
 test("a week takes its share of the monthly target by days (week crossing two months)", () => {
   // Tuần 23/11–29/11 nằm trọn trong tháng 11 (30 ngày): 7/30 của 3000 = 700.
-  assert.equal(Math.round(weekShareOfMonth("2026-11-22", (month) => (month === "2026-11-01" ? 3000 : undefined))!), 700);
+  assert.equal(Math.round(weekShareOfMonth("2026-11-23", (month) => (month === "2026-11-01" ? 3000 : undefined))!), 700);
   // Tuần vắt qua hai tháng: 3 ngày cuối tháng 10 (31 ngày) + 4 ngày đầu tháng 11 (30 ngày).
   const crossing = weekShareOfMonth("2026-10-29", (month) => (month === "2026-10-01" ? 3100 : month === "2026-11-01" ? 3000 : undefined));
   // 3 ngày × 3100/31 + 4 ngày × 3000/30 = 300 + 400 = 700.
   assert.equal(Math.round(crossing!), 700);
-  assert.equal(weekShareOfMonth("2026-11-22", () => undefined), undefined);
+  assert.equal(weekShareOfMonth("2026-11-23", () => undefined), undefined);
 });
 
 test("the downloaded template imports back exactly what was filled", () => {
-  const book = buildTargetTemplate({ month: "2026-11-01", week: "2026-11-22" }, members, metrics);
+  const book = buildTargetTemplate({ month: "2026-11-01", week: "2026-11-23" }, members, metrics);
   assert.deepEqual(book.SheetNames, ["Tháng", "Tuần", "Hướng dẫn"]);
   const sheet = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets["Tháng"]!, { header: 1 });
   assert.equal(sheet[0]![0], "Mã nhân viên");

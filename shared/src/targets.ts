@@ -50,7 +50,7 @@ export function manageableTargetDepartments(role: Role): readonly TargetDepartme
   return [];
 }
 
-/** Ngày bắt đầu kỳ: tháng là mùng 1, tuần là Chủ nhật (khớp báo cáo Sale). */
+/** Ngày bắt đầu kỳ: tháng là mùng 1, tuần là Thứ Hai (khớp báo cáo Sale). */
 export function isTargetPeriodStart(period: TargetPeriod, start: string): boolean {
   return salesReportPeriods(period, start).current.start === start;
 }

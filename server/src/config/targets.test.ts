@@ -64,7 +64,7 @@ test("bad periods and values are refused before touching the database", async ()
   const controller = new TargetsController(new PostgresTargetsRepository(pool));
   await assert.rejects(controller.read(req("admin", { query: { ...month, start: "2026-11-09" } }), response().res), { status: 400 });
   await assert.rejects(controller.write(req("admin", write([{ userId: "u1", code: "SALE_REVENUE_VND", value: -5 }])), response().res), { status: 400 });
-  await assert.rejects(controller.write(req("admin", write([], { start: "2026-11-23", period: "week" })), response().res), { status: 400 });
+  await assert.rejects(controller.write(req("admin", write([], { start: "2026-11-22", period: "week" })), response().res), { status: 400 });
   assert.equal(calls.length, 0);
 });
 
@@ -160,10 +160,10 @@ test("Marketing target report returns targets next to accepted results for the p
   });
   const controller = new MarketingController(pool);
   const out = response();
-  await controller.targetReport(req("marketing-lead", { query: { period: "week", start: "2026-11-22" } }), out.res);
+  await controller.targetReport(req("marketing-lead", { query: { period: "week", start: "2026-11-23" } }), out.res);
   const body = out.body() as { start: string; end: string; targets: Record<string, Record<string, number>>; results: Record<string, Record<string, { actual: number; tasks: number }>>; metrics: { code: string; direction: string }[] };
-  assert.equal(body.start, "2026-11-22");
-  assert.equal(body.end, "2026-11-29");
+  assert.equal(body.start, "2026-11-23");
+  assert.equal(body.end, "2026-11-30");
   assert.deepEqual(body.targets, { m1: { [kpiTypes[0]!.id]: 250 } });
   assert.deepEqual(body.results, { m1: { [kpiTypes[0]!.id]: { actual: 180, tasks: 3 } } });
   assert.equal(body.metrics.find((metric) => metric.code === kpiTypes[1]!.id)?.direction, "at-most");
@@ -171,8 +171,8 @@ test("Marketing target report returns targets next to accepted results for the p
   const resultSql = calls.find((call) => /from app\.marketing_tasks/.test(call.sql))!;
   assert.match(resultSql.sql, /acceptance' = 'Đạt'/);
   assert.match(resultSql.sql, /status' <> 'Hủy'/);
-  assert.deepEqual(resultSql.values, ["2026-11-22", "2026-11-29"]);
-  assert.deepEqual(calls.find((call) => /from app\.kpi_targets/.test(call.sql))!.values, ["week", "2026-11-22"]);
+  assert.deepEqual(resultSql.values, ["2026-11-23", "2026-11-30"]);
+  assert.deepEqual(calls.find((call) => /from app\.kpi_targets/.test(call.sql))!.values, ["week", "2026-11-23"]);
 });
 
 test("Marketing target report is limited to the Marketing team and valid periods", async () => {
@@ -183,7 +183,7 @@ test("Marketing target report is limited to the Marketing team and valid periods
     if (allowed) await call; else await assert.rejects(call, { status: 403 }, role);
   }
   const controller = new MarketingController(marketingPool().pool);
-  await assert.rejects(controller.targetReport(req("admin", { query: { period: "week", start: "2026-11-23" } }), response().res), { status: 400 });
+  await assert.rejects(controller.targetReport(req("admin", { query: { period: "week", start: "2026-11-22" } }), response().res), { status: 400 });
   await assert.rejects(controller.targetReport(req("admin", { query: { period: "year", start: "2026-11-01" } }), response().res), { status: 400 });
   await assert.rejects(controller.targetReport(req(undefined, { query: { period: "month", start: "2026-11-01" } }), response().res), { status: 403 });
 });
